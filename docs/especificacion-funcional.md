@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Qué es** | Qué debe hacer la aplicación, para quién y **cómo se comprueba** cada cosa |
-| **Estado** | Propuesta para revisión del equipo (27/11/2026) |
+| **Estado** | Propuesta para revisión del equipo (30/11/2026) |
 | **Para la entrega** | Lunes 30/11/2026 (ver `vault/Equipo.md`) |
 | **Autor** | @ia-opencode-kevin |
 | **Fuente de verdad** | [Contrato REST](api/endpoints.md), [reglas de negocio](reglas/reglas-de-negocio.md) y esquema `V1`–`V15` de [`docs/architecture/`](architecture/README.md). Si este documento discrepa, mandan ellos |
@@ -528,5 +528,4 @@ del escaneo (el PDF se reconstruye sin imagen) o que los seudónimos son estable
 - Doble firma en categorías especiales (A-15, **en pausa**): la columna existe, el flujo no se usa.
 - Tabla de seudónimos estable entre documentos (E-38).
 - Envío por correo (RF-15) y programación de informes.
-- Mantenimiento automático de particiones de `auditoria` (`pg_partman` no viene en los binarios
-  oficiales; ver [[0017-particionado-auditoria]]).
+- El mantenimiento mensual de particiones de `auditoria` no se enseña en la demo, pero **sí está implementado**: cron del host + `auditoria_mantenimiento()` ([[0017-particionado-auditoria]]).

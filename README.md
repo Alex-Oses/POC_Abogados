@@ -15,7 +15,7 @@ Prueba de concepto para el **Il·lustre Col·legi de l'Advocacia de Tarragona (I
 | Propuesta funcional y de diseño | Hecha (06/11/2026) | [vault/Proyecto/Propuesta ICAT](vault/Proyecto/Propuesta%20ICAT.md) |
 | Pruebas de rendimiento del OCR (PaddleOCR-VL 1.6) | Hechas, con comparativa de equipos | [vault/Proyecto/Rendimiento OCR](vault/Proyecto/Rendimiento%20OCR.md) · [bench](investigacion/paddleocr/bench.py) |
 | Especificación funcional | Propuesta (27/11/2026) | [docs/especificacion-funcional.md](docs/especificacion-funcional.md) |
-| Contrato de la API (v1) | Propuesta, 49 rutas | [docs/api](docs/api/endpoints.md) · [índice](vault/Proyecto/API.md) |
+| Contrato de la API (v1) | Propuesta, 40 rutas | [docs/api](docs/api/endpoints.md) · [índice](vault/Proyecto/API.md) |
 | Reglas de negocio (U-01 a U-21, A-01 a A-24) | Propuestas y cerradas; el estado de cada una, en su fila | [docs/reglas/reglas-de-negocio.md](docs/reglas/reglas-de-negocio.md) |
 | Modelo de datos (PostgreSQL) | Cerrado (V1–V15) | [docs/architecture](docs/architecture/README.md) |
 | Anonimización local (Presidio) | Investigada y medida | [documentación y rendimiento](docs/presidio.md) |
@@ -59,7 +59,7 @@ PostgreSQL 14+  (documentos, versiones, anotaciones, revisiones, auditoría con 
 Almacenamiento cifrado en reposo para los originales
 ```
 
-Contrato v1 (49 rutas): `GET /auth/sso/login`, `/auth/sso/callback`, `POST /user/login`, `POST /transform/document` y el resto en [docs/api/endpoints.md](docs/api/endpoints.md) · índice en [vault/Proyecto/API](vault/Proyecto/API.md).
+Contrato v1 (40 rutas): `GET /auth/sso/login`, `/auth/sso/callback`, `POST /user/login`, `POST /transform/document` y el resto en [docs/api/endpoints.md](docs/api/endpoints.md) · índice en [vault/Proyecto/API](vault/Proyecto/API.md).
 
 ## Estructura del repositorio
 
