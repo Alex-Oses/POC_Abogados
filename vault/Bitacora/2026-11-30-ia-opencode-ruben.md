@@ -19,18 +19,20 @@ Seguía con `Connection refused` y el log no decía **qué** direcciones había 
 - `services/ocr.py`: el host visto desde el contenedor es la pasarela por defecto, y en el servidor la red de Compose era `172.19.0.1`, no el `172.17.0.1` que estaba fijo en la lista. Ahora se lee de `/proc/net/route` y se prueba esa base primero (tras `host.docker.internal`). Si no hay ninguna, el fallo deja en el log `ocr_ollama_sin_respuesta` con la lista completa.
 - Docs: la clave es **en qué dirección escucha Ollama**, no el puerto (siempre 11434). Arrancado a mano (`ollama serve`), escucha en `127.0.0.1` y ningún contenedor lo alcanza por ninguna IP; hay que lanzarlo con `OLLAMA_HOST=0.0.0.0:11434`.
 
-## Tercera vuelta: Ollama dentro del compose
+## Tercera vuelta: Ollama dentro del compose (revertido) y vuelta a la IP privada
 
-Ruben no tiene permisos en el servidor: ni `sudo systemctl edit ollama`, ni reiniciar un Ollama ajeno, ni leer `/usr/share/ollama/.ollama/models` (700 de `ollama:ollama`). Mirando el compose de Alex (`docker-compose.servidor.yml`): **no arranca Ollama**, solo apunta a `http://10.0.0.4:11434`, que es el servicio de systemd instalado por `scripts/instalar_servidor.sh` **con sudo**. O sea, su vía tampoco sirve sin permisos.
+Ruben no tiene permisos en el servidor, así que probé a meter Ollama en el `docker-compose.yml` de desarrollo (`ollama/ollama` + un servicio `modelo` con el `pull`). **No sirve**: en su VM el disco no da para la imagen (3,4 GB) + el modelo (1,8 GB) — `no space left on device` a mitad del pull — y el modelo ya está descargado y funcionando en la máquina.
 
-Solución en el `docker-compose.yml` de desarrollo, todo dentro de Docker:
+Lo que aclaró el diagnóstico: `curl http://$(hostname -I | awk '{print $1}'):11434/api/tags` **sí** devuelve `PaddleOCR-VL`. El Ollama de la VM escucha en la IP privada; el problema era solo que la app, dentro del contenedor, miraba `localhost`. Por eso el compose de Alex funciona: fija `OLLAMA_URL: http://10.0.0.4:11434` a pelo.
 
-- Servicio `ollama` (`ollama/ollama:latest`), sin puertos publicados, modelos en el volumen `icat_ollama`.
-- Servicio `modelo` (`restart: "no"`): `ollama pull` del `OCR_MODEL` una vez; se salta solo si ya está.
-- `app`: `OLLAMA_URL: http://ollama:11434` fijado en el compose (pisa `backend/.env`) y `depends_on` de `ollama` sano.
-- Fuera `extra_hosts` y el bloque del script que reescribía `OLLAMA_URL` con la IP privada: ya no hacen falta. `backend/.env.example` y `backend/README.md` actualizados; `docs/ARRANQUE_DOCKER.md` con la sección nueva y el diagnóstico.
+Estado final (como Alex, pero sin IP incrustada):
 
-Pendiente de comprobar en el servidor: la primera descarga (imagen + modelo, varios GB) y que el `PaddleOCR-VL` GGUF arranque en la versión de `ollama/ollama:latest`.
+- `docker-compose.yml`: fuera `ollama`, `modelo` y el volumen `icat_ollama`. `app` toma `OLLAMA_URL` de `${OLLAMA_URL_DOCKER:-http://host.docker.internal:11434}` y vuelve `extra_hosts`.
+- `scripts/arrancar_docker.sh`: si falta, escribe `OLLAMA_URL_DOCKER=http://<IP privada>:11434` en el `.env` de la raíz (`hostname -I`).
+- `services/ocr.py` mantiene las bases de reserva con la pasarela real de `/proc/net/route`: si alguien ejecuta `docker compose up` sin el script, el OCR aún puede encontrar el Ollama por la red de Compose.
+- Docs actualizadas (`docs/ARRANQUE_DOCKER.md`, `backend/README.md`, `backend/.env.example`).
+
+Pendiente de comprobar en el servidor: `docker compose up -d --build` sin descargas y que el log diga `ocr_ollama_conectado`.
 
 
 
