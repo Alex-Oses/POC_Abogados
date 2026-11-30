@@ -34,12 +34,11 @@ docker compose up -d --build                    # lo mismo a mano: sin banderas
 docker compose down                             # parar (-v borra también la base de datos)
 ```
 
-`backend/.env` se lee solo: el servicio `app` lo declara con `env_file` y `required: false`, así que `docker compose up -d` no necesita banderas y `docker compose up -d db` sigue funcionando aunque ese fichero no exista. Solo `DATABASE_URL` (`db:5432`), `STORAGE_DIR` (`/app/storage`, donde monta el volumen) y `OLLAMA_URL` (`http://ollama:11434`) se fijan en el compose y pisan lo que diga el fichero, porque son direcciones de dentro de la red de Docker.
+`backend/.env` se lee solo: el servicio `app` lo declara con `env_file` y `required: false`, así que `docker compose up -d` no necesita banderas y `docker compose up -d db` sigue funcionando aunque ese fichero no exista. Solo `DATABASE_URL` (`db:5432`) y `STORAGE_DIR` (`/app/storage`, donde monta el volumen) se fijan en el compose; además `OLLAMA_URL` sale de `OLLAMA_URL_DOCKER` en el `.env` de la raíz, porque dentro del contenedor `localhost` no es la máquina.
 
 - La imagen `backend/Dockerfile` trae Python 3.12, Presidio, spaCy con `es_core_news_md`, RapidOCR y `pypdfium2`: el Python del host no se usa.
-- **Ollama también va en Docker**: el compose levanta el servicio `ollama` y el `modelo` baja el `PaddleOCR-VL` la primera vez (varios GB, una sola vez: queda en el volumen `icat_ollama`). No hace falta el Ollama de la máquina ni root; `docker compose exec ollama ollama list` lo comprueba.
-- Para usar un Ollama de fuera, cambia `OLLAMA_URL` en `docker-compose.yml`; ese sí tiene que escuchar fuera de `127.0.0.1` (`OLLAMA_HOST=0.0.0.0:11434`).
-- Si el OCR acaba en «✕ Error d'OCR», mira `docker compose logs modelo` y `docker compose logs app | grep ocr_fallido`: `404` = el modelo aún se está bajando o se llama distinto (`OCR_MODEL`); `Connection refused` = `OLLAMA_URL` no apunta a un Ollama que escuche ahí.
+- **Ollama es el de la máquina**, el que ya tiene el modelo: `OLLAMA_URL_DOCKER=http://<IP privada>:11434` en el `.env` de la raíz (`bash scripts/arrancar_docker.sh` lo añade solo con `hostname -I`). Si el contenedor no lo ve, `curl http://<IP privada>:11434/api/tags` en la máquina lo confirma: si ahí no contesta, Ollama escucha solo en `127.0.0.1`.
+- Si el OCR acaba en «✕ Error d'OCR», mira `docker compose logs app | grep ocr_`: `404` = falta el modelo o se llama distinto (`OCR_MODEL`); `Connection refused` = `OLLAMA_URL` sigue apuntando a localhost.
 - Un documento que falla no se pierde: en la bandeja sale **↻ Reintentar**, que lo devuelve a la cola conservando las páginas ya leídas. Volver a subir el mismo fichero hace lo mismo en vez de contestar «ya está».
 - Si el 8000 está ocupado (por ejemplo, el servicio `icat-app` que deja `instalar_servidor.sh`): `APP_PUERTO=8010 bash scripts/arrancar_docker.sh`. El 5432, con `DB_PUERTO=5433`.
 - No pide sudo: solo que el motor de Docker esté arrancado y que tu usuario pueda usarlo.
