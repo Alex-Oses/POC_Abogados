@@ -18,7 +18,7 @@ Sesión de @Kevin (DevOps) repartida entre el 27 y el 30/11. Todo entra en un so
 
 ## Revisión final del proyecto (mismo día)
 
-- **`main` al día otra vez**: después del cierre de la rama entraron #71–#76 (Ollama dentro del compose, visor y carpeta personal de SharePoint, carpeta del equipo con File System Access API). Integrados en la rama sin conflictos; la especificación sigue siendo cierta (el OCR sigue siendo local y `contraste_minimo = 80`, `max_upload_mb = 20` no cambian).
+- **`main` al día otra vez**: después del cierre de la rama entraron #71–#82 (Ollama dentro del compose, visor y carpeta personal de SharePoint, carpeta del equipo con File System Access API, el puerto leído del `.env` de la raíz y la apertura de documentos desde la lista). Integrados en la rama sin conflictos; la especificación sigue siendo cierta (el OCR sigue siendo local y `contraste_minimo = 80`, `max_upload_mb = 20` no cambian). Último merge: `4cdb00d`, sobre el `main` de `e2500d9`, que solo tocaba `scripts/arrancar_docker.sh` y `static/app.js`.
 - **Enlaces de todo el repo revisados con un script** (93 ficheros `.md`, enlaces relativos y wikilinks): cero rotos fuera de la plantilla `Decision.md`, que lleva el hueco a propósito. Corregidos:
   - `docs/architecture/mariadb/README.md`: el enlace a `Modelo de datos.md` saltaba un nivel (`../../` → `../../../`).
   - `vault/Bitacora/2026-11-18-ia-opencode-maga369.md`: faltaba un `../` para llegar a `docs/reglas/`.
