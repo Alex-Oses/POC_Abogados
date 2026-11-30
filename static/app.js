@@ -714,10 +714,14 @@ async function cpInit() {
     up();
 }
 async function cpCrear(nombre) {
-    const base = await showDirectoryPicker({ id: 'icat-entrada', mode: 'readwrite' });
-    const dir = await base.getDirectoryHandle(nombre, { create: true });
+    // Chrome no deja elegir el Escritorio ni la carpeta de usuario enteros («archivos del sistema»):
+    // se elige o crea una carpeta dentro. Si ya se llama como la personal, se usa tal cual.
+    const base = await showDirectoryPicker({ id: 'icat-entrada', mode: 'readwrite', startIn: 'desktop' });
+    const dir = base.name.toLowerCase() === nombre.toLowerCase() ? base : await base.getDirectoryHandle(nombre, { create: true });
     await cpSubs(dir);
     await kvSet(cpKey('dir'), dir);
+    // El navegador no da la ruta completa: se guarda lo que se conoce (carpeta elegida y la creada).
+    await kvSet(cpKey('ruta'), '…\\' + (dir === base ? base.name : base.name + '\\' + dir.name));
     CP.dir = dir; CP.perm = 'granted'; cpStart();
     return dir.name;
 }
@@ -726,7 +730,7 @@ async function cpInfo() {
     if (CP.perm !== 'granted') throw new Error(t('cp_perm'));
     cpStart();
     const names = async h => { const o = []; for await (const [n, x] of h.entries()) if (x.kind === 'file') o.push(n); return o.sort(); };
-    const sub = await cpSubs(CP.dir), c = { nombre: CP.dir.name, nuevos: await names(CP.dir) };
+    const sub = await cpSubs(CP.dir), c = { nombre: CP.dir.name, ruta: (await kvGet(cpKey('ruta'))) || '…\\' + CP.dir.name, nuevos: await names(CP.dir) };
     for (const k of CP_SUBS) c[k] = await names(sub[k]);
     return c;
 }
@@ -1300,10 +1304,13 @@ function Modal() {
         const llista = (k, titol) => html`<h5 style=${{ margin: '12px 0 4px' }}>${titol} · ${c[k].length}</h5>
             ${c[k].length ? html`<ul className="doc-s" style=${{ margin: 0, paddingLeft: '18px', maxHeight: '120px', overflow: 'auto' }}>${c[k].map(f => html`<li key=${f}>${f}</li>`)}</ul>` : html`<div className="doc-s">—</div>`}`;
         body = !c ? html`<p><span className="spin" aria-hidden="true"></span></p>` : html`<h2>${t('cp_t')} · ${c.nombre}</h2>
+            <p style=${{ margin: '0 0 4px' }}>${t('cp_on')} <code style=${{ wordBreak: 'break-all' }}>${c.ruta}</code></p>
             <p className="doc-s">${t('cp_activa')}</p>
             ${llista('nuevos', t('cp_nous'))}${llista('en_cola', 'en_cola')}${llista('documentos_transcritos', 'documentos_transcritos')}${llista('finalizados', 'finalizados')}${llista('rechazados', 'rechazados')}
             <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span>
                 <button type="button" className="btn" onClick=${loadCarpeta}>↻ ${t('cp_refresc')}</button>
+                ${/* el navegador no puede abrir el Explorador: el diálogo del sistema se abre ya dentro de la carpeta */ ''}
+                <button type="button" className="btn pri" onClick=${() => showDirectoryPicker({ startIn: CP.dir, id: 'icat-ver' }).then(loadCarpeta, () => null)}>📂 ${t('cp_veure')}</button>
                 <button type="button" className="btn" onClick=${close}>${t('tancar')}</button></div>`;
     } else if (M.type === 'carpeta') {
         const crear = async () => {
