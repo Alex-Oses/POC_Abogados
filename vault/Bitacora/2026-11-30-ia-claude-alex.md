@@ -20,3 +20,4 @@
 - Safata: si ya tienes carpeta personal (misma regla de nombre que la propiedad), el botón pasa a «Abrir carpeta personal» y muestra nuevos/en_cola/documentos_transcritos/finalizados, ruta copiable y enlace a SharePoint si lo hay (`GET /api/v1/sharepoint/carpeta`).
 - Arreglado: crear carpeta daba error aunque la creaba (`.json()` sobre `sendJ`).
 - `/` y `/static/` con `Cache-Control: no-cache` para no quedarse con el app.js viejo.
+- Fix: crear carpeta daba 500 en el servidor (bind mount de root, app uid 10001). Ahora volumen `icat_entrada` con dueño icat y error claro `CARPETA_SIN_PERMISO`.
