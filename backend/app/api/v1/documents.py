@@ -268,6 +268,13 @@ class CarpetaIn(BaseModel):
     nombre: str = Field("", max_length=100)
 
 
+@router.get("/sharepoint/carpeta")
+def ver_carpeta(usuario: dict = Depends(TR)):
+    """Carpeta personal del usuario (si ya la tiene) con lo que hay en cada subcarpeta."""
+    return {"configurada": bool(sharepoint.configurado() or sharepoint.settings.carpeta_entrada),
+            "carpeta": sharepoint.mi_carpeta(usuario)}
+
+
 @router.post("/sharepoint/carpeta", status_code=201)
 def crear_carpeta(datos: CarpetaIn, request: Request, usuario: dict = Depends(TR),
                   conexion: Connection = Depends(connection)):
