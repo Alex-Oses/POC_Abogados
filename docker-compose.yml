@@ -46,10 +46,10 @@ services:
       # Estos tres no pueden venir de backend/.env: dentro del contenedor
       # 127.0.0.1 es el propio contenedor, no la máquina. Pisan lo que diga el fichero.
       DATABASE_URL: postgresql://postgres:postgres@db:5432/icat
-      # Docker rootless (la VM): host.docker.internal no siempre resuelve. Si falla, el OCR
-      # prueba solo 10.0.2.2, 172.17.0.1 y 127.0.0.1 (ver services/ocr.py). Para forzar una:
-      # OLLAMA_URL_DOCKER=http://IP_PRIVADA:11434 en el .env de la raíz.
-      OLLAMA_URL: ${OLLAMA_URL_DOCKER:-http://host.docker.internal:11434}
+      # OLLAMA_URL no se fija aquí: manda el de backend/.env. Dentro del contenedor
+      # 127.0.0.1 es el propio contenedor, así que en Docker rootless tiene que ser la IP
+      # privada de la máquina (la que da `hostname -I`); scripts/arrancar_docker.sh la
+      # rellena sola. Si no hay nada, el OCR prueba las bases del host (ver services/ocr.py).
       STORAGE_DIR: /app/storage
     extra_hosts:
       - "host.docker.internal:host-gateway"   # para llegar al Ollama de la máquina
