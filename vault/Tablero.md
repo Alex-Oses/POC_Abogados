@@ -12,7 +12,9 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 - [ ] Envío por correo del PDF exportado (anonimizado o transcrito) a quien lo deba recibir. Pendiente de hablar el 27/11: ver [[2026-11-26-ia-claude-alex]] · @Alex-Oses
 
-- [ ] Decidir qué defectos SQL abiertos del [[Registro de errores]] se corrigen antes del 30/11: E-18 y E-19 (vistas), E-20, E-26, E-28 y E-30. El backend no usa las vistas, así que hoy solo afectan a informes · @Marina
+- [ ] Decidir qué defectos SQL abiertos del [[Registro de errores]] se corrigen antes del 30/11: E-18 y E-19 (vistas), E-20 y E-30. El backend no usa las vistas, así que hoy solo afectan a informes. E-26 y E-28 estaban ya corregidos en `V15`; el resumen del registro los daba por abiertos y se alineó el 30/11 · @Marina
+
+- [ ] Aplicar los parches SQL ya escritos de E-18, E-19, E-20 y E-30 (vistas) y E-23 y E-24 (trigger y auditoría), cada uno con su comprobación: [`docs/architecture/parches-propuestos.md`](../docs/architecture/parches-propuestos.md) · @Marina @Rubén
 
 **Entrega lunes 30/11** (ver [[Equipo]]):
 - [ ] Presentar el stack completo funcionando (frontend React + backend FastAPI + PostgreSQL + OCR PaddleOCR-VL + Presidio) con los PDF de ejemplo; la maqueta ya no se pasa a Figma · @Alex
