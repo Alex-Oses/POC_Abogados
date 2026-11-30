@@ -1,8 +1,8 @@
 -- MariaDB 11.4+ · equivalente de migrations/V15__flujo_revision_y_export.sql
 -- No hay V13 ni V16. Los índices parciales de PostgreSQL se implementan con columnas
 -- generadas PERSISTENT (NULL = fila excluida) salvo cuando la columna de origen es
--- CHAR (E-59). Las restricciones se sueltan con DROP CONSTRAINT: DROP CONSTRAINT es de
--- MySQL 8 y no existe en MariaDB 11.4 (E-60).
+-- CHAR (E-59). Las restricciones se sueltan con DROP CONSTRAINT: DROP CHECK es de MySQL 8
+-- y no existe en MariaDB 11.4 (E-60).
 
 -- ---------------------------------------------------------------------------
 -- 1. documentos: estados nuevos y doble firma (A-15, A-19, A-21)

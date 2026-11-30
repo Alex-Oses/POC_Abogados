@@ -305,9 +305,9 @@ curl -s -X PATCH "$BASE/annotations/$ANOT" -H "Authorization: Bearer $TOKEN" \
 
 ### RF-08 · Cola, asignación y cierre de revisión
 
-**Qué debe hacer.** Al terminar la anonimización, el documento entra en la cola de revisión
-(`en_cola`). Un revisor lo **toma** de forma atómica (nadie más lo puede tomar), o un revisor se lo
-**asigna** a otro. Al cerrar: aprobar (con `If-Match`) o rechazar con motivo obligatorio. Un rechazo se
+**Qué debe hacer.** Al terminar la anonimización, el documento pasa a `en_revision` y su revisión nace en
+la cola (`revisiones.estado = en_cola`). Un revisor la **toma** de forma atómica (nadie más la puede
+tomar), o un revisor se la **asigna** a otro. Al cerrar: aprobar (con `If-Match`) o rechazar con motivo obligatorio. Un rechazo se
 puede reabrir; no mata el documento.
 
 **Reglas.** A-04, A-05, A-06, A-08, A-09, A-11, A-12, A-13, A-14, A-19, A-23.
