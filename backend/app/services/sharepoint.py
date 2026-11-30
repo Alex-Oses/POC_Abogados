@@ -209,6 +209,26 @@ def crear_carpeta(nombre: str, graph=None) -> str:
     return nombre
 
 
+def mi_carpeta(usuario: dict, graph=None) -> dict | None:
+    """Carpeta personal del usuario y su contenido, o None. Es suya la carpeta con su nombre
+    completo o su nombre: la misma regla que decide de quién son los documentos al subirlos."""
+    if not graph and not (configurado() or settings.carpeta_entrada):
+        return None
+    graph = graph or fuente()
+    nombres = {documents.nombre_de(usuario).lower(), (usuario.get("nombre") or "").lower()} - {""}
+    for carpeta in graph.hijos(None):
+        if "folder" not in carpeta or carpeta["name"].strip().lower() not in nombres:
+            continue
+        hijos = graph.hijos(carpeta["id"])
+        subs = {h["name"]: h["id"] for h in hijos if "folder" in h}
+        ficheros = lambda i: [h["name"] for h in graph.hijos(i) if "file" in h] if i else []
+        return {"nombre": carpeta["name"], "ruta": ruta_visible(carpeta["name"]),
+                "url": carpeta.get("webUrl"),  # solo SharePoint: se abre en el navegador
+                "nuevos": [h["name"] for h in hijos if "file" in h],
+                **{k: ficheros(subs.get(k)) for k in (EN_COLA, TRANSCRITOS, FINALIZADOS)}}
+    return None
+
+
 def sondear(graph, usuario_de=_usuario_de, subir=documents.registrar_subida,
             enlazar=_enlazar, transcrito=_transcrito) -> int:
     """Una pasada por carpeta de persona: sube los ficheros nuevos a la cola y entrega los ya

@@ -65,6 +65,16 @@ app.include_router(catalog.router, prefix="/api/v1")
 
 # Frontend en el mismo proceso: `/` sirve templates/index.html y `/static` sus ficheros.
 RAIZ = Path(__file__).resolve().parents[2]
+
+
+@app.middleware("http")
+async def frontend_sin_cache(request, call_next):
+    # Sin esto el navegador seguía con el app.js viejo tras actualizar: no-cache revalida (304).
+    respuesta = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        respuesta.headers.setdefault("Cache-Control", "no-cache")
+    return respuesta
+
 if (RAIZ / "static").is_dir():
     app.mount("/static", StaticFiles(directory=RAIZ / "static"), name="static")
 
