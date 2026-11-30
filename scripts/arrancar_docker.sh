@@ -31,6 +31,9 @@ if [ ! -f backend/.env ]; then
   rm -f backend/.env.bak
 fi
 
+# Carpeta personal: la app corre como uid 10001 y tiene que poder mover y escribir ahí.
+mkdir -p "${CARPETA_ENTRADA_HOST:-./entrada}" && chmod 777 "${CARPETA_ENTRADA_HOST:-./entrada}"
+
 echo "Arrancando Docker (la primera vez descarga la imagen de Ollama y el modelo del OCR: varios GB)..."
 if [ "${1:-}" = "--sin-build" ]; then
   docker compose up -d

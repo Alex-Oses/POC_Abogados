@@ -367,6 +367,9 @@ function openWarn(el, p) {
 function applyFix(p, id, val, manual) {
     const tx = document.getElementById('txt');
     const el = tx && tx.querySelector(`[data-wid="${id}"]`);
+    // El tramo dudoso lleva pegado el espacio o salto de línea siguiente: se conserva al corregir.
+    const s = pageSegs(p).find(x => x.id === id), orig = s ? s.t : '';
+    if (orig.trim()) val = /^\s*/.exec(orig)[0] + val.trim() + /\s*$/.exec(orig)[0];
     p.fixes[id] = val;
     if (el) {
         el.textContent = val; el.className = 'fixed';
@@ -511,7 +514,7 @@ function FmtBar({ d, p, ed }) {
     return html`<div className="fmt" role="toolbar" aria-label=${t('f_bar')}>
         <select aria-label=${t('f_font')} title=${t('f_font')} disabled=${!ed} value=${FONTS.includes(st.font) ? st.font : ''}
             onChange=${e => e.target.value && run(exec('fontName', e.target.value))}>
-            <option value="">${t('f_font')}</option>
+            <option value="" disabled hidden>${t('f_font')}</option>
             ${FONTS.map(f => html`<option key=${f} value=${f} style=${{ fontFamily: f }}>${f}</option>`)}
         </select>
         <select aria-label=${t('f_size')} title=${t('f_size')} disabled=${!ed} value=${SIZES.includes(st.size) ? String(st.size) : ''}
@@ -718,7 +721,8 @@ function Safata() {
         onDrop: e => { e.preventDefault(); e.currentTarget.classList.remove('over'); upload(e.dataTransfer.files); },
     };
     return html`<${Shell} active="safata">
-        <h1>${t('safata_t')}</h1><p className="sub">${t('safata_s')} ${t('local')}</p>
+        <div className="row" style=${{ alignItems: 'flex-start' }}><div className="sp"><h1>${t('safata_t')}</h1><p className="sub">${t('safata_s')} ${t('local')}</p></div>
+            <button type="button" className="btn" onClick=${() => { S.modal = { type: 'carpeta', text: [S.user && S.user.nombre, S.user && S.user.apellidos].filter(Boolean).join(' ') }; up(); }}>＋ ${t('cp_btn')}</button></div>
         <div className="kpis">
             <div className="card kpi"><b>${S.docs.filter(d => new Date(d.creado_en).toDateString() === today).length}</b><span>${t('k1')}</span></div>
             <div className="card kpi"><b>${sum('num_paginas')}</b><span>${t('k2')}</span></div>
@@ -842,7 +846,7 @@ function Revisio() {
             </div>
             <div className="scan card">
                 <div className=${'pimg' + (hl === 'none' ? ' outline' : hl === 'wait' ? ' wait' : '') + (st === 'bad' ? ' ilegible' : '')}>
-                    ${done && html`<img src=${`${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`} alt=${`${t('pag')} ${n}`}
+                    ${d.id && html`<img src=${`${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`} alt=${`${t('pag')} ${n}`}
                         onLoad=${e => setNat([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />`}
                     ${box && html`<span className="hlbox" style=${box}></span>`}
                 </div>
@@ -1181,6 +1185,15 @@ function Modal() {
             <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>
                 <button type="button" className="btn" onClick=${() => { p.esc = true; S.modal = null; S.cur = nextAttention(d, n) || n; up(); }}>${t('marcar_esc')}</button>
                 <button type="button" className="btn pri" disabled=${!file} onClick=${() => { S.modal = null; reOcr(d, n, file); }}>${t('pujar_pag')}</button></div>`;
+    } else if (M.type === 'carpeta') {
+        const crear = async () => {
+            try { const r = await (await sendJ('/sharepoint/carpeta', 'POST', { nombre: txt.trim() })).json(); close(); toast('✓ ' + t('cp_ok') + ' ' + r.ruta); } catch (e) { fail(e); }
+        };
+        body = html`<h2>${t('cp_t')}</h2><p>${t('cp_s')}</p>
+            <input className="search" aria-label=${t('cp_nom')} placeholder=${t('cp_nom')} maxLength="100" value=${txt} onChange=${e => setTxt(e.target.value)} onKeyDown=${e => e.key === 'Enter' && txt.trim() && crear()} />
+            <p className="doc-s">${t('cp_estr')}</p>
+            <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>
+                <button type="button" className="btn pri" disabled=${!txt.trim()} onClick=${crear}>${t('cp_crear')}</button></div>`;
     } else if (M.type === 'jgsend') {
         body = html`<h2>${t('enviar_tram')}</h2><p className="banner bad">${t('jg_falta')}</p><p>${t('jg_env_inc')}</p>
             <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>

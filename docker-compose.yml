@@ -55,10 +55,13 @@ services:
       # por su URL, p. ej. http://10.0.0.4:11434.
       OLLAMA_URL: http://ollama:11434
       STORAGE_DIR: /app/storage
+      # Carpeta personal sin SharePoint: ./entrada del portátil = /data/entrada del contenedor.
+      CARPETA_ENTRADA: /data/entrada
     ports:
       - "127.0.0.1:${APP_PUERTO:-8000}:8000"
     volumes:
       - icat_storage:/app/storage
+      - ${CARPETA_ENTRADA_HOST:-./entrada}:/data/entrada   # deja aquí los PDF: <entrada>/<tu nombre>/
 
   # OCR (PaddleOCR-VL). Sin puertos publicados: solo lo usa la app por la red de Compose.
   # Los modelos se quedan en el volumen icat_ollama, así que solo se descargan una vez.
