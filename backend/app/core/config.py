@@ -49,6 +49,11 @@ class Settings(BaseSettings):
     sharepoint_carpeta: str = "Entrada"  # dentro, una carpeta por persona
     sharepoint_sondeo_seg: int = 60
 
+    # Entrada por carpeta compartida (sin SharePoint): misma estructura en disco o recurso SMB.
+    # Vacío = desactivada. SharePoint configurado tiene prioridad.
+    carpeta_entrada: str = ""
+    carpeta_sondeo_seg: int = 10
+
 
 @lru_cache
 def get_settings() -> Settings:

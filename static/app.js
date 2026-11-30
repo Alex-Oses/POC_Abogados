@@ -367,6 +367,9 @@ function openWarn(el, p) {
 function applyFix(p, id, val, manual) {
     const tx = document.getElementById('txt');
     const el = tx && tx.querySelector(`[data-wid="${id}"]`);
+    // El tramo dudoso lleva pegado el espacio o salto de línea siguiente: se conserva al corregir.
+    const s = pageSegs(p).find(x => x.id === id), orig = s ? s.t : '';
+    if (orig.trim()) val = /^\s*/.exec(orig)[0] + val.trim() + /\s*$/.exec(orig)[0];
     p.fixes[id] = val;
     if (el) {
         el.textContent = val; el.className = 'fixed';
@@ -511,7 +514,7 @@ function FmtBar({ d, p, ed }) {
     return html`<div className="fmt" role="toolbar" aria-label=${t('f_bar')}>
         <select aria-label=${t('f_font')} title=${t('f_font')} disabled=${!ed} value=${FONTS.includes(st.font) ? st.font : ''}
             onChange=${e => e.target.value && run(exec('fontName', e.target.value))}>
-            <option value="">${t('f_font')}</option>
+            <option value="" disabled hidden>${t('f_font')}</option>
             ${FONTS.map(f => html`<option key=${f} value=${f} style=${{ fontFamily: f }}>${f}</option>`)}
         </select>
         <select aria-label=${t('f_size')} title=${t('f_size')} disabled=${!ed} value=${SIZES.includes(st.size) ? String(st.size) : ''}
@@ -701,9 +704,11 @@ function Search({ reload }) {
     return html`<input className="search" value=${S.q} placeholder=${t('cerca')} aria-label=${t('cerca')}
         onChange=${e => { S.q = e.target.value; up(); clearTimeout(searchTimer); searchTimer = setTimeout(reload, 350); }} />`;
 }
+// Carpeta personal: si ya existe, el botón de la safata la abre en vez de crearla.
+const loadCarpeta = () => getJ('/sharepoint/carpeta').then(r => { S.cp = r; up(); }, () => null);
 function Safata() {
     useEffect(() => {
-        loadList();
+        loadList(); loadCarpeta();
         // refresco mientras haya documentos en cola o transcribiéndose
         const iv = setInterval(() => { if (S.docs.some(d => RUNNING.includes(d.estado) && !d._err)) loadList(); }, 3000);
         return () => clearInterval(iv);
@@ -718,7 +723,10 @@ function Safata() {
         onDrop: e => { e.preventDefault(); e.currentTarget.classList.remove('over'); upload(e.dataTransfer.files); },
     };
     return html`<${Shell} active="safata">
-        <h1>${t('safata_t')}</h1><p className="sub">${t('safata_s')} ${t('local')}</p>
+        <div className="row" style=${{ alignItems: 'flex-start' }}><div className="sp"><h1>${t('safata_t')}</h1><p className="sub">${t('safata_s')} ${t('local')}</p></div>
+            ${S.cp && S.cp.carpeta
+                ? html`<button type="button" className="btn" onClick=${() => { S.modal = { type: 'micarpeta' }; loadCarpeta(); up(); }}>▤ ${t('cp_abrir')}</button>`
+                : html`<button type="button" className="btn" onClick=${() => { S.modal = { type: 'carpeta', text: [S.user && S.user.nombre, S.user && S.user.apellidos].filter(Boolean).join(' ') }; up(); }}>＋ ${t('cp_btn')}</button>`}</div>
         <div className="kpis">
             <div className="card kpi"><b>${S.docs.filter(d => new Date(d.creado_en).toDateString() === today).length}</b><span>${t('k1')}</span></div>
             <div className="card kpi"><b>${sum('num_paginas')}</b><span>${t('k2')}</span></div>
@@ -842,7 +850,7 @@ function Revisio() {
             </div>
             <div className="scan card">
                 <div className=${'pimg' + (hl === 'none' ? ' outline' : hl === 'wait' ? ' wait' : '') + (st === 'bad' ? ' ilegible' : '')}>
-                    ${done && html`<img src=${`${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`} alt=${`${t('pag')} ${n}`}
+                    ${d.id && html`<img src=${`${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`} alt=${`${t('pag')} ${n}`}
                         onLoad=${e => setNat([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />`}
                     ${box && html`<span className="hlbox" style=${box}></span>`}
                 </div>
@@ -1181,6 +1189,27 @@ function Modal() {
             <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>
                 <button type="button" className="btn" onClick=${() => { p.esc = true; S.modal = null; S.cur = nextAttention(d, n) || n; up(); }}>${t('marcar_esc')}</button>
                 <button type="button" className="btn pri" disabled=${!file} onClick=${() => { S.modal = null; reOcr(d, n, file); }}>${t('pujar_pag')}</button></div>`;
+    } else if (M.type === 'micarpeta') {
+        const c = S.cp && S.cp.carpeta;
+        const llista = (k, titol) => html`<h5 style=${{ margin: '12px 0 4px' }}>${titol} · ${c[k].length}</h5>
+            ${c[k].length ? html`<ul className="doc-s" style=${{ margin: 0, paddingLeft: '18px', maxHeight: '120px', overflow: 'auto' }}>${c[k].map(f => html`<li key=${f}>${f}</li>`)}</ul>` : html`<div className="doc-s">—</div>`}`;
+        body = !c ? html`<p><span className="spin" aria-hidden="true"></span></p>` : html`<h2>${t('cp_t')} · ${c.nombre}</h2>
+            <div className="row"><code className="sp" style=${{ wordBreak: 'break-all' }}>${c.ruta}</code>
+                <button type="button" className="btn" onClick=${() => navigator.clipboard.writeText(c.ruta).then(() => toast('✓ ' + t('cp_copiada')), () => toast(c.ruta))}>${t('cp_copiar')}</button></div>
+            ${llista('nuevos', t('cp_nous'))}${llista('en_cola', 'en_cola')}${llista('documentos_transcritos', 'documentos_transcritos')}${llista('finalizados', 'finalizados')}
+            <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span>
+                <button type="button" className="btn" onClick=${loadCarpeta}>↻ ${t('cp_refresc')}</button>
+                ${c.url && html`<a className="btn pri" href=${c.url} target="_blank" rel="noopener">${t('cp_obrir_sp')} ↗</a>`}
+                <button type="button" className="btn" onClick=${close}>${t('tancar')}</button></div>`;
+    } else if (M.type === 'carpeta') {
+        const crear = async () => {
+            try { const r = await sendJ('/sharepoint/carpeta', 'POST', { nombre: txt.trim() }); close(); toast('✓ ' + t('cp_ok') + ' ' + r.ruta); loadCarpeta(); } catch (e) { fail(e); }
+        };
+        body = html`<h2>${t('cp_t')}</h2><p>${t('cp_s')}</p>
+            <input className="search" aria-label=${t('cp_nom')} placeholder=${t('cp_nom')} maxLength="100" value=${txt} onChange=${e => setTxt(e.target.value)} onKeyDown=${e => e.key === 'Enter' && txt.trim() && crear()} />
+            <p className="doc-s">${t('cp_estr')}</p>
+            <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>
+                <button type="button" className="btn pri" disabled=${!txt.trim()} onClick=${crear}>${t('cp_crear')}</button></div>`;
     } else if (M.type === 'jgsend') {
         body = html`<h2>${t('enviar_tram')}</h2><p className="banner bad">${t('jg_falta')}</p><p>${t('jg_env_inc')}</p>
             <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>

@@ -223,8 +223,9 @@ def procesar_documento(doc: dict, parar=lambda: False) -> None:
             # `parar` no toca el estado: sigue en ocr_procesando y se reanuda al arrancar.
             if prog["estado"] != "ocr_procesando" or (prog["ocr"] or {}).get("error") or parar():
                 return
-            r = ocr.procesar_pagina(ocr.una_pagina(datos, doc["mime_type"], numero), numero,
-                                    doble, pdf)
+            pagina = ocr.una_pagina(datos, doc["mime_type"], numero)
+            storage.guardar(_cache_png(documento_id, numero), pagina["png"])  # el visor no re-renderiza
+            r = ocr.procesar_pagina(pagina, numero, doble, pdf)
             with tx() as conexion:
                 # Borrado o cancelado mientras se leía la página: no se escribe nada más.
                 actual = conexion.execute(SQL["doc_estado_actual"],
@@ -395,10 +396,20 @@ def imagen_pagina(doc: dict, numero: int) -> bytes:
     reescaneo = f"{doc['id']}/reescaneo_{numero}.png"
     if storage.existe(reescaneo):
         return storage.leer(reescaneo)
+    # Renderizar descifra y abre el PDF entero en cada petición: con la cola OCR en marcha
+    # el visor tardaba segundos o se quedaba sin cargar. Se cachea cifrado como el original.
+    cache = _cache_png(doc["id"], numero)
+    if storage.existe(cache):
+        return storage.leer(cache)
     png = ocr.png_pagina(_original(doc), doc["mime_type"], numero)
     if not png:
         raise AppError("PAGINA_NO_ENCONTRADA", "La página no existe", 404)
+    storage.guardar(cache, png)
     return png
+
+
+def _cache_png(documento_id, numero: int) -> str:
+    return f"{documento_id}/pagina_{numero}.png"
 
 
 def localizar(doc: dict, numero: int, textos: list[str]) -> list[dict | None]:
