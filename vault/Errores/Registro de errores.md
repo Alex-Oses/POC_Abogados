@@ -12,6 +12,7 @@
 - **Actualizado (27/11/2026, quinta pasada, MariaDB):** ejecutado el esquema **MariaDB 11.4.5** desde cero. Cerrados E-59, E-60 y E-61; los tres impedían aplicar el port. Queda validado el 100 % de los scripts MariaDB en Windows x64.
 - **Actualizado (27/11/2026, quinta pasada, revisión de `main`):** E-51 pasa a **decidido** (se conservan los `bbox_*` legacy; el backend usa `bloque_id`), E-22 a **corregido** (@ia-opencode-ruben: `SELECT … FOR UPDATE` en `nueva_version`) y E-14 a **descartado** (`V15` elimina `usuarios.rol`, así que el `CHECK` de `V1` desaparece).
 - **Actualizado (30/11/2026, sexta pasada):** `partitioning.sql` reescrito sin `pg_partman` y ejecutado en PostgreSQL 16.4 sobre una `auditoria` con filas. Cerrado E-62; mantenimiento y retención validados.
+- **Actualizado (30/11/2026, séptima pasada):** repaso de enlaces de todo el repo. Cerrados E-09 (faltaban dos `../`), E-10 (los dos wikilinks a `0006` pasan a `0007`) y E-15 ([[Inicio]] ya distingue `vault/Investigacion/` de `investigacion/`); abierto y cerrado en el mismo paso E-63 (tres wikilinks de la bitácora del 19/11 a `docs/reglas/`).
 - **Alcance:** los ficheros versionados del repo (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/api/`, `docs/architecture/`, `docs/architecture/mariadb/`, `docs/reglas/`, `docs/export/`, `docs/presidio.md`, `vault/`, `maqueta/`, `scripts/`) y, leídos enteros, las 14 migraciones (`V1`–`V12`, `V14`, `V15`), `views.sql`, `triggers.sql` y `partitioning.sql`, además de sus 14 equivalentes MariaDB.
 - **Para qué:** una sola lista de defectos, con evidencia, impacto y estado, para no reabrirlos ni volver a reportar lo descartado.
 - **Qué no es:** no sustituye al [[Tablero]] ni a [[Coherencia]]. Aquí van defectos comprobables; allí, decisiones y bloqueantes.
@@ -37,13 +38,13 @@
 | E-06 | — | «README raíz con V1–V12, `/user/register` y Word» | `README.md` | **corregido** (#37) |
 | E-07 | P1 | [[Base de datos]] lista 9 de las 11 tablas y se presenta como «primer borrador» | `vault/Proyecto/Base de datos.md` | **corregido** (26/11: 14 tablas del modelo v0.3) |
 | E-08 | P1 | `pendientes.md` §1 pide columnas que su propio §3 da por no creadas | `docs/pendientes.md` §1 vs §3 | **corregido** (26/11) |
-| E-09 | P2 | Dos enlaces markdown rotos | `docs/presidio.md`, bitácora del 18/11 | abierto |
-| E-10 | P2 | Dos wikilinks apuntan a la decisión `0006`, que es la **0007** | bitácora del 16/11, [[Anonimizacion con Presidio]] | abierto |
+| E-09 | P2 | Enlaces markdown rotos en la bóveda y en el README de MariaDB | `docs/presidio.md`, bitácora del 18/11, `docs/architecture/mariadb/README.md` | **corregido** (30/11: `presidio.md` ya apuntaba a 0007; faltaba un `../` en la bitácora del 18/11 y otro en el README de MariaDB) |
+| E-10 | P2 | Dos wikilinks apuntaban a la decisión `0006`, que es la **0007** | bitácora del 16/11, [[Anonimizacion con Presidio]] | **corregido** (30/11: los dos apuntan ya a `0007-generacion-pdf-final`) |
 | E-11 | — | «`version_esquema_bd = 1` con 15 migraciones» | `V12` | **descartado** (V15 lo pone a 15) |
 | E-12 | P2 | No hay seed de `reglas_anonimizacion` y la config apunta a `RGPD_ES`, que no existe | `V12` + falta migración de reglas | abierto |
 | E-13 | P2 | H3 de [[Coherencia]] cita `estado='eliminado'`, que V15 ya metió en el CHECK | `vault/Proyecto/Coherencia.md` | **corregido** (26/11) |
 | E-14 | P3 | Comentarios y `CHECK` siguen hablando de `supervisor`, que 0012 quita | `V1:7`, `V15:184`, `views.sql:147` | **descartado** (27/11): `V15` elimina `usuarios.rol` y el `CHECK` desaparece; solo quedan dos comentarios |
-| E-15 | P2 | `investigacion/` en minúsculas en [[Inicio]]; en la bóveda es `Investigacion/` | `vault/Inicio.md:20` | abierto |
+| E-15 | P2 | `investigacion/` en minúsculas en [[Inicio]]; en la bóveda es `Investigacion/` | `vault/Inicio.md:23` | **corregido** (30/11: [[Inicio]] distingue `vault/Investigacion/` de `investigacion/`, que son los scripts) |
 | E-16 | P0 | `partitioning.sql` llama a `partman` sobre `public.auditia`, que no existe | `partitioning.sql:52,58,61,67,70,73,81` | **corregido** (26/11: ocho apariciones) |
 | E-17 | P0 | `auditoria` no se puede particionar por `creado_en`: su PK es solo `id` | `V8:3-13`, `partitioning.sql:9-12` | **corregido** (26/11: PK `(id, creado_en)` en la recreación; [[0017-particionado-auditoria]] en Propuesta) |
 | E-18 | P1 | La cola ordena por `nivel_riesgo DESC`, y como es texto pone «alto» el último | `views.sql:102` | abierto |
@@ -91,6 +92,7 @@
 | E-60 | P0 | `DROP CHECK` es sintaxis de MySQL 8: `V15` no se aplica en MariaDB | `mariadb/migrations/V15:9,51,113,168` | **corregido** (27/11: `DROP CONSTRAINT`) |
 | E-61 | P0 | `SHA2(texto, 64)` no existe: el segundo argumento son bits (224/256/384/512) | `mariadb/triggers.sql:56` | **corregido** (27/11: `SHA2(..., 256)`) |
 | E-62 | P0 | `partitioning.sql` copiaba las filas de `auditoria` a una tabla particionada **sin particiones**: `no partition of relation found for row` | `docs/architecture/partitioning.sql` (sección 1) | **corregido y validado** (30/11: crea primero las particiones de los meses con datos) |
+| E-63 | P2 | Tres wikilinks de la bitácora del 19/11 apuntaban a `aprobacion`, `usuarios` y `reglas-de-negocio`, que viven en `docs/reglas/`, no en la bóveda | `vault/Bitacora/2026-11-19-ia-opencode-ruben.md:22,23,27` | **corregido** (30/11: enlaces markdown a `docs/reglas/`) |
 
 ---
 
@@ -281,13 +283,14 @@
 ### E-09 · Dos enlaces markdown rotos
 
 - `docs/presidio.md` → `../vault/Decisiones/0006-generacion-pdf-final.md`. La nota es la **0007**.
-- `vault/Bitacora/2026-11-18-ia-opencode-maga369.md` → `../docs/reglas/reglas-de-negocio.md`; falta un `../` (desde `vault/Bitacora/` son `../../docs/`).
-- **Estado.** abierto.
+- `vault/Bitacora/2026-11-18-ia-opencode-maga369.md` → `../docs/reglas/reglas-de-negocio.md`; faltaba un `../` (desde `vault/Bitacora/` son `../../docs/`).
+- `docs/architecture/mariadb/README.md:5` → `../../vault/Proyecto/Modelo%20de%20datos.md`; desde `docs/architecture/mariadb/` hacen falta tres `../`.
+- **Estado.** corregido (30/11): los tres resuelven a un fichero existente.
 
 ### E-10 · Dos wikilinks a la decisión equivocada
 
 - `vault/Bitacora/2026-11-16-ia-claude-alex.md` y [[Anonimizacion con Presidio]] usan `0006-generacion-pdf-final`; la decisión del PDF final es la **0007**.
-- **Estado.** abierto.
+- **Estado.** corregido (30/11): los dos apuntan ya a `0007-generacion-pdf-final`.
 
 ### E-12 · No hay regla de anonimización sembrada
 
@@ -305,8 +308,8 @@
 
 ### E-15 · `investigacion/` con dos significados
 
-- [[Inicio]]:20 escribe `` `investigacion/` `` para las notas de la bóveda, pero la carpeta de notas es `vault/Investigacion/` y existe además `investigacion/` en la raíz, que guarda los `bench.py`. Mismo nombre, dos cosas.
-- **Estado.** abierto.
+- [[Inicio]]:20 escribía `` `investigacion/` `` para las notas de la bóveda, pero la carpeta de notas es `vault/Investigacion/` y existe además `investigacion/` en la raíz, que guarda los `bench.py`. Mismo nombre, dos cosas.
+- **Estado.** corregido (30/11): [[Inicio]]:23 distingue las dos rutas, `vault/Investigacion/` para las notas y `investigacion/` para los scripts.
 
 ### E-26 · La columna `version` de las reglas no sirve para nada
 
@@ -645,6 +648,13 @@ Falsos positivos comprobados. Se dejan aquí para no volver a reportarlos.
 - **«`trg_audit_categorias` usa `NEW.creado_por` y `categorias_sensibles` no tiene esa columna».** Cierto en la copia de `Documents/Advocats/docs/architecture-postgresSQL/`, **no en este repo**: aquí no existe trigger de auditoría sobre `categorias_sensibles`, y los tres `NEW.creado_por` que hay apuntan a columnas que sí existen.
 - **«`V14__create_bloques_layout.sql` tiene bytes corruptos».** Es UTF-8 válido; lo que se veía roto era la consola de PowerShell.
 - **Avisos de wikilink en `vault/Plantillas/Decision.md` y en [[Modelo de datos]] (`x,y` de Mermaid).** Son plantilla y sintaxis de Mermaid, no enlaces.
+
+### E-63 · Wikilinks a notas que no están en la bóveda
+
+- **Evidencia.** La bitácora del 19/11 enlazaba `[[aprobacion]]`, `[[usuarios]]` y `[[reglas-de-negocio]]`; esas tres notas viven en `docs/reglas/`, no en `vault/`, así que Obsidian las deja como enlaces rotos.
+- **Impacto.** Solo navegación: el texto se lee igual, pero el enlace no lleva a ninguna parte.
+- **Arreglo (30/11).** Pasados a enlaces markdown relativos a `../../docs/reglas/`.
+- **Estado.** corregido (30/11).
 
 ## Lo que no cubre
 

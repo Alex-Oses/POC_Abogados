@@ -2,7 +2,7 @@
 
 > **Estado:** segunda opción **documentada**, no el despliegue principal. [[0002-postgresql]] sigue **Aceptada**: PostgreSQL 14+ con Flyway es el objetivo y el backend Python (`psycopg` 3, SQL directo) **no cambia**. Esta carpeta es un esquema equivalente y ejecutable para MariaDB, recogido en la decisión [[0018-mariadb-segunda-opcion]] (Propuesta). Para desplegarlo como motor único haría falta una decisión nueva y reescribir el driver del backend.
 
-Fuente del modelo: [`vault/Proyecto/Modelo de datos.md`](../../vault/Proyecto/Modelo%20de%20datos.md) (**v0.3**, 14 tablas y 19 relaciones), la misma que la versión PostgreSQL. Esquema principal: [../README.md](../README.md). No se escriben `V13` ni `V16`, igual que en PostgreSQL.
+Fuente del modelo: [`vault/Proyecto/Modelo de datos.md`](../../../vault/Proyecto/Modelo%20de%20datos.md) (**v0.3**, 14 tablas y 19 relaciones), la misma que la versión PostgreSQL. Esquema principal: [../README.md](../README.md). No se escriben `V13` ni `V16`, igual que en PostgreSQL.
 
 ## Objetivo y versión
 

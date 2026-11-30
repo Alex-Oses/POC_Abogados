@@ -51,7 +51,7 @@ Catalán (`ca_core_news_md`): 96,7 % en el corpus de ajuste y 88,9 % en el de va
 
 ## Riesgo detectado: coordenadas para tapar la imagen
 
-PaddleOCR-VL por Ollama (prompt `OCR:`) devuelve **solo texto, sin posiciones**. La decisión [[0006-generacion-pdf-final]] ya resuelve la exportación sin ellas: se reconstruye un PDF nuevo desde la estructura guardada, con el texto anonimizado, y `origen_geometria` admite los dos modos. Queda la pregunta al contrato: `GET /blocks` pide un `bbox` por bloque y hoy nada puede rellenarlo. Ver [[Tablero]] § Preguntas abiertas.
+PaddleOCR-VL por Ollama (prompt `OCR:`) devuelve **solo texto, sin posiciones**. La decisión [[0007-generacion-pdf-final]] ya resuelve la exportación sin ellas: se reconstruye un PDF nuevo desde la estructura guardada, con el texto anonimizado, y `origen_geometria` admite los dos modos. Queda la pregunta al contrato: `GET /blocks` pide un `bbox` por bloque y hoy nada puede rellenarlo. Ver [[Tablero]] § Preguntas abiertas.
 
 ## Siguiente
 

@@ -16,6 +16,17 @@ Sesión de @Kevin (DevOps) repartida entre el 27 y el 30/11. Todo entra en un so
 - **[[Registro de errores]]**: quinta pasada (MariaDB) y sexta pasada (particionado en PostgreSQL), con E-59, E-60, E-61 y E-62 documentados con evidencia y estado.
 - **[[Tablero]]**: especificación, semáforo de calidad, validación de DNI/NIE e IBAN, validación MariaDB y particionado pasan a **Hecho**; la prueba de humo en Arm64 se descarta con el DGX Spark; PR #56 sale de **En curso** (ya estaba mergeado); preguntas de 0017, 0018, `pg_partman` y MariaDB/Arm64 respondidas.
 
+## Revisión final del proyecto (mismo día)
+
+- **`main` al día otra vez**: después del cierre de la rama entraron #71–#76 (Ollama dentro del compose, visor y carpeta personal de SharePoint, carpeta del equipo con File System Access API). Integrados en la rama sin conflictos; la especificación sigue siendo cierta (el OCR sigue siendo local y `contraste_minimo = 80`, `max_upload_mb = 20` no cambian).
+- **Enlaces de todo el repo revisados con un script** (93 ficheros `.md`, enlaces relativos y wikilinks): cero rotos fuera de la plantilla `Decision.md`, que lleva el hueco a propósito. Corregidos:
+  - `docs/architecture/mariadb/README.md`: el enlace a `Modelo de datos.md` saltaba un nivel (`../../` → `../../../`).
+  - `vault/Bitacora/2026-11-18-ia-opencode-maga369.md`: faltaba un `../` para llegar a `docs/reglas/`.
+  - `vault/Bitacora/2026-11-19-ia-opencode-ruben.md`: `[[aprobacion]]`, `[[usuarios]]` y `[[reglas-de-negocio]]` son de `docs/reglas/`, no de la bóveda; pasan a enlaces markdown (E-63).
+  - `0006-generacion-pdf-final` → `0007-generacion-pdf-final` en la bitácora del 16/11 y en [[Anonimizacion con Presidio]] (E-10).
+- **[[Registro de errores]]**, séptima pasada: E-09, E-10 y E-15 cerrados y E-63 documentado; quedan 15 defectos abiertos, ninguno de documentación (los de `views.sql` y las decisiones de esquema son de @Marina y @Rubén).
+- **Aviso de Python del backend**: `PROHIBIDOS` en `services/sharepoint.py` usaba `'\|'`, una secuencia de escape inválida que Python avisa en cada arranque; pasa a `'\\|'`.
+
 ## Siguiente
 
 - Probar `docker-compose.servidor.yml` en la VM de Azure y medir el OCR allí (@Alex-Oses).
