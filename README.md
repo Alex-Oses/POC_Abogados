@@ -20,7 +20,7 @@ Prueba de concepto para el **Il·lustre Col·legi de l'Advocacia de Tarragona (I
 | Modelo de datos (PostgreSQL) | Cerrado (V1–V15) | [docs/architecture](docs/architecture/README.md) |
 | Anonimización local (Presidio) | Investigada y medida | [documentación y rendimiento](docs/presidio.md) |
 | Maqueta navegable del flujo completo | Hecha | [maqueta/index.html](maqueta/index.html) · [documentación](docs/maqueta.md) |
-| Código de la aplicación | Backend FastAPI y frontend React hechos (26–27/11); faltan las pruebas de BD | [backend/](backend/README.md) · [docs/especificacion-funcional.md](docs/especificacion-funcional.md) |
+| Código de la aplicación | Backend FastAPI y frontend servido por él; en Docker | [backend/README.md](backend/README.md) · [arranque](docs/ARRANQUE_DOCKER.md) · [especificación](docs/especificacion-funcional.md) |
 
 ## Rendimiento del OCR
 
@@ -64,28 +64,38 @@ Contrato v1 (49 rutas): `GET /auth/sso/login`, `/auth/sso/callback`, `POST /user
 ## Estructura del repositorio
 
 ```
-docs/                Especificación funcional, maqueta, Presidio y guía del servidor (los PDF se generan con docs/pdf.py)
+docs/                Especificación funcional, maqueta, Presidio, guía del servidor y arranque en Docker
+backend/             API FastAPI y sus servicios (OCR, anonimización, export, cola, auditoría) · Dockerfile propio
+templates/ static/   Frontend que sirve el backend: HTML, app.js, i18n y estilos
+scripts/             Arranque en Docker, instalación en servidor, pruebas y copias de seguridad
+docker-compose.yml   BD + app para desarrollo local
+docker-compose.servidor.yml  Servidor completo: secretos, BD, app, Caddy con HTTPS y aviso
 docs/architecture/   Modelo de datos: migraciones Flyway V1–V15, vistas, triggers y RGPD (ER vigente en vault/Proyecto/Modelo de datos.md)
 docs/api/            Contrato REST completo (rutas, payloads y códigos)
 docs/reglas/         Reglas de negocio: usuarios y flujo de aprobación
 docs/export/         Generación del PDF final
-backend/             API FastAPI: OCR, Presidio, exportación, cola de trabajo y auditoría
-templates/ static/   Frontend React que sirve la propia API
 pruebas/             PDF ficticios para recorrer el flujo completo
-scripts/             Arranque local y del servidor, copias de seguridad y diagnóstico
 maqueta/             Prototipo navegable del flujo completo (abrir index.html) y su prueba
 investigacion/       Pruebas reproducibles (p. ej. Presidio en castellano)
 vault/               Bóveda de Obsidian: conocimiento, tablero, decisiones y bitácora del equipo (personas e IAs)
 .github/             Plantilla de PR y comprobaciones automáticas
 AGENTS.md            Instrucciones para agentes de IA (CLAUDE.md apunta aquí)
 CONTRIBUTING.md      Cómo trabajar con ramas y PRs
-docker-compose.yml   Desarrollo: PostgreSQL + API en Docker
-docker-compose.servidor.yml  Servidor: secretos, BD, Ollama, API y Caddy HTTPS en un solo comando
 ```
 
 ## Puesta en marcha
 
-### Todo con Docker (recomendado)
+La vía corta, sin instalar Python, PostgreSQL ni el modelo en el equipo: **todo en Docker**.
+
+```bash
+bash scripts/arrancar_docker.sh      # PostgreSQL + API + frontend en 127.0.0.1:8000
+```
+
+Hay dos ficheros de Compose (el de desarrollo y el del servidor, con HTTPS), se pueden tener a la vez en la misma máquina y conviene saber cuál toca antes de escribir `down`: [docs/ARRANQUE_DOCKER.md](docs/ARRANQUE_DOCKER.md), con los puertos de la VM compartida y el diagnóstico del OCR.
+
+Si prefieres las piezas por separado:
+
+### Con `docker compose`
 
 ```bash
 docker compose up -d --build      # PostgreSQL + API en 127.0.0.1:8000

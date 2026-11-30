@@ -8,7 +8,7 @@ Si algo falla en cualquier paso, ve directo al apartado [Si algo falla](#si-algo
 
 ## Vía rápida con Docker Compose (recomendada)
 
-Todo (base de datos, app y HTTPS) en contenedores, **sin ejecutar scripts**. El OCR usa el **Ollama ya instalado en la VM**. Requisitos: Docker con Compose, `ollama list` mostrando el modelo PaddleOCR-VL y **un puerto abierto** para la web (por defecto `8443`). Si el modelo se llama distinto de `hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF:latest`, pon `OCR_MODEL=<nombre de ollama list>` en el `.env`.
+Todo (base de datos, app y HTTPS) en contenedores, **sin ejecutar scripts**. Cómo convive este compose con el de desarrollo (otro nombre de proyecto, otros puertos, cómo no pisar los contenedores de otra persona): [ARRANQUE_DOCKER.md](ARRANQUE_DOCKER.md). El OCR usa el **Ollama ya instalado en la VM**. Requisitos: Docker con Compose, `ollama list` mostrando el modelo PaddleOCR-VL y **un puerto abierto** para la web (por defecto `8443`). Si el modelo se llama distinto de `hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF:latest`, pon `OCR_MODEL=<nombre de ollama list>` en el `.env`.
 
 1. Con VS Code (Remote Explorer) conectado al servidor, copia la carpeta del repo al servidor (arrastrarla al explorador remoto, o `git clone` si lo tenéis).
 2. Si el puerto abierto no es el 8443: crea junto a `docker-compose.servidor.yml` un fichero `.env` con una línea `PUERTO=9443` (el vuestro).
@@ -239,6 +239,7 @@ Problemas habituales:
 - **La web no carga desde fuera pero sí desde el servidor.** Faltan los puertos 80/443 en el NSG de Azure (paso 2).
 - **El certificado no se emite con `DOMINIO`.** El dominio tiene que apuntar a la IP pública y el puerto 80 debe estar abierto, porque Let's Encrypt lo usa para comprobarlo. Mira `./diagnostico.sh`, apartado Caddy.
 - **`NO LISTA` en la base de datos.** Falta algo en la base de datos de Marina (tabla, columna o permiso). El mensaje dice qué.
+- **Un documento queda con «✕ Error d'OCR».** El contenedor no llega a Ollama. El OCR usa `OLLAMA_URL` y, si no hay red, prueba solo las bases del host (`host.docker.internal`, `10.0.2.2`, `172.17.0.1`, `127.0.0.1`) y se queda con la que responde; en el log sale `ocr_ollama_conectado` con la elegida. Si ninguna va, en el `.env` de la raíz pon `OLLAMA_URL_DOCKER=http://IP_PRIVADA:11434` (la que da `hostname -I`) y compruébalo con `curl http://IP_PRIVADA:11434/api/tags`. El motivo exacto del fallo queda en la auditoría `OCR_FALLIDO` (campo `motivo`) y en `docker compose logs app | grep ocr_fallido`: `404` = falta el modelo (`ollama pull hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF:latest`), `Connection refused` = Ollama escucha solo en `127.0.0.1` (`OLLAMA_HOST=0.0.0.0:11434 ollama serve`). Para probar sin modelo, `OCR_MOCK=1` en `backend/.env`. El documento no se pierde: en la bandeja sale **↻ Reintentar** y volver a subir el mismo fichero también lo devuelve a la cola.
 - **Los documentos se quedan en «En cua».** El OCR no está listo. En el diagnóstico, el apartado «Ollama» debe listar el modelo `PaddleOCR-VL`. Si el servidor no pudo descargarlo, copia la carpeta de modelos desde un PC que lo tenga (en Windows, `%USERPROFILE%\.ollama\models`) a `/usr/share/ollama/.ollama/models` y reinicia con `sudo systemctl restart ollama`.
 
 ## Lista de comprobación para la prueba en el servidor

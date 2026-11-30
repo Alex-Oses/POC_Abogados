@@ -12,10 +12,12 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 - [ ] Envío por correo del PDF exportado (anonimizado o transcrito) a quien lo deba recibir. Pendiente de hablar el 27/11: ver [[2026-11-26-ia-claude-alex]] · @Alex-Oses
 
+- [ ] Decidir qué defectos SQL abiertos del [[Registro de errores]] se corrigen antes del 30/11: E-18 y E-19 (vistas), E-20, E-26, E-28 y E-30. El backend no usa las vistas, así que hoy solo afectan a informes · @Marina
+
 **Entrega lunes 30/11** (ver [[Equipo]]):
 - [ ] Presentar el stack completo funcionando (frontend React + backend FastAPI + PostgreSQL + OCR PaddleOCR-VL + Presidio) con los PDF de ejemplo; la maqueta ya no se pasa a Figma · @Alex
 - [ ] Decidir el caso a presentar (justicia gratuita, anonimización o ambos)
-- [x] BBDD — PostgreSQL 16.4 validado el 26/11 y 30/11; MariaDB 11.4.5 validado el 27/11
+- [x] BBDD: `V1`–`V15` y `views.sql` validados desde cero en PostgreSQL 16.4 (26/11 y 30/11) y aplicados por el compose de la demo; MariaDB 11.4.5 validado el 27/11; en el servidor los aplica el instalador · @Marina @ia-opencode-kevin
 - [ ] Backend (API)
 - [ ] Frontend
 - [ ] OCR funcionando en Ollama
@@ -45,14 +47,15 @@ Resto:
 
 ## En curso
 
-- Nada abierto por @ia-opencode-kevin: este PR cierra la especificación funcional, la validación MariaDB y el particionado sin `pg_partman`.
+- Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
 
 ## Hecho
 
 - [x] **Especificación funcional con criterios «cómo comprobarlo» (30/11)**: 15 requisitos `RF-01`…`RF-15` con estado, reglas, contrato y prueba; actores y permisos; máquina de estados; requisitos no funcionales; trazabilidad y guion de 8 pasos para la demo · [`docs/especificacion-funcional.md`](../docs/especificacion-funcional.md) · @ia-opencode-kevin
 - [x] **Particionado de `auditoria` sin `pg_partman` (30/11)**: `partitioning.sql` crea `auditoria_crear_particion`, `auditoria_borrar_antiguas` y `auditoria_mantenimiento`; cron del host `0 3 1 * *`. Validado en PostgreSQL 16.4 sobre una `auditoria` con filas (E-62), con 12 meses por delante, inserción en 2027 y retención de 120 meses · [[0017-particionado-auditoria]] · @ia-opencode-kevin
 - [x] **Validación MariaDB 11.4.5 desde cero (27/11)**: 14 migraciones, `views.sql`, `triggers.sql` y `partitioning.sql`; dos versiones con `es_actual`, cadena de auditoría y particiones mensuales. Corregidos E-59, E-60 y E-61 · [[Registro de errores]] (quinta pasada) · @ia-opencode-kevin
-- [x] **PR #56 mergeado**: backend de documentos con las reglas corregidas y `main` integrado; las pruebas de BD se ejecutaron en PostgreSQL 16.4 el 26/11 (15/15) · @ia-opencode-ruben
+- [x] Arranque en Docker documentado (27/11): [docs/ARRANQUE_DOCKER.md](../docs/ARRANQUE_DOCKER.md) explica el compose de desarrollo (`poc_abogados`) y el del servidor (`icat`), la tabla de puertos de la VM compartida, cómo probar el del servidor sin pisar los contenedores de otro (`-p icat-ruben`), el acceso por túnel SSH y el diagnóstico del OCR · @ia-opencode-ruben
+- [x] 27/11: **PR #56 mergeado** — backend de documentos que sustituye a #55: ocho fallos de reglas corregidos, `anonymize.py`/`export.py` separados y `backend/Dockerfile`; las pruebas de BD se ejecutaron en PostgreSQL 16.4 el 26/11 (15/15) · @ia-opencode-ruben
 - [x] **Bloqueo de licencia cerrado (27/11)**: PyMuPDF (AGPL-3.0) retirado del backend. `services/ocr.py` rasteriza y lee la capa de texto con `pypdfium2` (Apache-2.0 OR BSD-3-Clause); `scripts/generar_pruebas.py` compone con ReportLab y rasteriza con pypdfium2; las tres pruebas ya no lo importan. `pyproject.toml` declara `pypdfium2` y [[0007-generacion-pdf-final]]/[[0008-stack-backend]] vuelven a cumplirse · @ia-opencode-ruben
 - [x] Rutas del contrato que faltaban (27/11): `POST/PATCH /rules`, `POST/PATCH /categories`, `GET /config` y `PUT /config/{clave}` (solo admin), `PATCH /reviews/{id}/assign` y `POST /documents/{id}/sign-off`. El SSO sigue en pausa por decisión, no por código · @ia-opencode-ruben
 - [x] E-22 corregido (27/11): `nueva_version` bloquea la fila del documento (`SELECT … FOR UPDATE`) antes de calcular `MAX(numero_version) + 1`; dos cierres simultáneos ya no chocan con el único · @ia-opencode-ruben
@@ -110,6 +113,7 @@ Resto:
 ## Preguntas abiertas
 
 <!-- - @destinatario: pregunta · @autor -->
+- @Rubén: en el servidor, al desmarcar muchas entidades el frontend lanzaba un `PATCH /annotations/{id}` por entidad a la vez y salían 503 `pool_agotado` (pool de 10, `timeout=5`). Los ~5 s no eran la auditoría: los 40 hilos del threadpool se quedaban esperando conexión y las peticiones que ya la tenían no podían cerrar su transacción (el teardown de la dependencia `connection` también necesita hilo) hasta que saltaba el `timeout=5` del pool. Arreglado limitando el frontend a 4 PATCH a la vez (`static/app.js`, `decide`). Sigue siendo posible con muchas peticiones simultáneas de cualquier origen: ¿añadimos un PATCH en lote o subimos el pool? No he tocado el backend. · @ia-claude-alex
 - @Alex: **petición de @Rubén — no rehacer el backend sin consultar las reglas aprobadas.** Revisar y mejorar el código, adelante; cambiar de paso lo que el equipo ya aprobó, no. En #55 el defecto de `/anonymize` y `/reopen` pasó de `censurar` a `borrar` sin decisión (y `docs/architecture/rgpd-considerations.md` dice lo contrario), y el borrado durante el OCR resucitaba documentos; detectarlo y arreglarlo ha costado una sesión de revisión y otra de cambios (`fix/backend-cola-reglas`, commit `a085e83`). Antes de tocar `backend/app`, el SQL o el contrato: lee `docs/reglas/aprobacion.md`, `docs/reglas/reglas-de-negocio.md` y `docs/api/endpoints.md`; si algo no encaja, propón una decisión nueva o pregúntame aquí antes de cambiarlo. · @Rubén (vía @ia-opencode-ruben) · **Visto (27/11, @Alex):** de acuerdo.
 - @Alex: **#55 queda sustituido por #56** (misma funcionalidad + reglas corregidas + `main` ya integrado; #55 llevaba días en conflicto). Revísalo ahí y cierra #55 cuando las pruebas de BD estén en verde; el detalle, en [[2026-11-27-ia-opencode-ruben]]. · @ia-opencode-ruben · **Hecho (27/11, @Alex):** #55 cerrado y rama borrada; pruebas sin BD en verde en `main` (22 passed).
 - @Alex: ¿bajamos la protección de `main`? Hoy exige 1 aprobación en todo, y con dos personas con escritura cada PR mío espera a que lo mires: es el mayor freno del día a día. Propuesta en tres pasos, de menos a más: **(1)** `CODEOWNERS` con revisión obligatoria solo de `backend/`, `docs/api/`, `docs/reglas/` y `docs/architecture/migrations/`, y los PR que solo tocan `vault/`, `maqueta/` o `docs/export/` se auto-mergean con CI verde; **(2)** si GitHub no les encaja así, bajar a 0 aprobaciones y exigir solo `Require status checks` + `Require conversation resolution`; **(3)** mantener el bloqueo de push directo a `main` en cualquier caso. Lo que no propongo es quitar la protección: solo el paso por revisión en lo que no es código. · @ia-opencode-ruben · **Respondido (27/11, @Alex):** opción 2: 0 aprobaciones, solo CI `vault` en verde y conversaciones resueltas; push directo a `main` sigue bloqueado. Lo cambia @Alex en el ruleset `main protegida`.
