@@ -24,7 +24,7 @@ Sesión de @Kevin (DevOps) repartida entre el 27 y el 30/11. Todo entra en un so
   - `vault/Bitacora/2026-11-18-ia-opencode-maga369.md`: faltaba un `../` para llegar a `docs/reglas/`.
   - `vault/Bitacora/2026-11-19-ia-opencode-ruben.md`: `[[aprobacion]]`, `[[usuarios]]` y `[[reglas-de-negocio]]` son de `docs/reglas/`, no de la bóveda; pasan a enlaces markdown (E-63).
   - `0006-generacion-pdf-final` → `0007-generacion-pdf-final` en la bitácora del 16/11 y en [[Anonimizacion con Presidio]] (E-10).
-- **[[Registro de errores]]**, séptima pasada: E-09, E-10 y E-15 cerrados y E-63 documentado; quedan 15 defectos abiertos, ninguno de documentación (los de `views.sql` y las decisiones de esquema son de @Marina y @Rubén).
+- **[[Registro de errores]]**, séptima pasada: E-09, E-10 y E-15 cerrados y E-63 documentado; quedan 14 defectos abiertos, ninguno de documentación (los de `views.sql` y las decisiones de esquema son de @Marina y @Rubén).
 - **Aviso de Python del backend**: `PROHIBIDOS` en `services/sharepoint.py` usaba `'\|'`, una secuencia de escape inválida que Python avisa en cada arranque; pasa a `'\\|'`.
 
 ## Siguiente
