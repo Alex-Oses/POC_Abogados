@@ -10,6 +10,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# docker compose lee el .env de la raíz; este script es otro proceso y no, así que sus
+# valores (APP_PUERTO, CARPETA_ENTRADA_HOST) solo llegaban si los exportaba el shell.
+del_env() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n 1; return 0; }
+PUERTO="${APP_PUERTO:-$(del_env APP_PUERTO)}"
+CARPETA_ENTRADA_HOST="${CARPETA_ENTRADA_HOST:-$(del_env CARPETA_ENTRADA_HOST)}"
+
 if ! command -v docker >/dev/null 2>&1; then
   echo "Falta Docker: https://docs.docker.com/engine/install/ (o Docker Desktop)."
   exit 1
@@ -53,7 +59,7 @@ else
   docker compose up -d --build
 fi
 
-PUERTO="${APP_PUERTO:-8000}"
+PUERTO="${PUERTO:-8000}"
 echo "Esperando a que la app responda en http://127.0.0.1:${PUERTO}/ (la primera vez tarda: V1..V15 y semilla del admin)..."
 listo=0
 if command -v curl >/dev/null 2>&1; then
