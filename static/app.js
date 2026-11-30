@@ -1309,6 +1309,8 @@ function Modal() {
             ${llista('nuevos', t('cp_nous'))}${llista('en_cola', 'en_cola')}${llista('documentos_transcritos', 'documentos_transcritos')}${llista('finalizados', 'finalizados')}${llista('rechazados', 'rechazados')}
             <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span>
                 <button type="button" className="btn" onClick=${loadCarpeta}>↻ ${t('cp_refresc')}</button>
+                ${/* el navegador no puede abrir el Explorador: el diálogo del sistema se abre ya dentro de la carpeta */ ''}
+                <button type="button" className="btn pri" onClick=${() => showDirectoryPicker({ startIn: CP.dir, id: 'icat-ver' }).then(loadCarpeta, () => null)}>📂 ${t('cp_veure')}</button>
                 <button type="button" className="btn" onClick=${close}>${t('tancar')}</button></div>`;
     } else if (M.type === 'carpeta') {
         const crear = async () => {
