@@ -73,7 +73,7 @@ Si no hay Flyway, aplicar los 14 `V*.sql` en orden numérico con el cliente `mar
 | PostgreSQL | MariaDB |
 |---|---|
 | `now()` | `CURRENT_TIMESTAMP(6)` |
-| `sha256(bytea)` + `encode(..., 'hex')` | `SHA2(texto, 64)` |
+| `sha256(bytea)` + `encode(..., 'hex')` | `SHA2(texto, 256)` (256 **bits**; el 64 es el largo del hex) |
 | `convert_to(x,'UTF8')` | `CONCAT(x, '')` (cast implícito a texto) |
 | `row_data \|\| jsonb_build_object(...)` | `JSON_MERGE_PATCH(row_data, JSON_OBJECT(...))` |
 | `jsonb_build_object(...)` | `JSON_OBJECT(...)` |
@@ -90,7 +90,7 @@ Si no hay Flyway, aplicar los 14 `V*.sql` en orden numérico con el cliente `mar
 | `UPDATE ... FROM` | `UPDATE t JOIN ... SET ...` |
 | `ALTER TABLE ... RENAME COLUMN` | Igual (10.5+) |
 | `ALTER TABLE ... RENAME INDEX` | Igual |
-| `DROP CONSTRAINT` | `DROP CHECK` / `DROP INDEX` / `DROP FOREIGN KEY` según el tipo |
+| `DROP CONSTRAINT` | `DROP CONSTRAINT` (MariaDB no acepta el `DROP CHECK` de MySQL 8); `DROP INDEX` / `DROP FOREIGN KEY` según el tipo |
 | `RAISE EXCEPTION` | `SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = '...'` |
 | `EXECUTE FUNCTION f()` | Cuerpo del trigger o `CALL sp_...()` |
 | `CREATE OR REPLACE FUNCTION` | `DROP FUNCTION IF EXISTS` + `CREATE FUNCTION` |
@@ -99,13 +99,19 @@ Si no hay Flyway, aplicar los 14 `V*.sql` en orden numérico con el cliente `mar
 
 ## Límites de portabilidad (leer antes de desplegar)
 
-1. **Índices parciales y de expresión.** MariaDB no los tiene. Los nueve `CREATE INDEX ... WHERE` y los tres `CREATE UNIQUE INDEX ... WHERE` de PostgreSQL se implementan con columnas generadas `PERSISTENT` que valen `NULL` para las filas excluidas. Las columnas generadas **son visibles** en `SELECT *` y ocupan espacio; las consultas que quieran usar el índice deben filtrar por el nombre de la columna generada.
+1. **Índices parciales y de expresión.** MariaDB no los tiene. Los `CREATE INDEX ... WHERE` de PostgreSQL se implementan con columnas generadas `PERSISTENT` que valen `NULL` para las filas excluidas. Limitación descubierta al ejecutar (E-59): **MariaDB 11.4 rechaza cualquier función sobre una columna `CHAR`** dentro de una columna generada (error 1901). Por eso:
+   - `anotaciones_entidad.idx_revisado_key` y `bloque_idx` (origen `CHAR(36)`) **no existen**: se indexa directamente `revisado_por` y `bloque_id`, que sirven igual para `... IS NOT NULL`.
+   - `documentos.hash_sha256` pasa de `CHAR(64)` a `VARCHAR(64) ascii_bin` para que `hash_activo_key` (único parcial por creador y no borrado) se pueda generar. Es el mismo contenido y la misma comparación.
+   - El resto de columnas generadas usan `VARCHAR`, `TINYINT` o fechas y funcionan.
+   - InnoDB **sí indexa los `NULL`**: la ganancia de las columnas generadas aquí es acotar el índice, no excluir filas.
 2. **`es_actual` no lo mantiene un trigger.** En PostgreSQL `trg_version_auto_number` actualiza otras filas de `versiones_documento` desde un trigger de esa misma tabla. MariaDB prohíbe eso (error 1442). El trigger MariaDB asigna `numero_version` y marca la fila nueva como actual; **la bajada de las anteriores la hace `sp_insert_version_documento()`**, que la app debe llamar en lugar de un `INSERT` directo. Si se inserta directamente, el índice único `uq_versiones_documento_actual` rechaza la segunda versión vigente.
 3. **FK y particiones son incompatibles en InnoDB.** `auditoria` pierde `fk_auditoria_usuario` al particionarse. `trg_usuarios_auditoria_set_null` emula `ON DELETE SET NULL`. `ON UPDATE` no se necesita porque `usuarios.id` no se modifica.
 4. **La cadena de hash no es portable.** `JSONB::text` de PostgreSQL y la serialización `JSON` de MariaDB producen cadenas distintas (orden de claves, formato de `TIMESTAMP`, `INET`), así que los hashes difieren entre motores incluso con los mismos datos. E-23 sigue abierto para la versión PostgreSQL; en MariaDB se documenta como diferencia adicional. **No se puede mezclar una cadena empezada en un motor con la otra.**
 5. **Mantenimiento de particiones.** No hay `pg_partman`: hay que programar `sp_auditoria_add_partition()` mensualmente y `sp_auditoria_drop_partition()` para la retención de 120 meses. `pmax` nunca se borra.
 6. **Regex de seeds.** En `V11` las barras se duplican (`\\d`) porque MariaDB interpreta `\d` como escape no reconocido y lo convierte en `d`.
 7. **E-53/E-51 se heredan.** Las columnas que la v0.3 pide y el SQL no trae (`intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `password_cambiado_en`, `otorgado_en`, `otorgado_por`) están ausentes también aquí: [[0012-identidad-y-roles]] las rechaza y hace falta decisión nueva. Los `bbox_*` legacy siguen esperando a @Marina (E-51).
+8. **`DROP CHECK` no existe.** Las cuatro sentencias de `V15` que soltaban un `CHECK` con la sintaxis de MySQL 8 se cambiaron a `DROP CONSTRAINT` (E-60).
+9. **`SHA2` recibe bits, no caracteres.** `SHA2(x, 64)` aborta con «Incorrect parameters»; el segundo argumento correcto es `256` y el resultado sigue siendo un hex de 64 caracteres (E-61). Sin ese arreglo, **cualquier** `INSERT` en `documentos` falla porque el trigger de auditoría no puede calcular el hash.
 
 ## Comprobación mínima
 
@@ -126,4 +132,21 @@ SELECT COUNT(*) FROM v_dashboard_estados;
 SELECT COUNT(*) FROM v_entidad_detalle_diff;
 ```
 
-Sin MariaDB operativo en este equipo, estos scripts están revisados solo por lectura: **no ejecutados**. La validación pendiente es `flyway clean` + `migrate` desde cero, los cinco scripts y una prueba de inserción con dos versiones para comprobar `es_actual`.
+Sin MariaDB operativo en este equipo, estos scripts estaban revisados solo por lectura. **Ya se han ejecutado el 27/11/2026**, y la ejecución destapó tres defectos que la lectura no vio (E-59, E-60 y E-61), corregidos en este mismo repo.
+
+### Validación ejecutada (27/11/2026)
+
+- **Motor:** MariaDB **11.4.5** portable para Windows x64 (`winx64-packages`), puerto 3307, `utf8mb4_unicode_ci`, sin Docker ni servicio.
+- **Desde cero:** los 14 `V*.sql` en orden numérico, luego `views.sql`, `triggers.sql` y `partitioning.sql`. Los cuatro pasos terminan con código 0 (sin Flyway: el cliente `mariadb` aplica los ficheros tal cual).
+- **Resultado:**
+  - 14 tablas base y 22 columnas de FK (coincide con la comprobación de arriba).
+  - `auditoria` queda particionada: `p2026_01` … `p2026_12`, `pmax`; `CALL sp_auditoria_add_partition('2027-01-01')` crea `p2027_01` y una fila con `creado_en = 2027-01-15` cae en ella. `sp_auditoria_drop_partition('1990-01-01')` no borra nada.
+  - Las cinco vistas se crean y responden con 0 filas sobre una base vacía.
+  - Dos versiones del mismo documento con `sp_insert_version_documento`: la 1 queda `es_actual = 0` y la 2 `es_actual = 1` (exactamente una vigente).
+  - Auditoría: `DOCUMENTO_SUBIDO`, `DOCUMENTO_ESTADO_CAMBIO` y dos `VERSION_CREADA`; los cuatro hashes son distintos y de 64 caracteres, encadenados por `hash_anterior`.
+  - Único activo por creador: un segundo documento no borrado con el mismo `hash_sha256` da `1062`; tras borrar lógicamente el primero, el mismo hash se acepta.
+- **Defectos corregidos al ejecutar:**
+  - **E-59 (P0):** columnas generadas sobre `CHAR` → error 1901 en `V10` y `V15`; se indexa la columna real y `hash_sha256` pasa a `VARCHAR(64)`.
+  - **E-60 (P0):** cuatro `DROP CHECK` de MySQL 8 en `V15` → `DROP CONSTRAINT`.
+  - **E-61 (P0):** `SHA2(..., 64)` → `SHA2(..., 256)`; sin esto falla todo `INSERT` en `documentos`.
+- **Queda pendiente:** repetirlo en Linux/Arm64 si algún día se despliega MariaDB (hoy [[0018-mariadb-segunda-opcion]] solo la documenta) y programar el mantenimiento mensual de particiones (`sp_auditoria_add_partition` / `sp_auditoria_drop_partition`).

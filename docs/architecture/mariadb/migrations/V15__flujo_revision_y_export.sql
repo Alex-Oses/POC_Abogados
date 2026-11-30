@@ -1,12 +1,13 @@
 -- MariaDB 11.4+ · equivalente de migrations/V15__flujo_revision_y_export.sql
 -- No hay V13 ni V16. Los índices parciales de PostgreSQL se implementan con columnas
--- generadas PERSISTENT (NULL = fila excluida); las FK se sueltan por nombre, no por
--- CONSTRAINT genérico, porque MariaDB distingue DROP CHECK / DROP INDEX / DROP FOREIGN KEY.
+-- generadas PERSISTENT (NULL = fila excluida) salvo cuando la columna de origen es
+-- CHAR (E-59). Las restricciones se sueltan con DROP CONSTRAINT: DROP CONSTRAINT es de
+-- MySQL 8 y no existe en MariaDB 11.4 (E-60).
 
 -- ---------------------------------------------------------------------------
 -- 1. documentos: estados nuevos y doble firma (A-15, A-19, A-21)
 -- ---------------------------------------------------------------------------
-ALTER TABLE documentos DROP CHECK documentos_estado_check;
+ALTER TABLE documentos DROP CONSTRAINT documentos_estado_check;
 
 ALTER TABLE documentos ADD CONSTRAINT documentos_estado_check CHECK (estado IN (
     'pendiente', 'ocr_procesando', 'ocr_completado', 'anonimizando',
@@ -48,7 +49,7 @@ ALTER TABLE revisiones
     ADD CONSTRAINT fk_revisiones_asignado FOREIGN KEY (asignado_a)
         REFERENCES usuarios (id) ON DELETE RESTRICT;
 
-ALTER TABLE revisiones DROP CHECK revisiones_estado_check;
+ALTER TABLE revisiones DROP CONSTRAINT revisiones_estado_check;
 ALTER TABLE revisiones
     MODIFY COLUMN estado VARCHAR(30) NOT NULL DEFAULT 'en_cola';
 ALTER TABLE revisiones ADD CONSTRAINT revisiones_estado_check CHECK (estado IN (
@@ -110,17 +111,17 @@ ALTER TABLE anotaciones_entidad
     REFERENCES bloques_layout (id, version_id)
     ON DELETE CASCADE;
 
-ALTER TABLE anotaciones_entidad DROP CHECK anotaciones_entidad_accion_aplicada_check;
+ALTER TABLE anotaciones_entidad DROP CONSTRAINT anotaciones_entidad_accion_aplicada_check;
 ALTER TABLE anotaciones_entidad ADD CONSTRAINT anotaciones_entidad_accion_aplicada_check
     CHECK (accion_aplicada IN (
         'censurar', 'etiqueta', 'iniciales', 'pseudonimizado',
         'eliminado', 'mantenido', 'tachado', 'pendiente_revision'
     ));
 
+-- E-59: `bloque_id` es CHAR(36) y MariaDB 11.4 no admite funciones sobre CHAR
+-- en una columna generada. El índice directo cubre `bloque_id IS NOT NULL`.
 ALTER TABLE anotaciones_entidad
-    ADD COLUMN bloque_idx CHAR(36) CHARACTER SET ascii COLLATE ascii_bin
-        AS (IF(bloque_id IS NOT NULL, bloque_id, NULL)) PERSISTENT,
-    ADD INDEX idx_anotaciones_bloque (bloque_idx);
+    ADD INDEX idx_anotaciones_bloque (bloque_id);
 
 -- ---------------------------------------------------------------------------
 -- 4. categorias_sensibles.prioridad (contrato §7)
@@ -165,7 +166,7 @@ INSERT IGNORE INTO configuracion_sistema (clave, valor, descripcion) VALUES
 -- ---------------------------------------------------------------------------
 DROP VIEW IF EXISTS v_metricas_revisor;
 DROP TRIGGER IF EXISTS trg_revision_validar_revisor;
-ALTER TABLE usuarios DROP CHECK chk_usuarios_rol;
+ALTER TABLE usuarios DROP CONSTRAINT chk_usuarios_rol;
 ALTER TABLE usuarios DROP INDEX idx_usuarios_rol_activo;
 ALTER TABLE usuarios DROP COLUMN rol;
 

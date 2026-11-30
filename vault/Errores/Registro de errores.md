@@ -9,6 +9,8 @@
 - **Actualizado (26/11/2026, segunda pasada):** cerrados los cuatro defectos P0 del SQL (E-01, E-03, E-16 y E-17); E-17 queda ligado a la decisión propuesta [[0017-particionado-auditoria]].
 - **Actualizado (26/11/2026, tercera pasada):** documentado el port a MariaDB como segunda opción (`docs/architecture/mariadb/`, [[0018-mariadb-segunda-opcion]]). No abre defectos nuevos: E-23, E-51 y E-53 se heredan y se documentan como límites del port, sin ejecutar por falta de motor.
 - **Actualizado (26/11/2026, cuarta pasada):** base construida y ejecutada en PostgreSQL 16.4 portátil sin Docker (`127.0.0.1:55432`). Cerrados E-54, E-55 y E-56 (defectos de ejecución de los scripts) y E-57 y E-58 (defectos del backend vistos por los tests). Los 15 tests pasan con `DATABASE_TEST_URL`.
+- **Actualizado (27/11/2026, quinta pasada):** ejecutado el esquema **MariaDB 11.4.5** desde cero. Cerrados E-59, E-60 y E-61; los tres impedían aplicar el port. Queda validado el 100 % de los scripts MariaDB en Windows x64.
+- **Actualizado (30/11/2026, sexta pasada):** `partitioning.sql` reescrito sin `pg_partman` y ejecutado en PostgreSQL 16.4 sobre una `auditoria` con filas. Cerrado E-62; mantenimiento y retención validados.
 - **Alcance:** los ficheros versionados del repo (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/api/`, `docs/architecture/`, `docs/architecture/mariadb/`, `docs/reglas/`, `docs/export/`, `docs/presidio.md`, `vault/`, `maqueta/`, `scripts/`) y, leídos enteros, las 14 migraciones (`V1`–`V12`, `V14`, `V15`), `views.sql`, `triggers.sql` y `partitioning.sql`, además de sus 14 equivalentes MariaDB.
 - **Para qué:** una sola lista de defectos, con evidencia, impacto y estado, para no reabrirlos ni volver a reportar lo descartado.
 - **Qué no es:** no sustituye al [[Tablero]] ni a [[Coherencia]]. Aquí van defectos comprobables; allí, decisiones y bloqueantes.
@@ -84,6 +86,10 @@
 | E-56 | P0 | `case not found` con `tipo_version = 'original'` (y en estados de cola) | `triggers.sql` · `trg_documento_estado_auto()`; `mariadb/triggers.sql` | **corregido** (26/11: `ELSE v_estado := NULL`) |
 | E-57 | P1 | U-17 revoca la sesión **más nueva** en vez de la más antigua | `backend/app/db/queries/auth.sql:21-32` | **corregido** (26/11: `ORDER BY creado_en DESC`) |
 | E-58 | P2 | `/health` responde `200` en el test sin lifespan si los tests de auth ya abrieron la BD | `backend/tests/test_sin_bd.py:21` | **corregido** (26/11: estado aislado en el test) |
+| E-59 | P0 | MariaDB 11.4 rechaza funciones sobre `CHAR` en columnas generadas: `V10` y `V15` no se aplican | `mariadb/migrations/V10`, `V15`, `V3` | **corregido** (27/11: índice real y `hash_sha256` a `VARCHAR(64)`) |
+| E-60 | P0 | `DROP CHECK` es sintaxis de MySQL 8: `V15` no se aplica en MariaDB | `mariadb/migrations/V15:9,51,113,168` | **corregido** (27/11: `DROP CONSTRAINT`) |
+| E-61 | P0 | `SHA2(texto, 64)` no existe: el segundo argumento son bits (224/256/384/512) | `mariadb/triggers.sql:56` | **corregido** (27/11: `SHA2(..., 256)`) |
+| E-62 | P0 | `partitioning.sql` copiaba las filas de `auditoria` a una tabla particionada **sin particiones**: `no partition of relation found for row` | `docs/architecture/partitioning.sql` (sección 1) | **corregido y validado** (30/11: crea primero las particiones de los meses con datos) |
 
 ---
 
@@ -118,7 +124,7 @@
 - **Evidencia.** `partitioning.sql` crea el padre como `'public.auditoria'` (línea 31) y luego llama a `partman` sobre **`'public.auditia'`**: líneas 52, 58, 61, 67, 70, 73 y 81 (ocho apariciones, siete líneas). La línea 52 es la única que se ejecuta; el resto están comentadas, pero son las que el equipo copiará para operar.
 - **Impacto.** Aunque se arregle E-03, `run_maintenance` falla con «no existe la tabla padre»; y las consultas de verificación de particiones y retención tampoco devuelven nada.
 - **Arreglo (26/11).** `auditia` → `auditoria` en las ocho apariciones, incluido el nombre del job de `pg_cron` y las consultas de verificación.
-- **Estado.** corregido el 26/11.
+- **Estado.** corregido el 26/11. La sección de `pg_partman` pasó a ser una alternativa comentada el 27/11 (decisión [[0017-particionado-auditoria]]: cron del host + funciones propias), así que esas llamadas ya no se ejecutan.
 
 ### E-17 · `auditoria` no se puede particionar con esa clave primaria
 
@@ -559,6 +565,75 @@ El modelo del 24/11 es la fuente del [diagrama](../Proyecto/Modelo%20de%20datos.
 
 ---
 
+## Quinta pasada (27/11) · Ejecución real en MariaDB 11.4.5
+
+> MariaDB **11.4.5** portable para Windows x64, sin Docker ni servicio, en `127.0.0.1:3307` con `utf8mb4_unicode_ci`. Base `icat_anon` creada y borrada varias veces desde cero con datos ficticios (`test@icat.local`, `test.pdf`). El servidor se apaga al terminar. El objetivo era la tarea del [[Tablero]] de @Kevin: el port de `docs/architecture/mariadb/` estaba revisado solo por lectura.
+
+### E-59 · Las columnas generadas sobre `CHAR` no se pueden crear en MariaDB 11.4
+
+- **Evidencia.** `V10:22-25` declaraba `idx_revisado_key CHAR(36) AS (IF(revisado_por IS NOT NULL, revisado_por, NULL))`; `V15:34-37`, `hash_activo_key CHAR(64) AS (IF(estado <> 'eliminado', hash_sha256, NULL))`; y `V15:120-123`, `bloque_idx CHAR(36) AS (IF(bloque_id IS NOT NULL, bloque_id, NULL))`. Al aplicar `V10` el motor responde `ERROR 1901 (HY000): Function or expression 'if(...)' cannot be used in the GENERATED ALWAYS AS clause`, y lo mismo con `CASE`, `NULLIF` o `CONCAT` **si la columna de origen es `CHAR`**. Con `VARCHAR` o `INT` funciona.
+- **Qué pasa.** No es el `IF`: es el tipo de origen. Un `CHAR` se rellena con espacios y MariaDB no admite envolverlo en una función dentro de una columna generada. La lectura no lo detectó porque la sintaxis parece correcta.
+- **Arreglo (27/11).**
+  - `idx_revisado_key` y `bloque_idx` desaparecen: se indexan directamente `revisado_por` y `bloque_id`, que sirven igual para `WHERE ... IS NOT NULL` (InnoDB indexa los `NULL`, pero el filtro los descarta).
+  - `documentos.hash_sha256` pasa de `CHAR(64)` a `VARCHAR(64) ascii_bin` (mismo contenido y comparación) para que `hash_activo_key` se pueda generar; así se conserva el único parcial «mismo creador y no borrado».
+- **Estado.** corregido y verificado: el único rechaza un segundo documento activo con el mismo hash (`1062`) y acepta el mismo hash tras el borrado lógico.
+
+### E-60 · `DROP CHECK` no existe en MariaDB
+
+- **Evidencia.** `V15:9,51,113,168` usaba `ALTER TABLE ... DROP CHECK <nombre>`. MariaDB responde `ERROR 1064 (42000) ... near 'CHECK documentos_estado_check'`.
+- **Qué pasa.** `DROP CHECK` es la sintaxis de MySQL 8; MariaDB usa `DROP CONSTRAINT`. El README de MariaDB lo documentaba al revés.
+- **Arreglo (27/11).** Las cuatro sentencias pasan a `DROP CONSTRAINT`; el README corrige la matriz.
+- **Estado.** corregido y verificado: `V15` se aplica entera.
+
+### E-61 · `SHA2(..., 64)` aborta cualquier inserción auditada
+
+- **Evidencia.** `mariadb/triggers.sql:56` devolvía `SHA2(CONCAT(...), 64)`. Al insertar el primer documento: `ERROR 1583 (42000): Incorrect parameters in the call to native function 'sha2'`.
+- **Qué pasa.** El segundo argumento de `SHA2` es la **longitud en bits** (224, 256, 384 o 512), no el número de caracteres del hex. `64` no es válido. Como el trigger `trg_audit_documentos_ai` inserta en `auditoria` y este calcula el hash, **toda** alta de documento (y de versión, anotación…) fallaba.
+- **Arreglo (27/11).** `SHA2(..., 256)`; el resultado sigue siendo un hex de 64 caracteres, que es lo que espera `CHAR(64)`.
+- **Estado.** corregido y verificado: cuatro eventos de auditoría con cuatro hashes distintos de 64 caracteres.
+
+### Resultado de la validación
+
+| Comprobación | Resultado |
+|---|---|
+| 14 migraciones `V1`–`V15` (sin `V13`) | aplicadas en orden numérico |
+| `views.sql`, `triggers.sql`, `partitioning.sql` | aplicados limpios (código 0) |
+| Tablas base / columnas de FK | 14 / 22 |
+| Particiones de `auditoria` | `p2026_01`…`p2026_12`, `pmax`; `sp_auditoria_add_partition('2027-01-01')` crea `p2027_01` y una fila de 2027-01 cae en ella; `drop_partition('1990-01-01')` no borra nada |
+| Vistas | las 5 se crean y consultan con 0 filas |
+| Versiones | `sp_insert_version_documento` dos veces → `es_actual` 0 y 1; exactamente una vigente |
+| Único activo | mismo hash y creador con un documento activo → `1062`; tras borrado lógico, se acepta |
+| Auditoría | `DOCUMENTO_SUBIDO`, `DOCUMENTO_ESTADO_CAMBIO`, 2 × `VERSION_CREADA`; 4 hashes distintos de 64 caracteres |
+| Repetición | `V15` reaplicada sobre la base ya migrada falla como se espera (DDL no idempotente); la prueba válida es `DROP DATABASE` + migrar |
+
+---
+
+## Sexta pasada (30/11) · `partitioning.sql` sin `pg_partman` en PostgreSQL 16.4
+
+> PostgreSQL **16.4** portable para Windows x64, sin Docker ni servicio, en `127.0.0.1:55433`. Base `icat_anon` creada desde cero con `V1`–`V15` (sin `V13`), `views.sql` y `triggers.sql`. Antes de `partitioning.sql` se insertaron **dos filas de auditoría** en mayo y noviembre de 2026 para reproducir una base que ya lleva meses en producción. El servidor se apaga al terminar.
+
+### E-62 · Copiar filas a una tabla particionada sin particiones
+
+- **Evidencia.** La sección 1 creaba `auditoria_partitioned` y copiaba las filas de `auditoria` **antes** de crear ninguna partición. PostgreSQL responde `ERROR: no partition of relation "auditoria_partitioned" found for row`. La lectura no lo detectó porque el caso «tabla vacía» funciona; solo falla con datos previos.
+- **Impacto.** En una instalación nueva no se ve. En producción, con auditoría acumulada, el script aborta y la tabla se queda como estaba: el particionado no se aplica nunca.
+- **Arreglo (30/11).** Antes del `INSERT … SELECT`, un bucle crea una partición por cada mes distinto de `creado_en` que ya exista en `auditoria` (`auditoria_YYYYMM`, rango del mes). Después se copian las filas y el mantenimiento añade los meses que falten.
+- **Estado.** corregido y verificado con dos filas previas (2026-05 y 2026-11): ambas conservadas en sus particiones.
+
+### Validación del mantenimiento
+
+| Comprobación | Resultado |
+|---|---|
+| `partitioning.sql` sobre `auditoria` con 2 filas | código 0; `relkind = p`; PK `(id, creado_en)` |
+| Particiones creadas por la copia | `auditoria_202605` y `auditoria_202611`, con 1 fila cada una |
+| `auditoria_mantenimiento()` | «particiones aseguradas de 2026-05 a 2027-11»; 19 particiones |
+| Segunda pasada de `partitioning.sql` | `NOTICE: ya está particionada; se omite la recreación` |
+| Inserción con `creado_en = 2027-01-15` | cae en `auditoria_202701`; hash de 64 caracteres calculado por el trigger |
+| Trigger e índices | `trg_audit_hash_chain` recreado; `auditoria_pkey` + los tres índices de `V10` |
+| Secuencia | `auditoria_id_seq` conserva `last_value = 2` tras el `DROP`/`RENAME` |
+| Retención `auditoria_borrar_antiguas(120)` | borra `auditoria_201001` (2010) y conserva `auditoria_201612` (2016-12), que aún cae dentro de los 120 meses |
+
+---
+
 ## Descartados
 
 Falsos positivos comprobados. Se dejan aquí para no volver a reportarlos.
@@ -572,6 +647,7 @@ Falsos positivos comprobados. Se dejan aquí para no volver a reportarlos.
 
 ## Lo que no cubre
 
-- **PostgreSQL sí se ha ejecutado** (26/11): `V1`–`V15`, vistas, triggers, recreación de `auditoria` y particiones manuales, con los resultados de la cuarta pasada. Queda sin ejecutar `pg_partman` (no viene en los binarios oficiales) y todo el esquema MariaDB: sigue revisado solo por lectura.
+- **PostgreSQL sí se ha ejecutado** (26/11 y 30/11): `V1`–`V15`, vistas, triggers, recreación de `auditoria` con filas previas, particiones manuales, `auditoria_mantenimiento()` y retención de 120 meses, con los resultados de la cuarta y la sexta pasada. **No queda nada del particionado sin probar**; `pg_partman` ya no se usa (cron del host, [[0017-particionado-auditoria]]).
+- **MariaDB también se ha ejecutado** (27/11, quinta pasada): 14 migraciones, vistas, triggers y particionado desde cero en MariaDB 11.4.5 Linux-equivalente (Windows x64). Queda repetirlo en Linux/Arm64 solo si llega a desplegarse, y programar las particiones mensuales.
 - **No se ha auditado el rendimiento con datos.** Las observaciones de E-22, E-23 y E-30 son de diseño; no hay medidas.
 - **La maqueta no se ha probado en navegador** y de `docs/api/endpoints.md` solo se ha contrastado el modelo de tablas, no ruta por ruta.
