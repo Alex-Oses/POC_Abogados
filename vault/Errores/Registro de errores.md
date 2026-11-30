@@ -12,6 +12,7 @@
 - **Actualizado (27/11/2026, quinta pasada, MariaDB):** ejecutado el esquema **MariaDB 11.4.5** desde cero. Cerrados E-59, E-60 y E-61; los tres impedían aplicar el port. Queda validado el 100 % de los scripts MariaDB en Windows x64.
 - **Actualizado (27/11/2026, quinta pasada, revisión de `main`):** E-51 pasa a **decidido** (se conservan los `bbox_*` legacy; el backend usa `bloque_id`), E-22 a **corregido** (@ia-opencode-ruben: `SELECT … FOR UPDATE` en `nueva_version`) y E-14 a **descartado** (`V15` elimina `usuarios.rol`, así que el `CHECK` de `V1` desaparece).
 - **Actualizado (30/11/2026, sexta pasada):** `partitioning.sql` reescrito sin `pg_partman` y ejecutado en PostgreSQL 16.4 sobre una `auditoria` con filas. Cerrado E-62; mantenimiento y retención validados.
+- **Actualizado (30/11/2026, octava pasada):** el resumen daba por **abiertos** E-26, E-27 y E-28, que están corregidos en `V15` desde el 24/11 (sus apartados ya lo decían). Se alinean las tres filas con la evidencia (`V15:74-75` `uq_revisiones_version_intento`, `V15:240-241` `uq_usuarios_email_lower`, `V15:269-275` `uq_reglas_codigo_version` y `uq_reglas_codigo_activa`) y se actualiza la evidencia de E-19, cuyo tercer caso ya no es el `LATERAL` a `ocr_texto` sino `JOIN bloques_layout` en el diff. Quedan **11** defectos abiertos, más E-44 parcial.
 - **Actualizado (30/11/2026, séptima pasada):** repaso de enlaces de todo el repo. Cerrados E-09 (faltaban dos `../`), E-10 (los dos wikilinks a `0006` pasan a `0007`) y E-15 ([[Inicio]] ya distingue `vault/Investigacion/` de `investigacion/`); abierto y cerrado en el mismo paso E-63 (tres wikilinks de la bitácora del 19/11 a `docs/reglas/`).
 - **Alcance:** los ficheros versionados del repo (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/api/`, `docs/architecture/`, `docs/architecture/mariadb/`, `docs/reglas/`, `docs/export/`, `docs/presidio.md`, `vault/`, `maqueta/`, `scripts/`) y, leídos enteros, las 14 migraciones (`V1`–`V12`, `V14`, `V15`), `views.sql`, `triggers.sql` y `partitioning.sql`, además de sus 14 equivalentes MariaDB.
 - **Para qué:** una sola lista de defectos, con evidencia, impacto y estado, para no reabrirlos ni volver a reportar lo descartado.
@@ -55,9 +56,9 @@
 | E-23 | P1 | La cadena de hashes se bifurca con dos inserciones simultáneas | `triggers.sql:55-87` | abierto |
 | E-24 | P1 | La auditoría atribuye el cambio de estado a quien subió el documento | `triggers.sql:225-228` | abierto |
 | E-25 | P1 | `anotaciones_entidad.bloque_id` puede apuntar a un bloque de otra versión | `V15:105-106` | corregido (25/11): FK compuesta `(bloque_id, version_id)` |
-| E-26 | P2 | `reglas_anonimizacion.codigo UNIQUE` deja la columna `version` sin sentido | `V5:5-6` | abierto |
-| E-27 | P2 | `usuarios.email UNIQUE` distingue mayúsculas: `Ana@` y `ana@` son dos cuentas | `V1:5` | abierto |
-| E-28 | P2 | `V15` da por existente un único `(version_id, numero_intento)` que `V7` no creó | `V15:87-88`, `V7` | abierto |
+| E-26 | P2 | `reglas_anonimizacion.codigo UNIQUE` deja la columna `version` sin sentido | `V5:5-6` | **corregido** (24/11: `V15:269-275` cambia el único global por `(codigo, version)` y añade el parcial de la activa) |
+| E-27 | P2 | `usuarios.email UNIQUE` distingue mayúsculas: `Ana@` y `ana@` son dos cuentas | `V1:5` | **corregido** (24/11: `V15:240-241` crea `uq_usuarios_email_lower`) |
+| E-28 | P2 | `V15` da por existente un único `(version_id, numero_intento)` que `V7` no creó | `V15:87-88`, `V7` | **corregido** (24/11: `V15:74-75` crea `uq_revisiones_version_intento`) |
 | E-29 | P2 | `views.sql` dice ejecutarse tras V10, pero necesita columnas de V15 | `views.sql:3` | **corregido** (26/11: comprobado; también arreglada la cabecera de `triggers.sql`) |
 | E-30 | P2 | `horas_media_estado` mide antigüedad, no tiempo en el estado | `views.sql:150,156-165` | abierto |
 | E-31 | P1 | `versiones_documento.es_actual` no existe y el contrato lo usa para la versión vigente | `endpoints.md:210,428` vs `V4` | **corregido** (20/11) |
@@ -219,13 +220,13 @@
 - **Evidencia e impacto.**
   - `views.sql:42`: `JOIN usuarios u ON u.id = d.creado_por`, pero `documentos.creado_por` es **nullable** (`ON DELETE SET NULL` en V3). Un documento sin autor, o cuyo autor se dio de baja con borrado, desaparece del listado.
   - `views.sql:43-49`: `JOIN LATERAL` (interno) a la última versión. Un documento recién subido, antes de que exista la versión original, no aparece.
-  - `views.sql:197-204`: `JOIN LATERAL` (interno) a la versión `ocr_texto` en `v_entidad_detalle_diff`. Un PDF con capa de texto y sin OCR no aparece en el diff.
+  - `views.sql:204`: `JOIN bloques_layout bl ON bl.id = ae.bloque_id` en `v_entidad_detalle_diff`. `anotaciones_entidad.bloque_id` admite nulos (solo se exportan las anotaciones con bloque), así que una anotación sin bloque desaparece del diff. El `LATERAL` a la versión `ocr_texto` que citaba esta fila ya no existe en `views.sql` (30/11).
 - **Arreglo.** `LEFT JOIN` en los tres casos, y `COALESCE`/`NULL` donde el contrato espere el dato.
 - **Estado.** abierto.
 
 ### E-20 · El contador de entidades confirmadas se queda corto
 
-- **Evidencia.** `views.sql:53` cuenta como confirmadas solo `'tachado'`, `'pseudonimizado'`, `'eliminado'` y `'mantenido'`. V15 cambia el `CHECK` de `accion_aplicada` a `censurar`, `etiqueta`, `iniciales`, `pseudonimizado`, `eliminado`, `mantenido`, `tachado` y `pendiente_revision`.
+- **Evidencia.** `views.sql:54` cuenta como confirmadas solo `'tachado'`, `'pseudonimizado'`, `'eliminado'` y `'mantenido'`. V15 cambia el `CHECK` de `accion_aplicada` a `censurar`, `etiqueta`, `iniciales`, `pseudonimizado`, `eliminado`, `mantenido`, `tachado` y `pendiente_revision`.
 - **Impacto.** Toda entidad marcada con las tres acciones nuevas (`censurar` es la acción por defecto desde V15) cuenta como no confirmada en `v_documento_actual`: el panel dirá que hay trabajo pendiente cuando no lo hay.
 - **Arreglo.** `accion_aplicada <> 'pendiente_revision'` en vez de enumerar, que además no vuelve a romperse si el `CHECK` cambia.
 - **Estado.** abierto.
@@ -238,12 +239,14 @@
 
 ### E-24 · La auditoría atribuye los cambios de estado a quien subió el documento
 
-- **Evidencia.** `triggers.sql:225-228`:
+- **Evidencia.** `triggers.sql:246-252`:
   ```sql
-  ELSIF TG_TABLE_NAME = 'documentos' AND TG_OP = 'UPDATE' AND OLD.estado <> NEW.estado THEN
+  ELSIF TG_TABLE_NAME = 'documentos' AND TG_OP = 'UPDATE'
+        AND v_old->>'estado' IS DISTINCT FROM v_new->>'estado' THEN
       ev := 'DOCUMENTO_ESTADO_CAMBIO'; …
       usr := NEW.creado_por;
   ```
+  (Las líneas cambiaron con el arreglo de E-55, que pasó las comparaciones a `jsonb`.)
   `documentos` no tiene columna de «quién hizo el último cambio»; el único UUID disponible es `creado_por`.
 - **Impacto.** En un registro que se presenta como trazabilidad legal (RGPD), el cambio de estado de un revisor aparece firmado por quien subió el PDF.
 - **Arreglo.** O se añade `actualizado_por` a `documentos` y se rellena desde la aplicación, o el trigger saca el usuario de la revisión (`revisiones.asignado_a` de la versión afectada) cuando exista. Es una decisión de modelo, no un cambio de una línea: va con 0012.
