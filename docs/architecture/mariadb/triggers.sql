@@ -5,7 +5,8 @@
 --   · no hay RAISE EXCEPTION: se usa SIGNAL SQLSTATE '45000';
 --   · un trigger no puede UPDATE su propia tabla: el pase a es_actual de las
 --     versiones anteriores se hace en sp_insert_version_documento (llamado por la app);
---   · sha256(bytea) -> SHA2(texto, 64) sobre la serialización JSON de MariaDB.
+--   · sha256(bytea) -> SHA2(texto, 256) sobre la serialización JSON de MariaDB. El segundo
+--     argumento es la longitud en bits (224/256/384/512), no el número de caracteres del hex (E-61).
 --     El hash NO es byte-idéntico al de PostgreSQL (E-23 queda abierto).
 
 DELIMITER //
@@ -53,7 +54,7 @@ DETERMINISTIC
 NO SQL
 BEGIN
     -- JSON_MERGE_PATCH = equivalente de row_data || jsonb_build_object('prev_hash', prev_hash).
-    RETURN SHA2(CONCAT(JSON_MERGE_PATCH(p_row, JSON_OBJECT('prev_hash', p_prev))), 64);
+    RETURN SHA2(CONCAT(JSON_MERGE_PATCH(p_row, JSON_OBJECT('prev_hash', p_prev))), 256);
 END//
 
 DROP TRIGGER IF EXISTS trg_audit_hash_chain//

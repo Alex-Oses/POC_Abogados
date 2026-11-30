@@ -30,7 +30,7 @@ from app.services import cola, documents, export
 GRAPH = "https://graph.microsoft.com/v1.0"
 EN_COLA, FINALIZADOS, TRANSCRITOS, RECHAZADOS = "en_cola", "finalizados", "documentos_transcritos", "Rechazados"
 EXTENSIONES = (".pdf", ".png", ".jpg", ".jpeg")
-PROHIBIDOS = set('"*:<>?/\|#%')
+PROHIBIDOS = set('"*:<>?/\\|#%')
 _parar = threading.Event()
 
 

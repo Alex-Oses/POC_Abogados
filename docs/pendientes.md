@@ -1,6 +1,6 @@
 # Lo que queda del modelo y la integración
 
-- **Estado:** actualizado · 26/11/2026
+- **Estado:** actualizado · 26/11/2026, repasado el 30/11/2026 (validación desde cero hecha y cola de OCR decidida)
 - **Autor:** @ia-opencode-ruben
 - **Para qué:** el contrato, las reglas y el esquema ya describen autenticación, bloques de layout, cola de revisión y export; aquí queda solo lo que falta validar o pedir a terceros.
 - **Qué no es:** no decide nada. Los bloqueantes se citan por su ID de [Coherencia](../vault/Proyecto/Coherencia.md) y las decisiones por su número; aquí solo se agrupa lo que hoy no se puede implementar.
@@ -9,7 +9,7 @@
 
 ## 1. Identidad y sesiones (B1, B2 · [0009](../vault/Decisiones/0009-identidad.md))
 
-**Dónde estamos.** `V15__flujo_revision_y_export.sql` ya añade `usuarios_roles`, `estado`, `sso_subject`, `password_hash` y `sesiones_usuario`; vista, trigger y diccionario están alineados. Falta validar la recreación de la base de desarrollo desde cero.
+**Dónde estamos.** `V15__flujo_revision_y_export.sql` ya añade `usuarios_roles`, `estado`, `sso_subject`, `password_hash` y `sesiones_usuario`; vista, trigger y diccionario están alineados. La recreación desde cero ya está validada: PostgreSQL 16.4 el 26/11 y el 30/11, y MariaDB 11.4.5 el 27/11.
 
 **Qué falta.** [0009](../vault/Decisiones/0009-identidad.md) está **aceptada (20/11)**: SSO del ICAT + admin local solo de desarrollo. Queda una dependencia externa: **el ICAT tiene que registrar la aplicación OIDC** (redirect URI, secreto, grupos). Son 1-2 semanas de terceros. **El SSO queda en pausa desde el 26/11**, con intención de retomarlo: mientras tanto el piloto arranca con el admin local de desarrollo, que lleva los tres roles.
 
@@ -46,7 +46,7 @@ Lo aplicado queda en `origen_geometria` para que el render sea reproducible.
 
 1. **Medir el corpus real**: qué proporción de los documentos del Colegio llega como PDF con texto. Sin ese dato no se sabe si la rama 2 se paga.
 2. ~~Crear `bloques_layout`~~: hecho en `V14`; los offsets se cuentan sobre `bloques_layout.contenido` de cada bloque.
-3. **Decidir si el OCR es asíncrono por página** (I5). Las «dos lecturas» ya están decididas (A-24) y cuestan el doble de OCR (~1.375 pág/h en vez de 2.750).
+3. ~~**Decidir si el OCR es asíncrono por página** (I5)~~ **decidido el 27/11** ([[0020-cola-ocr-en-segundo-plano]]): `POST /transform/document` responde `202` y las páginas salen por `GET /documents/{id}/progress` (NDJSON). Las «dos lecturas» (A-24) siguen costando el doble de OCR (~1.375 pág/h en vez de 2.750).
 4. ~~Semáforo por página (B5)~~: `paginas_documento` ya tiene lector (`GET /documents/{id}/pages`).
 
 **Lo que no cambia:** 0007, el JSON de estructura y el render. Cuando llegue el `bbox`, se rellena el mismo JSON y no se toca el código de dibujo.

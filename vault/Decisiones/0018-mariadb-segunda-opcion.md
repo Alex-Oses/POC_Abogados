@@ -1,10 +1,10 @@
 # 0018 · MariaDB como segunda opción documentada
 
-- **Estado**: Propuesta (2026-11-26, @ia-opencode-maga369)
+- **Estado**: Aceptada (2026-11-27, @Kevin)
 - **Fecha**: 2026-11-26
 - **Autor**: @ia-opencode-maga369
 - **Se decide con**: @Marina (base de datos), @Rubén (backend), @Kevin (despliegue)
-- **Votos**: @Rubén (backend), 2026-11-27: **OK**. Faltan @Kevin. Según [[AGENTS]], solo una persona pasa esta nota a **Aceptada**.
+- **Votos**: @Rubén (backend), 2026-11-27: **OK**. @Kevin (despliegue), 2026-11-27: **OK**. Aceptada por @Kevin, persona que la pasa de Propuesta a Aceptada.
 - **Relación**: matiza [[0002-postgresql]], que sigue **Aceptada**; no la sustituye ni la deroga.
 
 ## Contexto
@@ -31,7 +31,7 @@ El equipo pidió también una arquitectura equivalente para MariaDB para tener u
 - La carpeta `docs/architecture/mariadb/` es referencia y punto de partida, no un segundo despliegue que mantener en paralelo sin decisión nueva.
 - E-23 sigue abierto en PostgreSQL y se hereda en MariaDB con una diferencia añadida: **no se puede mezclar una cadena de auditoría empezada en un motor con la de otro**.
 - E-51 (`bbox_*` legacy) y E-53 (columnas de la v0.3 ausentes) se heredan sin resolver: hacen falta @Marina y una decisión nueva respectivamente.
-- PostgreSQL 16.4 sí se ha ejecutado desde cero el 26/11 (`V1`–`V15`, vistas, triggers, recreación de `auditoria`, particiones manuales y 15/15 tests). MariaDB sigue sin motor y revisado solo por lectura: falta su `flyway clean` + `migrate`, los tres scripts y una prueba con dos versiones para comprobar `es_actual`. E-56 ya está corregido en el port tras la ejecución PostgreSQL.
+- PostgreSQL 16.4 sí se ha ejecutado desde cero el 26/11 (`V1`–`V15`, vistas, triggers, recreación de `auditoria`, particiones manuales y 15/15 tests). **MariaDB 11.4.5 se ejecutó desde cero el 27/11** (Windows x64, sin Docker): 14 migraciones, `views.sql`, `triggers.sql` y `partitioning.sql`, dos versiones con `es_actual`, cadena de auditoría y particiones mensuales. La ejecución destapó y corrigió E-59, E-60 y E-61, que impedían aplicar el port. Queda repetirlo en Linux/Arm64 **solo si algún día se despliega MariaDB**, cosa que esta decisión no autoriza.
 
 ## Fuentes
 
