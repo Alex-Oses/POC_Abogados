@@ -84,8 +84,10 @@ services:
     volumes:
       - icat_storage:/app/storage
       - icat_secretos:/s:ro
-      # Carpeta compartida (p. ej. Samba en la VM): una subcarpeta por persona.
-      - ${CARPETA_ENTRADA_HOST:-./entrada}:/data/entrada
+      # Carpeta personal: volumen con nombre (hereda el dueño icat de la imagen; una carpeta
+      # del host montada a pelo es de root y la app no puede escribir). Para compartirla por
+      # Samba: `docker volume inspect <proyecto>_icat_entrada` da la ruta en el host.
+      - icat_entrada:/data/entrada
     depends_on:
       db:
         condition: service_healthy
@@ -154,3 +156,4 @@ volumes:
   icat_storage:
   icat_secretos:
   icat_caddy:
+  icat_entrada:

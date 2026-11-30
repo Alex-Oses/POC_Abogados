@@ -137,3 +137,14 @@ def test_mi_carpeta_por_nombre(tmp_path, monkeypatch):
     assert c["nombre"] == "ana lópez" and c["finalizados"] == ["a.pdf"] and c["nuevos"] == ["b.pdf"]
     assert c["en_cola"] == [] and c["url"] is None
     assert sharepoint.mi_carpeta({"nombre": "Otro"}, local) is None
+
+
+def test_crear_carpeta_sin_permiso_da_error_claro():
+    class SinPermiso(GraphFalso):
+        def subcarpeta(self, padre, nombre):
+            raise PermissionError(13, "Permission denied")
+    try:
+        sharepoint.crear_carpeta("Ana", SinPermiso({}))
+        raise AssertionError("debía fallar")
+    except AppError as error:
+        assert error.code == "CARPETA_SIN_PERMISO"
