@@ -271,8 +271,8 @@ class CarpetaIn(BaseModel):
 @router.post("/sharepoint/carpeta", status_code=201)
 def crear_carpeta(datos: CarpetaIn, request: Request, usuario: dict = Depends(TR),
                   conexion: Connection = Depends(connection)):
-    """Carpeta personal en SharePoint: lo que se deja en ella entra solo en la cola de OCR."""
+    """Carpeta personal (SharePoint o carpeta compartida): lo que se deja en ella entra solo en la cola de OCR."""
     nombre = sharepoint.crear_carpeta(datos.nombre or service.nombre_de(usuario))
     audit.registrar(conexion, "CARPETA_PERSONAL_CREADA", request=request,
                     usuario_id=usuario["usuario_id"], detalle={"nombre": nombre})
-    return {"nombre": nombre, "ruta": f"{sharepoint.settings.sharepoint_carpeta}/{nombre}"}
+    return {"nombre": nombre, "ruta": sharepoint.ruta_visible(nombre)}

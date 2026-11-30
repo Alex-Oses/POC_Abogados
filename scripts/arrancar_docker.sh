@@ -50,6 +50,9 @@ if [ -n "$IP_HOST" ]; then
   fi
 fi
 
+# Carpeta personal: la app corre como uid 10001 y tiene que poder mover y escribir ahí.
+mkdir -p "${CARPETA_ENTRADA_HOST:-./entrada}" && chmod 777 "${CARPETA_ENTRADA_HOST:-./entrada}"
+
 if [ "${1:-}" = "--sin-build" ]; then
   docker compose up -d
 else

@@ -67,6 +67,7 @@ services:
       OCR_MODEL: *modelo
       STORAGE_DIR: /app/storage
       ADMIN_EMAIL: admin@icat.local
+      CARPETA_ENTRADA: /data/entrada   # se ignora si SHAREPOINT_* está configurado
     # Las claves vienen del volumen de secretos; la IP real del usuario llega a la auditoría.
     command:
       - sh
@@ -83,6 +84,8 @@ services:
     volumes:
       - icat_storage:/app/storage
       - icat_secretos:/s:ro
+      # Carpeta compartida (p. ej. Samba en la VM): una subcarpeta por persona.
+      - ${CARPETA_ENTRADA_HOST:-./entrada}:/data/entrada
     depends_on:
       db:
         condition: service_healthy

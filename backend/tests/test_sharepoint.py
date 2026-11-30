@@ -1,5 +1,7 @@
 """Ruteo de la entrada por SharePoint con un Graph falso: sin red ni BD."""
 
+from pathlib import Path
+
 from app.core.errors import AppError
 from app.services import sharepoint
 
@@ -85,3 +87,39 @@ def test_sin_usuario_no_toca_los_ficheros():
                         "c1": [{"id": "f1", "name": "a.pdf", "file": {}, "datos": b"ok"}]})
     assert sharepoint.sondear(graph, usuario_de=lambda n: None, subir=None) == 0
     assert graph.movidos == []
+
+
+def test_carpeta_local_flujo_completo(tmp_path, monkeypatch):
+    """Misma pasada sobre el disco: entra, va a en_cola y al terminar se entrega."""
+    local = sharepoint.Local(str(tmp_path))
+    monkeypatch.setattr(sharepoint.Local, "RECIENTE", -1)  # sin esperar a que «acabe la copia»
+    assert sharepoint.crear_carpeta("Ana López", local) == "Ana López"
+    persona = tmp_path / "Ana López"
+    (persona / "a.pdf").write_bytes(b"ok")
+    (persona / "~$bloqueo.pdf").write_bytes(b"-")  # temporales de Office: se ignoran
+    enlaces, listo = [], {}
+
+    def pasar():
+        return sharepoint.sondear(local, usuario_de=lambda n: {"usuario_id": "u"},
+                                  subir=lambda *a, **k: {"id": "d1"},
+                                  enlazar=lambda d, i: enlaces.append((d, Path(i).name)),
+                                  transcrito=lambda i: listo.get(Path(i).name))
+
+    assert pasar() == 1
+    assert enlaces == [("d1", "a.pdf")] and (persona / "en_cola" / "a.pdf").exists()
+    assert pasar() == 0 and (persona / "en_cola" / "a.pdf").exists()  # OCR aún sin acabar
+    listo["a.pdf"] = (b"%PDF", "a_trans.pdf")
+    pasar()
+    assert (persona / "documentos_transcritos" / "a_trans.pdf").read_bytes() == b"%PDF"
+    assert (persona / "finalizados" / "a.pdf").exists()
+    assert not (persona / "en_cola" / "a.pdf").exists()
+
+
+def test_local_no_sale_de_la_base(tmp_path):
+    local = sharepoint.Local(str(tmp_path / "base"))
+    local.raiz()
+    try:
+        local.hijos(str(tmp_path))
+        raise AssertionError("debía rechazar")
+    except AppError as error:
+        assert error.code == "RUTA_INVALIDA"

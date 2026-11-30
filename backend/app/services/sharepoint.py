@@ -6,6 +6,9 @@ permiso de aplicación `Sites.Selected` o `Files.ReadWrite.All`). Tras subirlo m
 `<persona>/en_cola` (o `Rechazados` si la app no lo acepta), así nunca se sube dos veces. Cuando
 el OCR acaba, deja el PDF transcrito en `<persona>/documentos_transcritos` y mueve el original de
 `en_cola` a `<persona>/finalizados`. La carpeta personal se crea desde la safata.
+
+Sin SharePoint, `CARPETA_ENTRADA` hace lo mismo sobre una carpeta del disco (`Local`), que se
+puede compartir por SMB: el sondeo es idéntico, solo cambia la fuente.
 Si la carpeta coincide con el nombre de un usuario activo, el documento es suyo; si no, queda
 a nombre del admin y lo ven revisores y admin.
 """
@@ -15,6 +18,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 from app.core.config import settings
 from app.core.errors import AppError
@@ -96,6 +100,65 @@ class Graph:
                     {"parentReference": {"id": carpeta_id}})
 
 
+class Local:
+    """Misma interfaz que `Graph` sobre el disco: los id son rutas absolutas."""
+
+    RECIENTE = 5  # segundos: un fichero que aún se está copiando no se toca
+
+    def __init__(self, base: str | None = None):
+        self.base = Path(base or settings.carpeta_entrada).resolve()
+
+    def raiz(self) -> str:
+        self.base.mkdir(parents=True, exist_ok=True)
+        return str(self.base)
+
+    def _dentro(self, ruta: str) -> Path:
+        destino = Path(ruta).resolve()
+        if destino != self.base and self.base not in destino.parents:
+            raise AppError("RUTA_INVALIDA", "Ruta fuera de la carpeta de entrada", 400)
+        return destino
+
+    def hijos(self, item_id: str | None) -> list[dict]:
+        carpeta = self._dentro(item_id) if item_id else Path(self.raiz())
+        if not carpeta.is_dir():
+            return []
+        ahora, salida = time.time(), []
+        for h in sorted(carpeta.iterdir()):
+            if h.name.startswith((".", "~$")) or h.suffix == ".tmp":
+                continue
+            if h.is_dir():
+                salida.append({"id": str(h), "name": h.name, "folder": {}})
+            elif h.is_file() and ahora - h.stat().st_mtime > self.RECIENTE:
+                salida.append({"id": str(h), "name": h.name, "file": {}})
+        return salida
+
+    def descargar(self, item: dict) -> bytes:
+        return self._dentro(item["id"]).read_bytes()
+
+    def subcarpeta(self, padre_id: str, nombre: str) -> str:
+        carpeta = self._dentro(padre_id) / nombre
+        carpeta.mkdir(exist_ok=True)
+        return str(carpeta)
+
+    @staticmethod
+    def _libre(destino: Path) -> Path:
+        n = 1
+        while destino.exists():  # como conflictBehavior=rename de Graph
+            destino = destino.with_name(f"{destino.stem.split(' (')[0]} ({n}){destino.suffix}")
+            n += 1
+        return destino
+
+    def mover(self, item_id: str, carpeta_id: str) -> None:
+        origen = self._dentro(item_id)
+        origen.replace(self._libre(self._dentro(carpeta_id) / origen.name))
+
+    def subir(self, padre_id: str, nombre: str, datos: bytes) -> None:
+        destino = self._libre(self._dentro(padre_id) / nombre)
+        temporal = destino.with_suffix(destino.suffix + ".tmp")
+        temporal.write_bytes(datos)
+        temporal.replace(destino)
+
+
 def _usuario_de(nombre: str) -> dict | None:
     """El nombre de la carpeta no es una identidad fiable: con dos coincidencias se avisa y no
     se sube nada (nunca se adivina). Sin coincidencia, el documento queda a nombre del admin."""
@@ -134,11 +197,12 @@ def _transcrito(item_id: str) -> tuple[bytes, str] | None | bool:
 def crear_carpeta(nombre: str, graph=None) -> str:
     """Carpeta personal `<SHAREPOINT_CARPETA>/<nombre>` con sus subcarpetas. Idempotente."""
     nombre = (nombre or "").strip()
-    if not configurado():
-        raise AppError("SHAREPOINT_NO_CONFIGURADO", "SharePoint no está configurado en el servidor", 503)
+    if not graph and not (configurado() or settings.carpeta_entrada):
+        raise AppError("ENTRADA_NO_CONFIGURADA",
+                       "Ni SharePoint ni CARPETA_ENTRADA están configurados en el servidor", 503)
     if not nombre or len(nombre) > 100 or set(nombre) & PROHIBIDOS or nombre.startswith("."):
         raise AppError("NOMBRE_INVALIDO", "Nombre de carpeta no válido", 422)
-    graph = graph or Graph()
+    graph = graph or fuente()
     carpeta = graph.subcarpeta(graph.raiz(), nombre)
     for sub in (EN_COLA, TRANSCRITOS, FINALIZADOS):
         graph.subcarpeta(carpeta, sub)
@@ -192,14 +256,20 @@ def sondear(graph, usuario_de=_usuario_de, subir=documents.registrar_subida,
     return subidos
 
 
+def fuente():
+    """SharePoint si está configurado; si no, la carpeta local."""
+    return Graph() if configurado() else Local()
+
+
 def _bucle(parar: threading.Event) -> None:
-    graph = Graph()
+    graph = fuente()
+    espera = settings.sharepoint_sondeo_seg if configurado() else settings.carpeta_sondeo_seg
     while not parar.is_set():
         try:
             sondear(graph)
-        except Exception:  # noqa: BLE001 - red o Graph caídos: el fichero sigue allí y se reintenta
-            log.exception("sharepoint_sondeo_fallido")
-        parar.wait(settings.sharepoint_sondeo_seg)
+        except Exception:  # noqa: BLE001 - red, Graph o disco caídos: el fichero sigue allí
+            log.exception("entrada_sondeo_fallido")
+        parar.wait(espera)
 
 
 def configurado() -> bool:
@@ -207,12 +277,18 @@ def configurado() -> bool:
                 settings.sharepoint_client_secret, settings.sharepoint_drive_id))
 
 
+def ruta_visible(nombre: str) -> str:
+    base = settings.sharepoint_carpeta if configurado() else settings.carpeta_entrada
+    return f"{base}/{nombre}"
+
+
 def arrancar() -> None:
     global _parar
-    if configurado():
+    if configurado() or settings.carpeta_entrada:
         _parar = threading.Event()  # nuevo en cada arranque: uno parado antes no lo frena
-        threading.Thread(target=_bucle, args=(_parar,), name="sharepoint", daemon=True).start()
-        log.info("sharepoint_activo", extra={"detalle": settings.sharepoint_carpeta})
+        threading.Thread(target=_bucle, args=(_parar,), name="entrada", daemon=True).start()
+        log.info("entrada_activa", extra={"detalle": "sharepoint" if configurado()
+                                          else settings.carpeta_entrada})
 
 
 def detener() -> None:

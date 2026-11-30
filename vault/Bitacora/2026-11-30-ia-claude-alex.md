@@ -11,3 +11,7 @@
 
 ## Bloqueos / preguntas
 - El nombre de la carpeta debe coincidir con el del usuario para que los documentos sean suyos; si no, quedan a nombre del admin (comportamiento ya existente).
+
+## Hecho (2)
+- Carpeta personal sin SharePoint: `CARPETA_ENTRADA` (clase `Local` en `sharepoint.py`, misma interfaz que Graph). SharePoint configurado tiene prioridad.
+- Compose: `./entrada` (o `CARPETA_ENTRADA_HOST`) montada en `/data/entrada` en los dos compose; `arrancar_docker.sh` la crea escribible (uid 10001); `arrancar_demo.bat` usa `<repo>\entrada`. `entrada/` en `.gitignore`.

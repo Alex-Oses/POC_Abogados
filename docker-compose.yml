@@ -51,12 +51,15 @@ services:
       # privada de la máquina (la que da `hostname -I`); scripts/arrancar_docker.sh la
       # rellena sola. Si no hay nada, el OCR prueba las bases del host (ver services/ocr.py).
       STORAGE_DIR: /app/storage
+      # Carpeta personal sin SharePoint: ./entrada del portátil = /data/entrada del contenedor.
+      CARPETA_ENTRADA: /data/entrada
     extra_hosts:
       - "host.docker.internal:host-gateway"   # para llegar al Ollama de la máquina
     ports:
       - "127.0.0.1:${APP_PUERTO:-8000}:8000"
     volumes:
       - icat_storage:/app/storage
+      - ${CARPETA_ENTRADA_HOST:-./entrada}:/data/entrada   # deja aquí los PDF: <entrada>/<tu nombre>/
 
 volumes:
   icat_pg:
