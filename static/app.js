@@ -735,6 +735,15 @@ async function cpInfo() {
     for (const k of CP_SUBS) c[k] = await names(sub[k]);
     return c;
 }
+// Abre un fichero de la carpeta personal en otra pestaña (el visor del navegador muestra PDF e imágenes).
+async function cpVer(k, name) {
+    const w = open('', '_blank'); // se abre ya, dentro del clic, o el bloqueador de ventanas lo corta
+    try {
+        const dir = k === 'nuevos' ? CP.dir : (await cpSubs(CP.dir))[k];
+        const f = await (await dir.getFileHandle(name)).getFile();
+        w.location = URL.createObjectURL(f);
+    } catch (e) { w.close(); fail(e); }
+}
 const loadCarpeta = () => cpInfo().then(c => { S.cp = { carpeta: c }; up(); }, e => { S.modal = null; fail(e); });
 
 // ---------- safata / arxiu ----------
@@ -1309,7 +1318,7 @@ function Modal() {
     } else if (M.type === 'micarpeta') {
         const c = S.cp && S.cp.carpeta;
         const llista = (k, titol) => html`<h5 style=${{ margin: '12px 0 4px' }}>${titol} · ${c[k].length}</h5>
-            ${c[k].length ? html`<ul className="doc-s" style=${{ margin: 0, paddingLeft: '18px', maxHeight: '120px', overflow: 'auto' }}>${c[k].map(f => html`<li key=${f}>${f}</li>`)}</ul>` : html`<div className="doc-s">—</div>`}`;
+            ${c[k].length ? html`<ul className="doc-s" style=${{ margin: 0, paddingLeft: '18px', maxHeight: '120px', overflow: 'auto' }}>${c[k].map(f => html`<li key=${f}><a href="#" onClick=${e => { e.preventDefault(); cpVer(k, f); }}>${f}</a></li>`)}</ul>` : html`<div className="doc-s">—</div>`}`;
         body = !c ? html`<p><span className="spin" aria-hidden="true"></span></p>` : html`<h2>${t('cp_t')} · ${c.nombre}</h2>
             <p style=${{ margin: '0 0 4px' }}>${t('cp_on')} <code style=${{ wordBreak: 'break-all' }}>${c.ruta}</code></p>
             <p className="doc-s">${t('cp_activa')}</p>
