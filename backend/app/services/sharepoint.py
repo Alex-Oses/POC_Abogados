@@ -3,7 +3,9 @@ solo a la app y entra en la cola de OCR, con «subido por» = nombre de la carpe
 
 Sondea Microsoft Graph cada `SHAREPOINT_SONDEO_SEG` con una app de Entra ID (client credentials,
 permiso de aplicación `Sites.Selected` o `Files.ReadWrite.All`). Tras subirlo mueve el fichero a
-`<persona>/Procesados` (o `Rechazados` si la app no lo acepta), así nunca se sube dos veces.
+`<persona>/en_cola` (o `Rechazados` si la app no lo acepta), así nunca se sube dos veces. Cuando
+el OCR acaba, deja el PDF transcrito en `<persona>/documentos_transcritos` y mueve el original de
+`en_cola` a `<persona>/finalizados`. La carpeta personal se crea desde la safata.
 Si la carpeta coincide con el nombre de un usuario activo, el documento es suyo; si no, queda
 a nombre del admin y lo ven revisores y admin.
 """
@@ -19,10 +21,12 @@ from app.core.errors import AppError
 from app.core.logging import log
 from app.db.pool import tx
 from app.db.queries import SQL
-from app.services import cola, documents
+from app.services import cola, documents, export
 
 GRAPH = "https://graph.microsoft.com/v1.0"
-PROCESADOS, RECHAZADOS = "Procesados", "Rechazados"
+EN_COLA, FINALIZADOS, TRANSCRITOS, RECHAZADOS = "en_cola", "finalizados", "documentos_transcritos", "Rechazados"
+EXTENSIONES = (".pdf", ".png", ".jpg", ".jpeg")
+PROHIBIDOS = set('"*:<>?/\|#%')
 _parar = threading.Event()
 
 
@@ -74,6 +78,19 @@ class Graph:
         return self._pedir("POST", f"/items/{padre_id}/children", {
             "name": nombre, "folder": {}, "@microsoft.graph.conflictBehavior": "fail"})["id"]
 
+    def raiz(self) -> str:
+        return self._pedir("GET", f"/root:/{urllib.parse.quote(settings.sharepoint_carpeta)}")["id"]
+
+    def subir(self, padre_id: str, nombre: str, datos: bytes) -> None:
+        # shortcut: subida simple de Graph (hasta 250 MB); si hiciera falta más, upload session.
+        cabecera = {**self._cabecera(), "Content-Type": "application/pdf"}
+        peticion = urllib.request.Request(
+            f"{GRAPH}/drives/{settings.sharepoint_drive_id}/items/{padre_id}:/"
+            f"{urllib.parse.quote(nombre)}:/content?@microsoft.graph.conflictBehavior=rename",
+            method="PUT", headers=cabecera, data=datos)
+        with urllib.request.urlopen(peticion, timeout=120):
+            pass
+
     def mover(self, item_id: str, carpeta_id: str) -> None:
         self._pedir("PATCH", f"/items/{item_id}?@microsoft.graph.conflictBehavior=rename",
                     {"parentReference": {"id": carpeta_id}})
@@ -95,32 +112,81 @@ def _usuario_de(nombre: str) -> dict | None:
     return fila
 
 
-def sondear(graph, usuario_de=_usuario_de, subir=documents.registrar_subida) -> int:
-    """Una pasada: sube los PDF nuevos de cada carpeta de persona. Devuelve cuántos subió."""
+def _enlazar(doc_id, item_id: str) -> None:
+    with tx() as conexion:
+        conexion.execute(SQL["doc_meta_set"], {"id": doc_id, "ruta": ["sharepoint", "item"],
+                                               "valor": json.dumps(item_id)})
+
+
+def _transcrito(item_id: str) -> tuple[bytes, str] | None | bool:
+    """PDF transcrito del documento enlazado; None si aún está en cola o falló (se espera);
+    False si el documento ya no existe."""
+    with tx() as conexion:
+        fila = conexion.execute(SQL["doc_por_sharepoint_item"], {"item": item_id}).fetchone()
+        if not fila:
+            return False
+        if fila["estado"] in ("pendiente", "ocr_procesando") or fila["ocr_error"]:
+            return None
+        doc = conexion.execute(SQL["doc_por_id"], {"id": fila["id"]}).fetchone()
+        return export.transcrito(conexion, doc, {"usuario_id": fila["creado_por"]}, None)
+
+
+def crear_carpeta(nombre: str, graph=None) -> str:
+    """Carpeta personal `<SHAREPOINT_CARPETA>/<nombre>` con sus subcarpetas. Idempotente."""
+    nombre = (nombre or "").strip()
+    if not configurado():
+        raise AppError("SHAREPOINT_NO_CONFIGURADO", "SharePoint no está configurado en el servidor", 503)
+    if not nombre or len(nombre) > 100 or set(nombre) & PROHIBIDOS or nombre.startswith("."):
+        raise AppError("NOMBRE_INVALIDO", "Nombre de carpeta no válido", 422)
+    graph = graph or Graph()
+    carpeta = graph.subcarpeta(graph.raiz(), nombre)
+    for sub in (EN_COLA, TRANSCRITOS, FINALIZADOS):
+        graph.subcarpeta(carpeta, sub)
+    return nombre
+
+
+def sondear(graph, usuario_de=_usuario_de, subir=documents.registrar_subida,
+            enlazar=_enlazar, transcrito=_transcrito) -> int:
+    """Una pasada por carpeta de persona: sube los ficheros nuevos a la cola y entrega los ya
+    transcritos. Devuelve cuántos subió."""
     subidos = 0
     for carpeta in graph.hijos(None):
         if "folder" not in carpeta:
             continue
         persona = carpeta["name"].strip()
-        pdfs = [h for h in graph.hijos(carpeta["id"])
-                if "file" in h and h["name"].lower().endswith(".pdf")]
-        if not pdfs:
-            continue
-        usuario = usuario_de(persona)
-        if not usuario:
-            log.error("sharepoint_sin_usuario", extra={"detalle": persona})
-            continue
-        for item in pdfs:
-            destino = PROCESADOS
+        hijos = graph.hijos(carpeta["id"])
+        nuevos = [h for h in hijos if "file" in h and h["name"].lower().endswith(EXTENSIONES)]
+        if nuevos:
+            usuario = usuario_de(persona)
+            if not usuario:
+                log.error("sharepoint_sin_usuario", extra={"detalle": persona})
+                nuevos = []
+        for item in nuevos:
+            destino = EN_COLA
             try:
-                subir(item["name"], graph.descargar(item), True, usuario, None,
-                      subido_por=persona, origen="sharepoint")
+                doc = subir(item["name"], graph.descargar(item), True, usuario, None,
+                            subido_por=persona, origen="sharepoint")
+                enlazar(doc["id"], item["id"])
                 subidos += 1
             except AppError as error:
-                # Duplicado: ya está en la app, se archiva igual. Formato o tamaño: a Rechazados.
-                destino = PROCESADOS if error.code == "DOCUMENTO_DUPLICADO" else RECHAZADOS
+                # Duplicado: ya está en la app, se archiva. Formato o tamaño: a Rechazados.
+                destino = FINALIZADOS if error.code == "DOCUMENTO_DUPLICADO" else RECHAZADOS
                 log.info("sharepoint_rechazado", extra={"detalle": f"{item['name']}: {error.code}"})
             graph.mover(item["id"], graph.subcarpeta(carpeta["id"], destino))
+        cola_id = next((h["id"] for h in hijos if "folder" in h and h["name"] == EN_COLA), None)
+        for item in graph.hijos(cola_id) if cola_id else []:
+            if "file" not in item:
+                continue
+            try:
+                hecho = transcrito(item["id"])
+                if hecho is None:
+                    continue  # sigue en cola o falló: se reintenta desde la app
+                if hecho:
+                    pdf, nombre = hecho
+                    graph.subir(graph.subcarpeta(carpeta["id"], TRANSCRITOS), nombre, pdf)
+                graph.mover(item["id"], graph.subcarpeta(carpeta["id"], FINALIZADOS))
+            except Exception:  # noqa: BLE001 - uno roto no frena al resto; se reintenta
+                log.exception("sharepoint_entrega_fallida")
     if subidos:
         cola.despertar.set()
     return subidos
