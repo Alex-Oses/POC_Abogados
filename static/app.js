@@ -682,6 +682,7 @@ async function cpTick() {
                 map[await cpMove(d, name, sub.en_cola)] = r.id;
                 await kvSet(cpKey('map'), map);
                 toast('✓ ' + name + ' · ' + t('q_added'));
+                loadList(); // en la safata, sin esperar al siguiente refresco
             } catch (e) {
                 if (e.status >= 500 || !e.status) throw e; // red o servidor caídos: se reintenta luego
                 await cpMove(d, name, e.code === 'DOCUMENTO_DUPLICADO' ? sub.finalizados : sub.rechazados);
@@ -818,8 +819,14 @@ function Search({ reload }) {
 function Safata() {
     useEffect(() => {
         loadList();
-        // refresco mientras haya documentos en cola o transcribiéndose
-        const iv = setInterval(() => { if (S.docs.some(d => RUNNING.includes(d.estado) && !d._err)) loadList(); }, 3000);
+        // Refresco continuo: también entran documentos sin subirlos aquí (carpeta personal, SharePoint,
+        // otra pestaña). 3 s si hay algo en marcha; 5 s si no. Con la pestaña oculta no se pide nada.
+        let n = 0;
+        const iv = setInterval(() => {
+            if (document.hidden) return;
+            const busy = S.docs.some(d => RUNNING.includes(d.estado) && !d._err);
+            if (++n % (busy ? 3 : 5) === 0) loadList();
+        }, 1000);
         return () => clearInterval(iv);
     }, []);
     const pick = () => document.getElementById('pdfFile').click();
