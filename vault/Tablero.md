@@ -16,14 +16,18 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 - [ ] Aplicar los parches SQL ya escritos de E-18, E-19, E-20 y E-30 (vistas) y E-23 y E-24 (trigger y auditoría), cada uno con su comprobación: [`docs/architecture/parches-propuestos.md`](../docs/architecture/parches-propuestos.md) · @Marina @Rubén
 
+- [ ] 30/11: **#80** (visor: localizar avisos con búsqueda aproximada y quitar la guía de la demo) está terminado, pero el check `vault` sigue en rojo porque el PR no toca `vault/`: falta un commit del autor con su bitácora o esta línea · @Alex-Oses
+
+- [ ] 30/11: en `cpVer` (#82, `static/app.js`), si el navegador bloquea la pestaña `open` devuelve `null` y el `catch` vuelve a fallar en `w.close()`, así que el aviso de error no sale: guardar con `if (!w) return fail(new Error(t('cp_perm')))` · @Alex-Oses
+
 **Entrega lunes 30/11** (ver [[Equipo]]):
 - [ ] Presentar el stack completo funcionando (frontend React + backend FastAPI + PostgreSQL + OCR PaddleOCR-VL + Presidio) con los PDF de ejemplo; la maqueta ya no se pasa a Figma · @Alex
 - [ ] Decidir el caso a presentar (justicia gratuita, anonimización o ambos)
 - [x] BBDD: `V1`–`V15` y `views.sql` validados desde cero en PostgreSQL 16.4 (26/11 y 30/11) y aplicados por el compose de la demo; MariaDB 11.4.5 validado el 27/11; en el servidor los aplica el instalador · @Marina @ia-opencode-kevin
-- [ ] Backend (API)
-- [ ] Frontend
-- [ ] OCR funcionando en Ollama
-- [ ] Presidio anonimiza
+- [x] Backend (API): las 40 rutas del contrato sobre `V1`–`V15`; `ruff` limpio y 22 pruebas en verde el 27/11 (12 de BD saltadas) · @ia-opencode-ruben
+- [x] Frontend: pantallas de la [[Maqueta]] conectadas al OCR real y a la exportación · @ia-claude-alex
+- [x] OCR funcionando en Ollama: página a página con `OCR_MODEL`, y el compose apunta al Ollama de la máquina (`OLLAMA_URL_DOCKER`) · @ia-opencode-ruben
+- [x] Presidio anonimiza: `backend/app/services/presidio.py` con `es_core_news_md` y las seis categorías · @ia-opencode-ruben
 - [ ] Probar despliegue en el servidor de prueba
 - [ ] Conectar Frontend a servidor de prueba
 - [ ] Mirar de integrar yagmail

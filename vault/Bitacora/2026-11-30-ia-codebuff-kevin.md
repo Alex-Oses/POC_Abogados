@@ -17,3 +17,11 @@
 - La base de datos y sus vistas son de @Marina: no toco `views.sql`, `triggers.sql` ni migraciones, ni ejecuto pruebas de BD.
 - E-30 y E-24 llevan una parte que es decisión de modelo (histórico de estados y `documentos.actualizado_por`); el parche deja la opción mínima escrita y el límite documentado.
 - El SSO sigue esperando el registro OIDC del ICAT.
+
+## Revisión del equipo (30/11, tarde)
+
+- **PRs del día revisados uno a uno**: #71 y #79 (@Rubén, el OCR contra el Ollama de la máquina), #72, #74, #75, #76, #77, #78 y #82 (@Alex, carpeta personal, visor y safata), #81 (@Rubén, puerto del `.env`) y #80 (abierto). Todos menos #82 tocaron `vault/`; #81 y #82 entraron con el check rojo porque el ruleset no exige checks.
+- **Comprobado, no asumido**: `python -m py_compile backend/app/services/ocr.py` y `node --check` de `static/app.js` y `static/i18n.js` en verde; #80 integra con `main` sin conflicto (`git merge-tree`); `difflib` ya estaba importado en `ocr.py` y los `puntos` de RapidOCR son pares `(x, y)`, así que la búsqueda aproximada de #80 encaja con el código que ya había.
+- **Dos defectos anotados en el [[Tablero]]**, ninguno de mi código: `cpVer` (#82) se queda sin aviso si el navegador bloquea la pestaña, y #80 necesita el commit de `vault/` para el check. No toco `static/app.js` ni la rama de @Alex.
+- **Tablero**: se marcan como hechas las casillas de la entrega que ya lo estaban (backend, frontend, OCR en Ollama y Presidio).
+- **No ejecutado**: la suite del backend (este Python no tiene `fastapi` ni `presidio`) y ninguna prueba de base de datos. La revisión de #80 es de lectura: no se ha probado con un escaneo real.
