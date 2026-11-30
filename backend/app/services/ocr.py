@@ -127,8 +127,24 @@ def contraste(png: bytes) -> int:
 # Bases de Ollama que se prueban si la configurada no tiene red. El contenedor no siempre puede
 # nombrar al host: en Docker rootless `host.docker.internal` no resuelve y 10.0.2.2 (RootlessKit /
 # slirp4netns) es la máquina. Solo se usan cuando la de OLLAMA_URL falla al conectar.
-_BASES_DEL_HOST = ("http://host.docker.internal:11434", "http://10.0.2.2:11434",
-                   "http://172.17.0.1:11434", "http://127.0.0.1:11434")
+def _pasarela() -> str | None:
+    """El host visto desde el contenedor es la pasarela por defecto: 172.x.0.1 en una red de
+    Compose (no siempre 172.17.0.1) o 10.0.2.2 con slirp4netns. Sin /proc/net/route, nada."""
+    try:
+        with open("/proc/net/route", encoding="ascii") as fichero:
+            for linea in fichero.readlines()[1:]:
+                campos = linea.split()
+                if campos[1] == "00000000":  # destino 0.0.0.0 = ruta por defecto
+                    return "http://{}:11434".format(
+                        ".".join(str(int(campos[2][i:i + 2], 16)) for i in (6, 4, 2, 0)))
+    except (OSError, IndexError, ValueError):
+        pass
+    return None
+
+
+_BASES_DEL_HOST = tuple(b for b in ("http://host.docker.internal:11434", _pasarela(),
+                                    "http://10.0.2.2:11434", "http://172.17.0.1:11434",
+                                    "http://127.0.0.1:11434") if b)
 _ACTIVA: str | None = None  # la que respondió: se prueba primero a partir de ahí
 _CANDADO_BASE = threading.Lock()
 
@@ -159,6 +175,7 @@ def _generar(cuerpo: dict, timeout: int = 300) -> dict:
                 _ACTIVA = base
             log.info("ocr_ollama_conectado", extra={"detalle": base})
         return respuesta
+    log.error("ocr_ollama_sin_respuesta", extra={"detalle": ", ".join(bases)})
     raise ultimo or RuntimeError("Ollama no responde en ninguna base")
 
 
