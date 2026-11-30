@@ -714,8 +714,10 @@ async function cpInit() {
     up();
 }
 async function cpCrear(nombre) {
-    const base = await showDirectoryPicker({ id: 'icat-entrada', mode: 'readwrite' });
-    const dir = await base.getDirectoryHandle(nombre, { create: true });
+    // Chrome no deja elegir el Escritorio ni la carpeta de usuario enteros («archivos del sistema»):
+    // se elige o crea una carpeta dentro. Si ya se llama como la personal, se usa tal cual.
+    const base = await showDirectoryPicker({ id: 'icat-entrada', mode: 'readwrite', startIn: 'desktop' });
+    const dir = base.name.toLowerCase() === nombre.toLowerCase() ? base : await base.getDirectoryHandle(nombre, { create: true });
     await cpSubs(dir);
     await kvSet(cpKey('dir'), dir);
     CP.dir = dir; CP.perm = 'granted'; cpStart();
