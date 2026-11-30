@@ -21,3 +21,4 @@
 - Arreglado: crear carpeta daba error aunque la creaba (`.json()` sobre `sendJ`).
 - `/` y `/static/` con `Cache-Control: no-cache` para no quedarse con el app.js viejo.
 - Fix: crear carpeta daba 500 en el servidor (bind mount de root, app uid 10001). Ahora volumen `icat_entrada` con dueño icat y error claro `CARPETA_SIN_PERMISO`.
+- Carpeta personal ahora en el equipo del usuario (File System Access API, Chrome/Edge): se elige dónde crearla; mientras la app está abierta sube lo nuevo, guarda `_trans.pdf` en documentos_transcritos y mueve el original a finalizados (no admitidos a rechazados). Lógica probada con handles simulados en Node.
