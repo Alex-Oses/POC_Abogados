@@ -37,4 +37,4 @@ Sesión de @Kevin (DevOps) repartida entre el 27 y el 30/11. Todo entra en un so
 ## Bloqueos / preguntas
 
 - Ninguno propio. El SSO sigue en pausa hasta que el ICAT entregue el registro OIDC.
-- No hay `gh` en este equipo: el PR se abre desde la URL de comparación de GitHub.
+- ~~No hay `gh` en este equipo: el PR se abre desde la URL de comparación de GitHub.~~ Resuelto: el PR [#83](https://github.com/Alex-Oses/POC_Abogados/pull/83) se abrió por la API con la credencial que ya guarda el equipo (`git credential fill`), sin instalar nada.
