@@ -266,3 +266,10 @@ SELECT u.id AS usuario_id, u.nombre, u.apellidos
 SELECT id, metadatos_proceso FROM versiones_documento
  WHERE documento_id = %(documento_id)s AND tipo_version = 'ocr_texto'
  ORDER BY numero_version DESC LIMIT 1;
+
+-- name: doc_por_sharepoint_item
+-- Carpeta personal: el fichero en `en_cola` se enlaza a su documento al subirlo.
+SELECT d.id, d.nombre_original, d.estado, d.creado_por, d.metadatos_extras -> 'ocr' ->> 'error' AS ocr_error
+  FROM documentos d
+ WHERE d.metadatos_extras -> 'sharepoint' ->> 'item' = %(item)s AND d.estado <> 'eliminado'
+ ORDER BY d.creado_en DESC LIMIT 1;

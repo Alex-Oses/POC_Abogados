@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.api.deps import connection, require_role
 from app.core.errors import AppError
 from app.db.queries import SQL
-from app.services import anonymize, audit, cola, jg
+from app.services import anonymize, audit, cola, jg, sharepoint
 from app.services import documents as service
 
 router = APIRouter(tags=["documentos"])
@@ -262,3 +262,17 @@ def enviar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
               conexion: Connection = Depends(connection)):
     return jg.enviar(conexion, service.obtener(conexion, documento_id, usuario), usuario, request)
 
+
+
+class CarpetaIn(BaseModel):
+    nombre: str = Field("", max_length=100)
+
+
+@router.post("/sharepoint/carpeta", status_code=201)
+def crear_carpeta(datos: CarpetaIn, request: Request, usuario: dict = Depends(TR),
+                  conexion: Connection = Depends(connection)):
+    """Carpeta personal (SharePoint o carpeta compartida): lo que se deja en ella entra solo en la cola de OCR."""
+    nombre = sharepoint.crear_carpeta(datos.nombre or service.nombre_de(usuario))
+    audit.registrar(conexion, "CARPETA_PERSONAL_CREADA", request=request,
+                    usuario_id=usuario["usuario_id"], detalle={"nombre": nombre})
+    return {"nombre": nombre, "ruta": sharepoint.ruta_visible(nombre)}
