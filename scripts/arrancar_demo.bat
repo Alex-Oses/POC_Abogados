@@ -70,7 +70,7 @@ echo ==================================================
 echo.
 
 rem 6. Navegador y servidor (OCR_MOCK del entorno manda sobre el de .env)
-rem Carpeta personal sin SharePoint: <repo>\entrada\<tu nombre>\ (si .env no fija otra)
+rem Carpeta personal sin SharePoint: <repo>\entrada\<tu nombre>\ (pisa la de .env; para otra, haz set CARPETA_ENTRADA=... antes)
 if not defined CARPETA_ENTRADA set CARPETA_ENTRADA=%ROOT%\entrada
 start "" cmd /c "timeout /t 4 >nul & start http://127.0.0.1:%PORT%/"
 .venv\Scripts\python -m uvicorn app.main:app --host 127.0.0.1 --port %PORT%
