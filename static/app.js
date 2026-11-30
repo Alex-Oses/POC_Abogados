@@ -568,6 +568,7 @@ const ROLS = { transcriptor: 'r_trans', revisor: 'r_rev', admin: 'r_admin' };
 function Shell({ active, children }) {
     const u = S.user, full = `${u.nombre} ${u.apellidos}`.trim();
     const ini = full.split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+    useEffect(() => { cpInit(); }, []); // la carpeta personal sigue trabajando en cualquier pantalla
     return html`<${Frag}>
     <header>
         <a href="#safata" className="logo-a" aria-label=${t('inici')}><${Logo} /></a>
@@ -626,6 +627,111 @@ function Login() {
         <${Lang} style=${{ display: 'inline-flex', marginTop: '12px' }} />
     </div>`;
 }
+// ---------- carpeta personal en el equipo del usuario (File System Access API: Chrome/Edge) ----------
+// Se elige una carpeta del PC y se crea <nombre>/ con sus subcarpetas. Mientras la app esté abierta,
+// cada fichero que se deja en <nombre>/ se sube a la cola y pasa a en_cola; al acabar el OCR, el
+// transcrito va a documentos_transcritos y el original a finalizados. Nada sale del PC salvo la subida.
+// shortcut: solo trabaja con una pestaña de la app abierta; sin navegador, usar CARPETA_ENTRADA del servidor.
+const CP = { dir: null, timer: null, busy: false, perm: '' };
+const CP_SUBS = ['en_cola', 'documentos_transcritos', 'finalizados', 'rechazados'];
+const cpOk = () => 'showDirectoryPicker' in window;
+function idb(mode, fn) {
+    return new Promise((res, rej) => {
+        const o = indexedDB.open('icat', 1);
+        o.onupgradeneeded = () => o.result.createObjectStore('kv');
+        o.onerror = () => rej(o.error);
+        o.onsuccess = () => { const tx = o.result.transaction('kv', mode), r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r.result); tx.onerror = () => rej(tx.error); };
+    });
+}
+const kvGet = k => idb('readonly', st => st.get(k)).catch(() => null);
+const kvSet = (k, v) => idb('readwrite', st => st.put(v, k)).catch(() => null);
+const cpKey = k => `cp:${k}:${S.user && (S.user.id || S.user.email)}`;
+const cpHas = (dir, n) => dir.getFileHandle(n).then(() => true, () => false);
+async function cpLibre(dir, name) {
+    let dest = name, n = 1;
+    while (await cpHas(dir, dest)) dest = name.replace(/(\.[^.]*)?$/, ` (${n++})$1`);
+    return dest;
+}
+async function cpWrite(dir, name, blob) {
+    const dest = await cpLibre(dir, name), w = await (await dir.getFileHandle(dest, { create: true })).createWritable();
+    await w.write(blob); await w.close();
+    return dest;
+}
+// Copiar y borrar: move() de los handles locales no está en todos los Chromium.
+async function cpMove(from, name, to) {
+    const dest = await cpWrite(to, name, await (await from.getFileHandle(name)).getFile());
+    await from.removeEntry(name);
+    return dest;
+}
+async function cpSubs(d) { const o = {}; for (const k of CP_SUBS) o[k] = await d.getDirectoryHandle(k, { create: true }); return o; }
+async function cpTick() {
+    if (!CP.dir || CP.busy || CP.perm !== 'granted') return;
+    CP.busy = true;
+    try {
+        const d = CP.dir, sub = await cpSubs(d), map = (await kvGet(cpKey('map'))) || {};
+        const nuevos = [];
+        for await (const [name, h] of d.entries()) if (h.kind === 'file' && !/^(~\$|\.)/.test(name)) nuevos.push(name);
+        for (const name of nuevos) {
+            const file = await (await d.getFileHandle(name)).getFile();
+            if (Date.now() - file.lastModified < 5000) continue; // aún se está copiando
+            if (!/\.(pdf|png|jpe?g)$/i.test(name) || file.size > 20 * 1024 * 1024) { await cpMove(d, name, sub.rechazados); continue; }
+            const fd = new FormData();
+            fd.append('file', file); fd.append('modo', S.mode === 'double' ? 'doble' : 'simple');
+            try {
+                const r = await (await api('/transform/document', { method: 'POST', body: fd })).json();
+                map[await cpMove(d, name, sub.en_cola)] = r.id;
+                await kvSet(cpKey('map'), map);
+                toast('✓ ' + name + ' · ' + t('q_added'));
+            } catch (e) {
+                if (e.status >= 500 || !e.status) throw e; // red o servidor caídos: se reintenta luego
+                await cpMove(d, name, e.code === 'DOCUMENTO_DUPLICADO' ? sub.finalizados : sub.rechazados);
+            }
+        }
+        const enCola = [];
+        for await (const [name, h] of sub.en_cola.entries()) if (h.kind === 'file' && map[name]) enCola.push(name);
+        for (const name of enCola) {
+            const doc = await getJ(`/documents/${map[name]}`).catch(e => (e.status === 404 ? null : undefined));
+            if (doc === undefined || (doc && RUNNING.includes(doc.estado))) continue;
+            if (doc) {
+                const pdf = await (await api(`/documents/${map[name]}/export/transcrito`, { method: 'POST' })).blob();
+                await cpWrite(sub.documentos_transcritos, name.replace(/\.[^.]+$/, '') + '_trans.pdf', pdf);
+            }
+            await cpMove(sub.en_cola, name, sub.finalizados);
+            delete map[name]; await kvSet(cpKey('map'), map);
+        }
+    } catch (e) { console.warn('carpeta personal', e); }
+    finally { CP.busy = false; }
+}
+function cpStart() { if (!CP.timer) CP.timer = setInterval(cpTick, 10000); cpTick(); }
+// Al entrar: recupera la carpeta guardada. El permiso de escritura caduca al cerrar el navegador
+// y solo se puede volver a pedir con un clic (botón «Abrir carpeta personal»).
+async function cpInit() {
+    if (CP.dir || !cpOk() || !S.user) return;
+    const dir = await kvGet(cpKey('dir'));
+    if (!dir) return;
+    CP.dir = dir; CP.perm = await dir.queryPermission({ mode: 'readwrite' }).catch(() => 'denied');
+    if (CP.perm === 'granted') cpStart();
+    up();
+}
+async function cpCrear(nombre) {
+    const base = await showDirectoryPicker({ id: 'icat-entrada', mode: 'readwrite' });
+    const dir = await base.getDirectoryHandle(nombre, { create: true });
+    await cpSubs(dir);
+    await kvSet(cpKey('dir'), dir);
+    CP.dir = dir; CP.perm = 'granted'; cpStart();
+    return dir.name;
+}
+async function cpInfo() {
+    if (CP.perm !== 'granted') CP.perm = await CP.dir.requestPermission({ mode: 'readwrite' });
+    if (CP.perm !== 'granted') throw new Error(t('cp_perm'));
+    cpStart();
+    const names = async h => { const o = []; for await (const [n, x] of h.entries()) if (x.kind === 'file') o.push(n); return o.sort(); };
+    const sub = await cpSubs(CP.dir), c = { nombre: CP.dir.name, nuevos: await names(CP.dir) };
+    for (const k of CP_SUBS) c[k] = await names(sub[k]);
+    return c;
+}
+const loadCarpeta = () => cpInfo().then(c => { S.cp = { carpeta: c }; up(); }, e => { S.modal = null; fail(e); });
+
 // ---------- safata / arxiu ----------
 const EST = { pendiente: ['n', 'e_pend'], ocr_procesando: ['n', 'transcrivint'], ocr_completado: ['ok', 'transcrit'], anonimizando: ['n', 'e_anon'],
     en_revision: ['w', 'anonimitzar'], eliminado: ['n', 'e_elim'], aprobado: ['ok', 'e_aprov'], rechazado: ['bad', 'e_rebut'], exportado: ['ok', 'exportat'] };
@@ -705,10 +811,9 @@ function Search({ reload }) {
         onChange=${e => { S.q = e.target.value; up(); clearTimeout(searchTimer); searchTimer = setTimeout(reload, 350); }} />`;
 }
 // Carpeta personal: si ya existe, el botón de la safata la abre en vez de crearla.
-const loadCarpeta = () => getJ('/sharepoint/carpeta').then(r => { S.cp = r; up(); }, () => null);
 function Safata() {
     useEffect(() => {
-        loadList(); loadCarpeta();
+        loadList();
         // refresco mientras haya documentos en cola o transcribiéndose
         const iv = setInterval(() => { if (S.docs.some(d => RUNNING.includes(d.estado) && !d._err)) loadList(); }, 3000);
         return () => clearInterval(iv);
@@ -724,8 +829,9 @@ function Safata() {
     };
     return html`<${Shell} active="safata">
         <div className="row" style=${{ alignItems: 'flex-start' }}><div className="sp"><h1>${t('safata_t')}</h1><p className="sub">${t('safata_s')} ${t('local')}</p></div>
-            ${S.cp && S.cp.carpeta
-                ? html`<button type="button" className="btn" onClick=${() => { S.modal = { type: 'micarpeta' }; loadCarpeta(); up(); }}>▤ ${t('cp_abrir')}</button>`
+            ${!cpOk() ? html`<button type="button" className="btn" disabled title=${t('cp_nosup')}>＋ ${t('cp_btn')}</button>`
+                : CP.dir
+                ? html`<button type="button" className="btn" onClick=${() => { S.cp = null; S.modal = { type: 'micarpeta' }; loadCarpeta(); up(); }}>▤ ${t('cp_abrir')}</button>`
                 : html`<button type="button" className="btn" onClick=${() => { S.modal = { type: 'carpeta', text: [S.user && S.user.nombre, S.user && S.user.apellidos].filter(Boolean).join(' ') }; up(); }}>＋ ${t('cp_btn')}</button>`}</div>
         <div className="kpis">
             <div className="card kpi"><b>${S.docs.filter(d => new Date(d.creado_en).toDateString() === today).length}</b><span>${t('k1')}</span></div>
@@ -1194,16 +1300,14 @@ function Modal() {
         const llista = (k, titol) => html`<h5 style=${{ margin: '12px 0 4px' }}>${titol} · ${c[k].length}</h5>
             ${c[k].length ? html`<ul className="doc-s" style=${{ margin: 0, paddingLeft: '18px', maxHeight: '120px', overflow: 'auto' }}>${c[k].map(f => html`<li key=${f}>${f}</li>`)}</ul>` : html`<div className="doc-s">—</div>`}`;
         body = !c ? html`<p><span className="spin" aria-hidden="true"></span></p>` : html`<h2>${t('cp_t')} · ${c.nombre}</h2>
-            <div className="row"><code className="sp" style=${{ wordBreak: 'break-all' }}>${c.ruta}</code>
-                <button type="button" className="btn" onClick=${() => navigator.clipboard.writeText(c.ruta).then(() => toast('✓ ' + t('cp_copiada')), () => toast(c.ruta))}>${t('cp_copiar')}</button></div>
-            ${llista('nuevos', t('cp_nous'))}${llista('en_cola', 'en_cola')}${llista('documentos_transcritos', 'documentos_transcritos')}${llista('finalizados', 'finalizados')}
+            <p className="doc-s">${t('cp_activa')}</p>
+            ${llista('nuevos', t('cp_nous'))}${llista('en_cola', 'en_cola')}${llista('documentos_transcritos', 'documentos_transcritos')}${llista('finalizados', 'finalizados')}${llista('rechazados', 'rechazados')}
             <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span>
                 <button type="button" className="btn" onClick=${loadCarpeta}>↻ ${t('cp_refresc')}</button>
-                ${c.url && html`<a className="btn pri" href=${c.url} target="_blank" rel="noopener">${t('cp_obrir_sp')} ↗</a>`}
                 <button type="button" className="btn" onClick=${close}>${t('tancar')}</button></div>`;
     } else if (M.type === 'carpeta') {
         const crear = async () => {
-            try { const r = await sendJ('/sharepoint/carpeta', 'POST', { nombre: txt.trim() }); close(); toast('✓ ' + t('cp_ok') + ' ' + r.ruta); loadCarpeta(); } catch (e) { fail(e); }
+            try { const n = await cpCrear(txt.trim()); close(); toast('✓ ' + t('cp_ok') + ' ' + n); } catch (e) { if (e.name !== 'AbortError') fail(e); }
         };
         body = html`<h2>${t('cp_t')}</h2><p>${t('cp_s')}</p>
             <input className="search" aria-label=${t('cp_nom')} placeholder=${t('cp_nom')} maxLength="100" value=${txt} onChange=${e => setTxt(e.target.value)} onKeyDown=${e => e.key === 'Enter' && txt.trim() && crear()} />
