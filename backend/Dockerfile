@@ -25,7 +25,8 @@ RUN python -m spacy download es_core_news_md
 COPY templates /app/templates
 COPY static /app/static
 
-RUN useradd -m -u 10001 icat && mkdir -p /app/storage && chown icat /app/storage
+# /data/entrada ya con dueño icat: un volumen con nombre montado ahí hereda el permiso.
+RUN useradd -m -u 10001 icat && mkdir -p /app/storage /data/entrada && chown icat /app/storage /data/entrada
 USER icat
 WORKDIR /app/backend
 

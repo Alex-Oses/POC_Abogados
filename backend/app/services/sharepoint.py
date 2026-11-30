@@ -203,9 +203,14 @@ def crear_carpeta(nombre: str, graph=None) -> str:
     if not nombre or len(nombre) > 100 or set(nombre) & PROHIBIDOS or nombre.startswith("."):
         raise AppError("NOMBRE_INVALIDO", "Nombre de carpeta no válido", 422)
     graph = graph or fuente()
-    carpeta = graph.subcarpeta(graph.raiz(), nombre)
-    for sub in (EN_COLA, TRANSCRITOS, FINALIZADOS):
-        graph.subcarpeta(carpeta, sub)
+    try:
+        carpeta = graph.subcarpeta(graph.raiz(), nombre)
+        for sub in (EN_COLA, TRANSCRITOS, FINALIZADOS):
+            graph.subcarpeta(carpeta, sub)
+    except PermissionError as error:
+        log.error("carpeta_entrada_sin_permiso", extra={"detalle": str(error)})
+        raise AppError("CARPETA_SIN_PERMISO", "El servidor no puede escribir en la carpeta de "
+                       "entrada (CARPETA_ENTRADA): revisa sus permisos", 500) from error
     return nombre
 
 
