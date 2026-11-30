@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Arranca la app entera (PostgreSQL + backend/frontend + Ollama para el OCR) en Docker. Sin sudo.
+# Arranca la app entera (PostgreSQL + backend/frontend) en Docker. Sin sudo. El OCR usa el
+# Ollama que ya está instalado en la máquina.
 #
 #   bash scripts/arrancar_docker.sh              # construye la imagen si hace falta
 #   bash scripts/arrancar_docker.sh --sin-build  # arranca con la imagen que ya hay
@@ -34,7 +35,18 @@ fi
 # Carpeta personal: la app corre como uid 10001 y tiene que poder mover y escribir ahí.
 mkdir -p "${CARPETA_ENTRADA_HOST:-./entrada}" && chmod 777 "${CARPETA_ENTRADA_HOST:-./entrada}"
 
-echo "Arrancando Docker (la primera vez descarga la imagen de Ollama y el modelo del OCR: varios GB)..."
+# OCR: dentro del contenedor 127.0.0.1 es el propio contenedor, no la máquina, así que
+# hay que darle la IP privada donde escucha el Ollama ya instalado. Se anota en el .env
+# de la raíz (OLLAMA_URL_DOCKER) para no tocarlo nunca más.
+if ! grep -q '^OLLAMA_URL_DOCKER=' .env 2>/dev/null; then
+  IP_HOST="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  if [ -n "$IP_HOST" ]; then
+    printf 'OLLAMA_URL_DOCKER=http://%s:11434\n' "$IP_HOST" >> .env
+    echo "OCR: OLLAMA_URL_DOCKER=http://${IP_HOST}:11434 (añadido al .env)"
+  fi
+fi
+
+echo "Arrancando Docker..."
 if [ "${1:-}" = "--sin-build" ]; then
   docker compose up -d
 else
