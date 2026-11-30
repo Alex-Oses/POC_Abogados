@@ -8,6 +8,7 @@ Bóveda compartida del equipo. Vive dentro del repo: cada `git pull` la actualiz
 - [[Tablero]]: tareas, quién las lleva y preguntas abiertas
 - [[Registro de errores]]: defectos encontrados en el repo, con evidencia y estado
 - Proyecto
+  - [Especificación funcional](../docs/especificacion-funcional.md): qué debe hacer la aplicación y **cómo comprobarlo** (RF-01 a RF-15)
   - [[Maqueta]]: prototipo navegable del flujo completo
   - [[Propuesta ICAT]]: qué se construye y para quién
   - [[Rendimiento OCR]]: resultados de PaddleOCR-VL 1.6

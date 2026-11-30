@@ -1,13 +1,15 @@
 -- partitioning.sql
--- Particionado mensual de auditoria (pg_partman) + retención automática
--- Requiere: CREATE EXTENSION pg_partman; (superuser)
--- Ejecutar UNA VEZ en producción (no en migraciones Flyway normales)
+-- Particionado mensual de auditoria + retención automática
+-- Sin extensiones: PostgreSQL 14+ estándar (pg_partman queda como alternativa al final).
+-- Ejecutar UNA VEZ en producción (no en migraciones Flyway normales).
 --
 -- V8 crea auditoria sin PARTITION BY. PostgreSQL no permite convertirla con
 -- ALTER TABLE ... PARTITION BY, así que aquí se recrea. No se edita V8: la BD
 -- V1-V15 está cerrada (0011, 0015). La PK de la tabla particionada pasa a
 -- (id, creado_en) porque toda PK debe incluir la clave de partición (E-17,
 -- decisión 0017). El id sigue siendo BIGSERIAL: la secuencia es global.
+-- El mantenimiento (alta mensual y retención de 120 meses) es un cron del host
+-- que llama a auditoria_mantenimiento() (decisión 0017, 27/11/2026, @Kevin).
 
 -- ============================================================
 -- 1. Recrear auditoria como tabla particionada (E-03 y E-17)
@@ -15,6 +17,7 @@
 DO $$
 DECLARE
     seq_name text;
+    v_mes date;
 BEGIN
     IF to_regclass('public.auditoria') IS NULL THEN
         RAISE EXCEPTION 'No existe public.auditoria: ejecuta primero las migraciones Flyway';
@@ -46,6 +49,17 @@ BEGIN
     ALTER TABLE public.auditoria_partitioned
         ADD CONSTRAINT auditoria_usuario_id_fkey
         FOREIGN KEY (usuario_id) REFERENCES public.usuarios(id) ON DELETE SET NULL;
+
+    -- E-62: una tabla particionada sin particiones rechaza cualquier INSERT.
+    -- Si auditoria ya tenía filas, hay que crear sus meses antes de copiarlas.
+    FOR v_mes IN
+        SELECT DISTINCT date_trunc('month', creado_en)::date FROM public.auditoria
+    LOOP
+        EXECUTE format(
+            'CREATE TABLE public.%I PARTITION OF public.auditoria_partitioned
+               FOR VALUES FROM (%L) TO (%L)',
+            'auditoria_' || to_char(v_mes, 'YYYYMM'), v_mes, v_mes + interval '1 month');
+    END LOOP;
 
     INSERT INTO public.auditoria_partitioned (
         id, evento, entidad_tipo, entidad_id, usuario_id,
@@ -89,67 +103,139 @@ BEGIN
 END $$;
 
 -- ============================================================
--- 2. Configurar pg_partman
+-- 2. Particiones sin pg_partman (decisión 0017, 27/11/2026)
 -- ============================================================
--- parent_table: tabla particionada
--- control: columna de particionado (timestamp)
--- partition_interval: '1 month'
--- partition_type: 'range'
--- retention: '120 months' (10 años = 120 meses)
--- retention_keep_table: false (DROP particiones viejas)
--- infinite_time_partitions: true (crear futuras automáticamente)
+-- El mantenimiento es un cron del host que llama a auditoria_mantenimiento().
+-- Las funciones son idempotentes: se pueden ejecutar cada día o cada mes.
 
-SELECT partman.create_parent(
-    p_parent_table         := 'public.auditoria',
-    p_control              := 'creado_en',
-    p_type                 := 'range',
-    p_interval             := '1 month',
-    p_premake              := 12,           -- crear 12 meses por adelantado
-    p_default_table        := true,         -- tabla default para datos fuera de rango
-    p_automatic_maintenance := 'on',        -- mantenimiento automático
-    p_retention            := '120 months', -- retención 10 años
-    p_retention_keep_table := false,        -- DROP particiones expiradas
-    p_inherit_indexes      := true          -- índices se heredan
-);
+CREATE OR REPLACE FUNCTION public.auditoria_crear_particion(p_mes date)
+RETURNS text
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_inicio date := date_trunc('month', p_mes)::date;
+    v_fin    date := (date_trunc('month', p_mes) + interval '1 month')::date;
+    v_nombre text := 'auditoria_' || to_char(v_inicio, 'YYYYMM');
+BEGIN
+    IF to_regclass('public.auditoria') IS NULL THEN
+        RAISE EXCEPTION 'No existe public.auditoria';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_class
+         WHERE oid = 'public.auditoria'::regclass AND relkind = 'p'
+    ) THEN
+        RAISE EXCEPTION 'public.auditoria no está particionada: ejecuta la sección 1';
+    END IF;
+
+    EXECUTE format(
+        'CREATE TABLE IF NOT EXISTS public.%I PARTITION OF public.auditoria
+           FOR VALUES FROM (%L) TO (%L)',
+        v_nombre, v_inicio, v_fin);
+    RETURN v_nombre;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.auditoria_borrar_antiguas(p_meses int DEFAULT 120)
+RETURNS int
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_limite date;
+    v_particion record;
+    v_total int := 0;
+BEGIN
+    IF p_meses < 1 THEN
+        RAISE EXCEPTION 'p_meses debe ser >= 1';
+    END IF;
+
+    v_limite := (date_trunc('month', now()) - make_interval(months => p_meses))::date;
+
+    FOR v_particion IN
+        SELECT c.relname
+          FROM pg_inherits i
+          JOIN pg_class c ON c.oid = i.inhrelid
+         WHERE i.inhparent = 'public.auditoria'::regclass
+           AND c.relname ~ '^auditoria_[0-9]{6}$'
+           AND to_date(substr(c.relname, 11, 6) || '01', 'YYYYMMDD')
+               + interval '1 month' <= v_limite
+    LOOP
+        EXECUTE format('DROP TABLE public.%I', v_particion.relname);
+        v_total := v_total + 1;
+    END LOOP;
+    RETURN v_total;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.auditoria_mantenimiento(
+    p_meses int DEFAULT 120,
+    p_premes int DEFAULT 12
+)
+RETURNS text
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_desde date;
+    v_mes   date;
+    v_hasta date := (date_trunc('month', now()) + make_interval(months => p_premes))::date;
+    v_borradas int;
+BEGIN
+    IF p_premes < 1 THEN
+        RAISE EXCEPTION 'p_premes debe ser >= 1';
+    END IF;
+
+    -- Desde el mes más antiguo con datos (si auditoria venía de V8) hasta 12 meses adelante.
+    SELECT COALESCE(date_trunc('month', min(creado_en))::date,
+                    date_trunc('month', now())::date)
+      INTO v_desde
+      FROM public.auditoria;
+
+    v_mes := v_desde;
+    WHILE v_mes <= v_hasta LOOP
+        PERFORM public.auditoria_crear_particion(v_mes);
+        v_mes := (v_mes + interval '1 month')::date;
+    END LOOP;
+
+    v_borradas := public.auditoria_borrar_antiguas(p_meses);
+    RETURN format('particiones aseguradas de %s a %s; %s antiguas borradas',
+                  to_char(v_desde, 'YYYY-MM'), to_char(v_hasta, 'YYYY-MM'), v_borradas);
+END;
+$$;
+
+-- Primera ejecución: del mes más antiguo con datos al mes actual + 12.
+SELECT public.auditoria_mantenimiento();
 
 -- ============================================================
--- 3. Índices locales (se crean en cada partición automáticamente)
+-- 3. Cron del host (mantenimiento mensual)
 -- ============================================================
--- recreados arriba tras la partición; pg_partman los propaga a las particiones.
--- CREATE INDEX idx_auditoria_entidad ON public.auditoria(entidad_tipo, entidad_id);
--- CREATE INDEX idx_auditoria_usuario_fecha ON public.auditoria(usuario_id, creado_en DESC);
--- CREATE INDEX idx_auditoria_evento_fecha ON public.auditoria(evento, creado_en DESC);
-
--- Forzar creación en particiones existentes (E-16: el padre es 'public.auditoria'):
-SELECT partman.run_maintenance(p_parent_table := 'public.auditoria');
+-- El día 1 de cada mes a las 03:00. Siempre hay 12 meses por delante, así que
+-- un mes que no se ejecute no deja la tabla sin partición.
+--   0 3 1 * *  postgres psql -d icat_anon -c "SELECT public.auditoria_mantenimiento();"
+-- Con systemd, un timer con el mismo comando. No hace falta superusuario.
 
 -- ============================================================
--- 4. Job cron para mantenimiento (ejecutar cada hora via pg_cron o cron externo)
+-- 4. Verificación y monitoreo
 -- ============================================================
--- Opción A: pg_cron (extensión en BD)
--- SELECT cron.schedule('partman-auditoria-hourly', '0 * * * *', 'SELECT partman.run_maintenance(''public.auditoria'')');
-
--- Opción B: systemd timer / cron en servidor app
--- 0 * * * * postgres psql -c "SELECT partman.run_maintenance('public.auditoria');"
-
--- ============================================================
--- 5. Verificación y monitoreo
--- ============================================================
--- Ver particiones creadas:
--- SELECT * FROM partman.show_partitions('public.auditoria', true);
-
--- Ver configuración:
--- SELECT * FROM partman.part_config WHERE parent_table = 'public.auditoria';
-
--- Comprobar retención:
--- SELECT * FROM partman.check_retention('public.auditoria');
+-- Particiones y rangos:
+--   SELECT c.relname, pg_get_expr(c.relpartbound, c.oid)
+--     FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+--    WHERE i.inhparent = 'public.auditoria'::regclass
+--    ORDER BY c.relname;
+-- Retención: no debe quedar ninguna partición anterior a 120 meses.
+--   SELECT c.relname FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid
+--    WHERE i.inhparent = 'public.auditoria'::regclass
+--      AND c.relname < 'auditoria_'
+--          || to_char(date_trunc('month', now()) - interval '120 months', 'YYYYMM');
 
 -- ============================================================
--- 6. Backup de particiones antes de DROP (opcional, si política lo exige)
+-- 5. pg_partman (alternativa, solo si se instala la extensión)
 -- ============================================================
--- pg_partman permite hook: p_retention_schema = 'partman_archive'
--- Las particiones expiradas se mueven a schema partman_archive en vez de DROP.
--- Para activar:
--- UPDATE partman.part_config SET retention_schema = 'partman_archive' WHERE parent_table = 'public.auditoria';
--- CREATE SCHEMA partman_archive;
--- GRANT USAGE ON SCHEMA partman_archive TO app_user;
+-- No viene en los binarios oficiales; la opción elegida es la de la sección 2.
+-- CREATE EXTENSION pg_partman;
+-- SELECT partman.create_parent(
+--     p_parent_table := 'public.auditoria',
+--     p_control := 'creado_en', p_type := 'range', p_interval := '1 month',
+--     p_premake := 12, p_default_table := true, p_automatic_maintenance := 'on',
+--     p_retention := '120 months', p_retention_keep_table := false,
+--     p_inherit_indexes := true);
+-- SELECT partman.run_maintenance(p_parent_table := 'public.auditoria');
+-- Archivado antes del DROP: p_retention_schema = 'partman_archive'.

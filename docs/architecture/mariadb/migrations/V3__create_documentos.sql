@@ -4,7 +4,7 @@
 CREATE TABLE documentos (
     id                  CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT (UUID()),
     nombre_original     VARCHAR(500) NOT NULL,
-    hash_sha256         CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    hash_sha256         VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     mime_type           VARCHAR(100) NOT NULL,
     tamano_bytes        BIGINT NOT NULL,
     ruta_almacenamiento VARCHAR(1000) NOT NULL,

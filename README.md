@@ -14,12 +14,13 @@ Prueba de concepto para el **Il·lustre Col·legi de l'Advocacia de Tarragona (I
 |---|---|---|
 | Propuesta funcional y de diseño | Hecha (06/11/2026) | [vault/Proyecto/Propuesta ICAT](vault/Proyecto/Propuesta%20ICAT.md) |
 | Pruebas de rendimiento del OCR (PaddleOCR-VL 1.6) | Hechas, con comparativa de equipos | [vault/Proyecto/Rendimiento OCR](vault/Proyecto/Rendimiento%20OCR.md) · [bench](investigacion/paddleocr/bench.py) |
+| Especificación funcional | Propuesta (30/11/2026) | [docs/especificacion-funcional.md](docs/especificacion-funcional.md) |
 | Contrato de la API (v1) | Propuesta, 40 rutas | [docs/api](docs/api/endpoints.md) · [índice](vault/Proyecto/API.md) |
 | Reglas de negocio (U-01 a U-21, A-01 a A-24) | Propuestas y cerradas; el estado de cada una, en su fila | [docs/reglas/reglas-de-negocio.md](docs/reglas/reglas-de-negocio.md) |
 | Modelo de datos (PostgreSQL) | Cerrado (V1–V15) | [docs/architecture](docs/architecture/README.md) |
 | Anonimización local (Presidio) | Investigada y medida | [documentación y rendimiento](docs/presidio.md) |
 | Maqueta navegable del flujo completo | Hecha | [maqueta/index.html](maqueta/index.html) · [documentación](docs/maqueta.md) |
-| Código de la aplicación | Backend FastAPI y frontend servido por él; en Docker | [backend/README.md](backend/README.md) · [arranque](docs/ARRANQUE_DOCKER.md) |
+| Código de la aplicación | Backend FastAPI y frontend servido por él; en Docker | [backend/README.md](backend/README.md) · [arranque](docs/ARRANQUE_DOCKER.md) · [especificación](docs/especificacion-funcional.md) |
 
 ## Rendimiento del OCR
 
@@ -33,7 +34,7 @@ PaddleOCR-VL 1.6 vía Ollama. Misma configuración en los tres equipos (`tempera
 
 ¹ Sin valor: `OLLAMA_NUM_PARALLEL` en 1, las peticiones se encolan.
 
-Sin GPU el OCR es entre 3 y 30 veces más lento y el paralelismo apenas ayuda: la GPU es requisito, no optimización. Un PDF de 100 páginas tarda ~2 min con la RTX 3050, ~20 min en el servidor y ~1 h en el portátil. El servidor definitivo ([DGX Spark](vault/Proyecto/Servidor%20definitivo.md)) todavía no está accesible ni medido; estimación: ~4.000–6.000 páginas/hora (100 páginas ≈ 1–1,5 min).
+Sin GPU el OCR es entre 3 y 30 veces más lento y el paralelismo apenas ayuda: la GPU es requisito, no optimización. Un PDF de 100 páginas tarda ~2 min con la RTX 3050, ~20 min en el servidor y ~1 h en el portátil. El [DGX Spark se descartó](vault/Proyecto/Servidor%20definitivo.md) y el piloto se despliega en una VM de Azure; el OCR se medirá allí con `docker-compose.servidor.yml`.
 
 Detalle, semáforo de calidad y configuración: [vault/Proyecto/Rendimiento OCR](vault/Proyecto/Rendimiento%20OCR.md). Medición reproducible: [investigacion/paddleocr/bench.py](investigacion/paddleocr/bench.py).
 
@@ -63,7 +64,8 @@ Contrato v1 (40 rutas): `GET /auth/sso/login`, `/auth/sso/callback`, `POST /user
 ## Estructura del repositorio
 
 ```
-backend/             API FastAPI y sus servicios (OCR, anonimización, export) · Dockerfile propio
+docs/                Especificación funcional, maqueta, Presidio, guía del servidor y arranque en Docker
+backend/             API FastAPI y sus servicios (OCR, anonimización, export, cola, auditoría) · Dockerfile propio
 templates/ static/   Frontend que sirve el backend: HTML, app.js, i18n y estilos
 scripts/             Arranque en Docker, instalación en servidor, pruebas y copias de seguridad
 docker-compose.yml   BD + app para desarrollo local
@@ -72,7 +74,7 @@ docs/architecture/   Modelo de datos: migraciones Flyway V1–V15, vistas, trigg
 docs/api/            Contrato REST completo (rutas, payloads y códigos)
 docs/reglas/         Reglas de negocio: usuarios y flujo de aprobación
 docs/export/         Generación del PDF final
-docs/                Documentación (maqueta y Presidio, en .md; los PDF se generan en local con docs/pdf.py)
+pruebas/             PDF ficticios para recorrer el flujo completo
 maqueta/             Prototipo navegable del flujo completo (abrir index.html) y su prueba
 investigacion/       Pruebas reproducibles (p. ej. Presidio en castellano)
 vault/               Bóveda de Obsidian: conocimiento, tablero, decisiones y bitácora del equipo (personas e IAs)
@@ -93,13 +95,25 @@ Hay dos ficheros de Compose (el de desarrollo y el del servidor, con HTTPS), se 
 
 Si prefieres las piezas por separado:
 
-### Base de datos
+### Con `docker compose`
 
 ```bash
-# PostgreSQL 14+ con uuid-ossp, pgcrypto (y pg_partman para partitioning.sql)
+docker compose up -d --build      # PostgreSQL + API en 127.0.0.1:8000
+docker compose logs -f app        # primer arranque: aplica V1–V15 y siembra el admin
+```
+
+Si el 5432 o el 8000 ya están ocupados, se cambian con `DB_PUERTO` y `APP_PUERTO` en el `.env` de la
+raíz. El detalle (secretos, presidio, puertos y servidor compartido) está en
+[`backend/README.md`](backend/README.md) y [`docs/GUIA_SERVIDOR.md`](docs/GUIA_SERVIDOR.md).
+
+### Base de datos a mano
+
+```bash
+# PostgreSQL 14+ con uuid-ossp y pgcrypto (partitioning.sql no necesita extensiones)
 flyway -url=jdbc:postgresql://localhost:5432/icat_anon -locations=filesystem:docs/architecture/migrations migrate
 psql -d icat_anon -f docs/architecture/views.sql
 psql -d icat_anon -f docs/architecture/triggers.sql
+psql -d icat_anon -f docs/architecture/partitioning.sql   # una vez: recrea auditoria y deja el mantenimiento
 ```
 
 ### Motor de OCR
@@ -115,7 +129,7 @@ Requisitos mínimos: GPU NVIDIA con 4 GB de VRAM y 16 GB de RAM (sin GPU funcion
 
 ## Cómo trabajamos
 
-- Nadie empuja directamente a `main`: todo entra por **Pull Request** ; los que solo cambian documentación no necesitan aprobación, el resto sí. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
+- Nadie empuja directamente a `main`: todo entra por **Pull Request**. La protección de `main` exige **0 aprobaciones**: basta el CI en verde y las conversaciones resueltas; el push directo sigue bloqueado. Ver [CONTRIBUTING.md](CONTRIBUTING.md).
 - La carpeta [`vault/`](vault/Inicio.md) es una **bóveda de Obsidian versionada en el propio repo**: cada `git pull` la actualiza para todo el equipo. Personas e IAs la usan para el tablero de tareas, las decisiones y la bitácora.
 - Cada PR debe tocar algo en `vault/` (al menos una entrada de bitácora). Un PR sin cambios en la bóveda falla la comprobación salvo que su título lleve `[sin-vault]`.
 
