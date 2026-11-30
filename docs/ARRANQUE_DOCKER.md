@@ -8,10 +8,10 @@ Hay **dos** ficheros de Compose y no son intercambiables: uno es el de desarroll
 |---|---|---|
 | Para qué | programar y probar en tu equipo o en la VM | la máquina que se enseña desde fuera |
 | Proyecto Compose | `poc_abogados` (sale del nombre de la carpeta) | `icat` (lo fija el fichero con `name:`) |
-| Contenedores | `poc_abogados-db-1`, `poc_abogados-app-1` | `icat-secretos-1`, `icat-db-1`, `icat-app-1`, `icat-caddy-1`, `icat-aviso-1` |
-| Qué levanta | PostgreSQL 16 y la app (API + frontend en un proceso) | secretos, PostgreSQL 16, la app, **Caddy con HTTPS** y un aviso con la URL |
+| Contenedores | `poc_abogados-db-1`, `poc_abogados-app-1`, `poc_abogados-ollama-1` (+ `modelo-1` mientras descarga) | `icat-secretos-1`, `icat-db-1`, `icat-app-1`, `icat-caddy-1`, `icat-aviso-1` |
+| Qué levanta | PostgreSQL 16, la app (API + frontend en un proceso) y **Ollama para el OCR** | secretos, PostgreSQL 16, la app, **Caddy con HTTPS** y un aviso con la URL |
 | Qué publica | `127.0.0.1:5433` y `127.0.0.1:8010` (solo desde la propia máquina) | `0.0.0.0:${PUERTO:-8443}`, lo único accesible desde fuera |
-| Datos | volúmenes `poc_abogados_icat_pg` y `poc_abogados_icat_storage` | `icat_pg`, `icat_storage`, `icat_secretos`, `icat_caddy` |
+| Datos | volúmenes `poc_abogados_icat_pg`, `poc_abogados_icat_storage` y `poc_abogados_icat_ollama` (modelo de OCR) | `icat_pg`, `icat_storage`, `icat_secretos`, `icat_caddy` |
 | Configuración | `.env` de la raíz (puertos) y `backend/.env` (opcional) | variables de entorno y el volumen `icat_secretos` |
 | Admin | `ADMIN_EMAIL` / `ADMIN_PASSWORD` de `backend/.env` | se genera solo; lo imprime el servicio `aviso` |
 
@@ -32,18 +32,20 @@ curl -s http://127.0.0.1:8010/health                  # {"estado":"ok",...}
 - Logs: `docker compose logs -f app`. Parar: `docker compose down` (los datos se quedan en los volúmenes). `down -v` borra también la base de datos y los originales.
 - Abrir la web desde la propia máquina: `http://127.0.0.1:8010`. Desde un portátil, túnel SSH (más abajo).
 
-### Que el OCR llegue a Ollama
+### Ollama: va dentro del compose
 
-Dentro del contenedor, `127.0.0.1` es el propio contenedor: el `OLLAMA_URL` de `backend/.env` tiene que apuntar a la máquina, no a localhost. `scripts/arrancar_docker.sh` lo arregla solo: si en `backend/.env` sigue `http://localhost:11434`, lo cambia por la IP privada (`hostname -I`), comprueba con `curl` que Ollama responde ahí y avisa si no.
-
-A mano es una línea en `backend/.env`:
+El OCR necesita un Ollama con el modelo `PaddleOCR-VL`. **No hace falta ninguno instalado en la máquina**: el `docker-compose.yml` levanta `ollama` y el servicio `modelo` descarga el modelo la primera vez (varios GB, solo una vez: queda en el volumen `icat_ollama`). Ni root ni tocar systemd.
 
 ```bash
-sed -i "s|^OLLAMA_URL=.*|OLLAMA_URL=http://$(hostname -I | awk '{print $1}'):11434|" backend/.env
-docker compose up -d --force-recreate app
+docker compose up -d          # espera a que Ollama tenga el modelo descargado en segundo plano
+docker compose logs -f modelo # qué modelo descarga o si ya estaba
+docker compose exec ollama ollama list
 ```
 
-Desde el PR #68 la app, si no hay red con la base configurada, prueba sola `host.docker.internal`, `10.0.2.2`, `172.17.0.1` y `127.0.0.1`, se queda con la que responde (deja `ocr_ollama_conectado` en el log) y guarda el motivo del fallo en la auditoría `OCR_FALLIDO`. Eso cubre Docker Desktop, pero no una máquina donde Ollama escucha en su IP privada: ahí manda `OLLAMA_URL`.
+- La app habla con `http://ollama:11434` por la red de Compose (lo fija el compose, así que da igual lo que diga `backend/.env`).
+- Si prefieres usar un Ollama que ya esté en la máquina, cambia esa línea del `docker-compose.yml` por su URL (`http://10.0.0.4:11434`), y entonces sí tiene que escuchar fuera de `127.0.0.1` (`OLLAMA_HOST=0.0.0.0:11434`).
+- El primer documento después de un `up` puede dar «Error d'OCR» si el modelo aún se está bajando: mira `docker compose logs modelo` y dale a ↻ Reintentar.
+- Sin internet o sin ganas de esperar la descarga: `OCR_MOCK=1` en `backend/.env` y el OCR usa la capa de texto del PDF.
 
 ## El del servidor
 
@@ -104,7 +106,7 @@ docker inspect -f '{{.Name}} · {{index .Config.Labels "com.docker.compose.proje
 | 8001 | otro servicio de la VM | no se usa |
 | 8010 | nuestra app de desarrollo | — |
 | 8443 | Caddy del compose del servidor (Alex) | para probarlo uno mismo, **9443** |
-| 11434 | Ollama de la máquina | no se publica nunca; se llega a él por la IP privada |
+| 11434 | Ollama de la máquina (instalación antigua) | el compose de desarrollo trae el suyo, sin publicar puerto; solo se usa el de la máquina si se cambia `OLLAMA_URL` |
 
 Dentro de la red de Docker esos números no cambian: la app siempre habla con `db:5432` y escucha en su `8000`.
 
@@ -124,9 +126,9 @@ Dentro de la red de Docker esos números no cambian: la app siempre habla con `d
 
 | Síntoma | Qué es | Qué hacer |
 |---|---|---|
-| Un documento queda en «✕ Error d’OCR» | la app no llega a Ollama | `ss -ltnp \| grep 11434`, `curl http://IP:11434/api/tags` y `OLLAMA_URL` en `backend/.env` (con la IP privada, no `localhost`) |
-| En el log, `404` del modelo | falta el modelo o no se llama igual | `ollama list` y `OCR_MODEL` con el nombre exacto |
-| `Connection refused` en todas las bases | Ollama escucha solo en `127.0.0.1` | `OLLAMA_HOST=0.0.0.0:11434` en el servicio (reiniciarlo corta lo que se esté transcribiendo: avisa antes) |
+| Un documento queda en «✕ Error d’OCR» | la app no llega a Ollama | `docker compose logs modelo` (¿está descargando?), `docker compose exec ollama ollama list` (¿está el modelo?) y `docker compose logs app \| grep ocr_fallido` (¿`404` o `Connection refused`?) |
+| En el log, `404` del modelo | falta el modelo o no se llama igual | `docker compose exec ollama ollama list` y `OCR_MODEL` en el `.env` de la raíz, con el nombre exacto |
+| `Connection refused` en todas las bases | el `OLLAMA_URL` no apunta al contenedor de Ollama | el compose lo fija a `http://ollama:11434`; si lo cambiaste a mano, revisa que ese Ollama escuche fuera de `127.0.0.1` (con el contenedor, no hace falta nada) |
 | La web sigue con textos viejos | imagen sin reconstruir o caché | `up -d --build --force-recreate` y `Ctrl+Shift+R` en el navegador |
 | `address already in use` | otro servicio tiene el puerto | cambiar `DB_PUERTO` / `APP_PUERTO` en el `.env` de la raíz |
 | `dependency failed to start: container … is unhealthy` | un servicio no arrancó | el error real está justo encima en la salida |
