@@ -78,6 +78,23 @@ def test_un_404_no_prueba_otras_bases(monkeypatch):
     assert vistas == ["http://ollama:11434/api/generate"]  # el modelo falta: no es la red
 
 
+def test_pasarela_es_el_host_visto_desde_el_contenedor(monkeypatch):
+    # Red de Compose 172.19.0.0/16: la pasarela no es 172.17.0.1 (Docker por defecto).
+    tabla = io.StringIO("Iface\tDestination\tGateway\tFlags\n"
+                        "eth0\t00000000\t010013AC\t0003\n")
+    monkeypatch.setattr("builtins.open", lambda *a, **k: tabla)
+
+    assert ocr._pasarela() == "http://172.19.0.1:11434"
+
+
+def test_sin_proc_net_route_no_hay_pasarela(monkeypatch):
+    def falla(*a, **k):
+        raise OSError("no existe")
+
+    monkeypatch.setattr("builtins.open", falla)
+    assert ocr._pasarela() is None
+
+
 def test_url_configurada_con_barra_final(monkeypatch):
     monkeypatch.setattr(settings, "ollama_url", "http://ollama:11434/")
     vistas = []

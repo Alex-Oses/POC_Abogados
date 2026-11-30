@@ -124,7 +124,7 @@ Dentro de la red de Docker esos números no cambian: la app siempre habla con `d
 
 | Síntoma | Qué es | Qué hacer |
 |---|---|---|
-| Un documento queda en «✕ Error d’OCR» | la app no llega a Ollama | `ss -ltnp \| grep 11434`, `curl http://IP:11434/api/tags` y `OLLAMA_URL` en `backend/.env` (con la IP privada, no `localhost`) |
+| Un documento queda en «✕ Error d’OCR» | la app no llega a Ollama | `ss -ltnp \| grep 11434`: si dice `127.0.0.1:11434`, Ollama solo escucha en la propia máquina y ningún contenedor lo alcanza → arráncalo con `OLLAMA_HOST=0.0.0.0:11434`. Si dice `0.0.0.0:11434`, mira `OLLAMA_URL` en `backend/.env` (la IP del contenedor que se ve desde la app, no `localhost`) y `docker compose logs app \| grep ocr_ollama` |
 | En el log, `404` del modelo | falta el modelo o no se llama igual | `ollama list` y `OCR_MODEL` con el nombre exacto |
 | `Connection refused` en todas las bases | Ollama escucha solo en `127.0.0.1` | `OLLAMA_HOST=0.0.0.0:11434` en el servicio (reiniciarlo corta lo que se esté transcribiendo: avisa antes) |
 | La web sigue con textos viejos | imagen sin reconstruir o caché | `up -d --build --force-recreate` y `Ctrl+Shift+R` en el navegador |
