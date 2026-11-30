@@ -31,6 +31,25 @@ if [ ! -f backend/.env ]; then
   rm -f backend/.env.bak
 fi
 
+# OCR: dentro del contenedor 127.0.0.1 es el propio contenedor, no la máquina.
+# Host solo si Ollama no escucha en la IP privada; se avisa y se sigue.
+IP_HOST="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+if [ -n "$IP_HOST" ]; then
+  if grep -qE '^OLLAMA_URL=http://(localhost|127\.0\.0\.1):11434/?$' backend/.env; then
+    sed -i.bak "s|^OLLAMA_URL=.*|OLLAMA_URL=http://${IP_HOST}:11434|" backend/.env
+    rm -f backend/.env.bak
+    echo "OCR: OLLAMA_URL pasa a http://${IP_HOST}:11434 (dentro del contenedor localhost es el contenedor)."
+  fi
+  if ! grep -q '^OLLAMA_URL=' backend/.env; then
+    printf 'OLLAMA_URL=http://%s:11434\n' "$IP_HOST" >> backend/.env
+  fi
+  if command -v curl >/dev/null 2>&1 \
+     && ! curl -fsS --max-time 3 "http://${IP_HOST}:11434/api/tags" >/dev/null 2>&1; then
+    echo "AVISO: Ollama no responde en http://${IP_HOST}:11434; el OCR fallará."
+    echo "       Comprueba que está en marcha y escuchando ahí: curl http://${IP_HOST}:11434/api/tags"
+  fi
+fi
+
 if [ "${1:-}" = "--sin-build" ]; then
   docker compose up -d
 else
