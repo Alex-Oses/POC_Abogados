@@ -123,3 +123,17 @@ def test_local_no_sale_de_la_base(tmp_path):
         raise AssertionError("debía rechazar")
     except AppError as error:
         assert error.code == "RUTA_INVALIDA"
+
+
+def test_mi_carpeta_por_nombre(tmp_path, monkeypatch):
+    monkeypatch.setattr(sharepoint.Local, "RECIENTE", -1)
+    local = sharepoint.Local(str(tmp_path))
+    yo = {"nombre": "Ana", "apellidos": "López"}
+    assert sharepoint.mi_carpeta(yo, local) is None
+    sharepoint.crear_carpeta("ana lópez", local)
+    (tmp_path / "ana lópez" / "finalizados" / "a.pdf").write_bytes(b"x")
+    (tmp_path / "ana lópez" / "b.pdf").write_bytes(b"x")
+    c = sharepoint.mi_carpeta(yo, local)
+    assert c["nombre"] == "ana lópez" and c["finalizados"] == ["a.pdf"] and c["nuevos"] == ["b.pdf"]
+    assert c["en_cola"] == [] and c["url"] is None
+    assert sharepoint.mi_carpeta({"nombre": "Otro"}, local) is None

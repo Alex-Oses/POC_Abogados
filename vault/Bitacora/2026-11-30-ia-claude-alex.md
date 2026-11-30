@@ -15,3 +15,8 @@
 ## Hecho (2)
 - Carpeta personal sin SharePoint: `CARPETA_ENTRADA` (clase `Local` en `sharepoint.py`, misma interfaz que Graph). SharePoint configurado tiene prioridad.
 - Compose: `./entrada` (o `CARPETA_ENTRADA_HOST`) montada en `/data/entrada` en los dos compose; `arrancar_docker.sh` la crea escribible (uid 10001); `arrancar_demo.bat` usa `<repo>\entrada`. `entrada/` en `.gitignore`.
+
+## Hecho (3)
+- Safata: si ya tienes carpeta personal (misma regla de nombre que la propiedad), el botón pasa a «Abrir carpeta personal» y muestra nuevos/en_cola/documentos_transcritos/finalizados, ruta copiable y enlace a SharePoint si lo hay (`GET /api/v1/sharepoint/carpeta`).
+- Arreglado: crear carpeta daba error aunque la creaba (`.json()` sobre `sendJ`).
+- `/` y `/static/` con `Cache-Control: no-cache` para no quedarse con el app.js viejo.
