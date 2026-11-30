@@ -34,14 +34,16 @@ curl -s http://127.0.0.1:8010/health                  # {"estado":"ok",...}
 
 ### Que el OCR llegue a Ollama
 
-El compose **pisa** el `OLLAMA_URL` de `backend/.env`: dentro del contenedor vale lo que diga `OLLAMA_URL_DOCKER` en el `.env` de la raíz y, si no hay nada, `http://host.docker.internal:11434`. Con Docker rootless ese nombre no resuelve, así que lo más simple es dejar la IP privada de la máquina:
+Dentro del contenedor, `127.0.0.1` es el propio contenedor: el `OLLAMA_URL` de `backend/.env` tiene que apuntar a la máquina, no a localhost. `scripts/arrancar_docker.sh` lo arregla solo: si en `backend/.env` sigue `http://localhost:11434`, lo cambia por la IP privada (`hostname -I`), comprueba con `curl` que Ollama responde ahí y avisa si no.
+
+A mano es una línea en `backend/.env`:
 
 ```bash
-echo 'OLLAMA_URL_DOCKER=http://10.0.0.4:11434' >> .env    # la IP que da hostname -I
+sed -i "s|^OLLAMA_URL=.*|OLLAMA_URL=http://$(hostname -I | awk '{print $1}'):11434|" backend/.env
 docker compose up -d --force-recreate app
 ```
 
-Desde el PR #68 la app, si no hay red con la base configurada, prueba sola `host.docker.internal`, `10.0.2.2`, `172.17.0.1` y `127.0.0.1`, se queda con la que responde (deja `ocr_ollama_conectado` en el log) y guarda el motivo del fallo en la auditoría `OCR_FALLIDO`. Eso cubre el arranque limpio, pero si Ollama escucha en una IP concreta de la máquina, `OLLAMA_URL_DOCKER` es lo que lo resuelve.
+Desde el PR #68 la app, si no hay red con la base configurada, prueba sola `host.docker.internal`, `10.0.2.2`, `172.17.0.1` y `127.0.0.1`, se queda con la que responde (deja `ocr_ollama_conectado` en el log) y guarda el motivo del fallo en la auditoría `OCR_FALLIDO`. Eso cubre Docker Desktop, pero no una máquina donde Ollama escucha en su IP privada: ahí manda `OLLAMA_URL`.
 
 ## El del servidor
 
@@ -122,7 +124,7 @@ Dentro de la red de Docker esos números no cambian: la app siempre habla con `d
 
 | Síntoma | Qué es | Qué hacer |
 |---|---|---|
-| Un documento queda en «✕ Error d’OCR» | la app no llega a Ollama | `ss -ltnp \| grep 11434`, `curl http://IP:11434/api/tags` y `OLLAMA_URL_DOCKER` en el `.env` de la raíz |
+| Un documento queda en «✕ Error d’OCR» | la app no llega a Ollama | `ss -ltnp \| grep 11434`, `curl http://IP:11434/api/tags` y `OLLAMA_URL` en `backend/.env` (con la IP privada, no `localhost`) |
 | En el log, `404` del modelo | falta el modelo o no se llama igual | `ollama list` y `OCR_MODEL` con el nombre exacto |
 | `Connection refused` en todas las bases | Ollama escucha solo en `127.0.0.1` | `OLLAMA_HOST=0.0.0.0:11434` en el servicio (reiniciarlo corta lo que se esté transcribiendo: avisa antes) |
 | La web sigue con textos viejos | imagen sin reconstruir o caché | `up -d --build --force-recreate` y `Ctrl+Shift+R` en el navegador |
