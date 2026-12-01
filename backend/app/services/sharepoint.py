@@ -9,8 +9,8 @@ el OCR acaba, deja el PDF transcrito en `<persona>/documentos_transcritos` y mue
 
 Sin SharePoint, `CARPETA_ENTRADA` hace lo mismo sobre una carpeta del disco (`Local`), que se
 puede compartir por SMB: el sondeo es idéntico, solo cambia la fuente.
-Si la carpeta coincide con el nombre de un usuario activo, el documento es suyo; si no, queda
-a nombre del admin y lo ven revisores y admin.
+Si la carpeta coincide con el nombre de un usuario activo, el documento es suyo; si no, no se
+sube nada y se avisa en el log (`sharepoint_sin_usuario`): nunca se adjudica al admin.
 """
 
 import json
@@ -161,18 +161,14 @@ class Local:
 
 def _usuario_de(nombre: str) -> dict | None:
     """El nombre de la carpeta no es una identidad fiable: con dos coincidencias se avisa y no
-    se sube nada (nunca se adivina). Sin coincidencia, el documento queda a nombre del admin."""
+    se sube nada (nunca se adivina). Sin coincidencia tampoco: un documento no se adjudica al
+    admin por el nombre de una carpeta."""
     with tx() as conexion:
         filas = conexion.execute(SQL["usuarios_por_nombre"], {"nombre": nombre}).fetchall()
         if len(filas) > 1:
             log.error("sharepoint_nombre_ambiguo", extra={"detalle": nombre})
             return None
-        fila = filas[0] if filas else None
-        if not fila and settings.admin_email:
-            admin = conexion.execute(SQL["usuario_por_email"], {"email": settings.admin_email}).fetchone()
-            fila = admin and {"usuario_id": admin["id"], "nombre": admin["nombre"],
-                              "apellidos": admin["apellidos"]}
-    return fila
+        return filas[0] if filas else None
 
 
 def _enlazar(doc_id, item_id: str) -> None:
@@ -194,14 +190,21 @@ def _transcrito(item_id: str) -> tuple[bytes, str] | None | bool:
         return export.transcrito(conexion, doc, {"usuario_id": fila["creado_por"]}, None)
 
 
-def crear_carpeta(nombre: str, graph=None) -> str:
-    """Carpeta personal `<SHAREPOINT_CARPETA>/<nombre>` con sus subcarpetas. Idempotente."""
+def crear_carpeta(nombre: str, graph=None, usuario: dict | None = None) -> str:
+    """Carpeta personal `<SHAREPOINT_CARPETA>/<nombre>` con sus subcarpetas. Idempotente.
+    Con `usuario`, el nombre tiene que ser el suyo: si no, sus documentos no podrían serlo."""
     nombre = (nombre or "").strip()
     if not graph and not (configurado() or settings.carpeta_entrada):
         raise AppError("ENTRADA_NO_CONFIGURADA",
                        "Ni SharePoint ni CARPETA_ENTRADA están configurados en el servidor", 503)
     if not nombre or len(nombre) > 100 or set(nombre) & PROHIBIDOS or nombre.startswith("."):
         raise AppError("NOMBRE_INVALIDO", "Nombre de carpeta no válido", 422)
+    if usuario:
+        nombre_usuario = documents.nombre_de(usuario)
+        suyos = {nombre_usuario.lower(), (usuario.get("nombre") or "").strip().lower()} - {""}
+        if nombre.lower() not in suyos:
+            raise AppError("NOMBRE_NO_COINCIDE", f"La carpeta debe llamarse «{nombre_usuario}»: "
+                           "si no, los documentos no serían tuyos", 422)
     graph = graph or fuente()
     try:
         carpeta = graph.subcarpeta(graph.raiz(), nombre)

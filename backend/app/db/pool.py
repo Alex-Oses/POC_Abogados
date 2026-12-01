@@ -10,7 +10,7 @@ def _nuevo() -> ConnectionPool:
     return ConnectionPool(
         settings.database_url,
         min_size=1,
-        max_size=10,  # el streaming del OCR y la cola usan conexiones aparte
+        max_size=20,  # con 10 se agotaba al desmarcar entidades en bloque (503 pool_agotado)
         open=False,
         timeout=5,
         kwargs={"row_factory": dict_row, "connect_timeout": 3},
