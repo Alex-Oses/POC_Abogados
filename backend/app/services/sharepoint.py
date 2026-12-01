@@ -190,21 +190,14 @@ def _transcrito(item_id: str) -> tuple[bytes, str] | None | bool:
         return export.transcrito(conexion, doc, {"usuario_id": fila["creado_por"]}, None)
 
 
-def crear_carpeta(nombre: str, graph=None, usuario: dict | None = None) -> str:
-    """Carpeta personal `<SHAREPOINT_CARPETA>/<nombre>` con sus subcarpetas. Idempotente.
-    Con `usuario`, el nombre tiene que ser el suyo: si no, sus documentos no podrían serlo."""
+def crear_carpeta(nombre: str, graph=None) -> str:
+    """Carpeta personal `<SHAREPOINT_CARPETA>/<nombre>` con sus subcarpetas. Idempotente."""
     nombre = (nombre or "").strip()
     if not graph and not (configurado() or settings.carpeta_entrada):
         raise AppError("ENTRADA_NO_CONFIGURADA",
                        "Ni SharePoint ni CARPETA_ENTRADA están configurados en el servidor", 503)
     if not nombre or len(nombre) > 100 or set(nombre) & PROHIBIDOS or nombre.startswith("."):
         raise AppError("NOMBRE_INVALIDO", "Nombre de carpeta no válido", 422)
-    if usuario:
-        nombre_usuario = documents.nombre_de(usuario)
-        suyos = {nombre_usuario.lower(), (usuario.get("nombre") or "").strip().lower()} - {""}
-        if nombre.lower() not in suyos:
-            raise AppError("NOMBRE_NO_COINCIDE", f"La carpeta debe llamarse «{nombre_usuario}»: "
-                           "si no, los documentos no serían tuyos", 422)
     graph = graph or fuente()
     try:
         carpeta = graph.subcarpeta(graph.raiz(), nombre)
