@@ -279,7 +279,7 @@ def ver_carpeta(usuario: dict = Depends(TR)):
 def crear_carpeta(datos: CarpetaIn, request: Request, usuario: dict = Depends(TR),
                   conexion: Connection = Depends(connection)):
     """Carpeta personal (SharePoint o carpeta compartida): lo que se deja en ella entra solo en la cola de OCR."""
-    nombre = sharepoint.crear_carpeta(datos.nombre or service.nombre_de(usuario))
+    nombre = sharepoint.crear_carpeta(datos.nombre or service.nombre_de(usuario), usuario=usuario)
     audit.registrar(conexion, "CARPETA_PERSONAL_CREADA", request=request,
                     usuario_id=usuario["usuario_id"], detalle={"nombre": nombre})
     return {"nombre": nombre, "ruta": sharepoint.ruta_visible(nombre)}
