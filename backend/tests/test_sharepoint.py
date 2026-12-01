@@ -82,18 +82,6 @@ def test_crear_carpeta(monkeypatch):
             assert error.code == "NOMBRE_INVALIDO"
 
 
-def test_crear_carpeta_exige_el_nombre_del_usuario(monkeypatch):
-    monkeypatch.setattr(sharepoint, "configurado", lambda: True)
-    graph = GraphFalso({})
-    yo = {"nombre": "Ana", "apellidos": "López"}
-    assert sharepoint.crear_carpeta("ana lópez", graph, usuario=yo) == "ana lópez"
-    try:
-        sharepoint.crear_carpeta("Otra", graph, usuario=yo)
-        raise AssertionError("Otra")
-    except AppError as error:
-        assert error.code == "NOMBRE_NO_COINCIDE"
-
-
 def test_sin_usuario_no_toca_los_ficheros():
     graph = GraphFalso({None: [{"id": "c1", "name": "Nadie", "folder": {}}],
                         "c1": [{"id": "f1", "name": "a.pdf", "file": {}, "datos": b"ok"}]})

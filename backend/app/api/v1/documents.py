@@ -264,10 +264,6 @@ def enviar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
 
 
 
-class CarpetaIn(BaseModel):
-    nombre: str = Field("", max_length=100)
-
-
 @router.get("/sharepoint/carpeta")
 def ver_carpeta(usuario: dict = Depends(TR)):
     """Carpeta personal del usuario (si ya la tiene) con lo que hay en cada subcarpeta."""
@@ -276,10 +272,11 @@ def ver_carpeta(usuario: dict = Depends(TR)):
 
 
 @router.post("/sharepoint/carpeta", status_code=201)
-def crear_carpeta(datos: CarpetaIn, request: Request, usuario: dict = Depends(TR),
+def crear_carpeta(request: Request, usuario: dict = Depends(TR),
                   conexion: Connection = Depends(connection)):
-    """Carpeta personal (SharePoint o carpeta compartida): lo que se deja en ella entra solo en la cola de OCR."""
-    nombre = sharepoint.crear_carpeta(datos.nombre or service.nombre_de(usuario), usuario=usuario)
+    """Carpeta personal (SharePoint o carpeta compartida): lo que se deja en ella entra solo en la cola de OCR.
+    El nombre lo pone el servidor con el del usuario: lo que mande el cliente se ignora."""
+    nombre = sharepoint.crear_carpeta(service.nombre_de(usuario))
     audit.registrar(conexion, "CARPETA_PERSONAL_CREADA", request=request,
                     usuario_id=usuario["usuario_id"], detalle={"nombre": nombre})
     return {"nombre": nombre, "ruta": sharepoint.ruta_visible(nombre)}
