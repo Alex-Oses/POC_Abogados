@@ -16,6 +16,7 @@
 - Pruebas nuevas sin BD en `backend/tests/test_anonymize_sin_bd.py`: cambio de categoría, borrado (y su 409 sin revisión abierta) y sustitución manual propia.
 - **(4ª tanda)** Por petición de @Rubén: fuera el selector de modo por tramo y el campo «Sustituir por» (no aportaban); el alta manual y la edición usan **el modo de arriba**, y la sustitución la genera el backend según la categoría. El panel derecho va en desplegables (`details`: modo, alta/edición, categorías, lista y observación) para que quepa sin scroll. Al pasar el ratón por la lista ya **no** se hace `scrollIntoView`: solo cambia de página si el dato está en otra y lo resalta; la página deja de saltar.
 - **(5ª tanda)** Panel en el orden pedido: **Com s'anonimitza** → **Què s'anonimitza** → **Anonimització personalitzada** → **Veure què s'anonimitza**. Fuera la sección de observación (no funcionaba y no aportaba). En `#jg`, elegir «Triar l'expedient a comprovar» vuelve a la pantalla de selección. La cola de OCR se ve también en `#processant` y las filas de la cola (y las de la safata en espera/transcribiendo) abren el progreso en `#processant`.
+- **(6ª tanda)** Cola de OCR con más información y barra más larga: páginas hechas/total, porcentaje, tiempo en proceso y tiempo restante estimado. `GET /documents/{id}/progress` añade `elapsed_seconds` (desde que la cola lo toma; `documentos.actualizado_en` sirve de inicio porque no cambia página a página). En `#processant` la cola se refresca cada 5 s.
 
 ## Siguiente
 

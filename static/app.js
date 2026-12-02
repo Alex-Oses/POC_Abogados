@@ -179,7 +179,7 @@ async function openRunning(row) {
     try {
         const d = await loadDoc(row.id);
         S.cur = 1; S.hl = null;
-        go('#processant');
+        go('#processant'); up();
     } catch (e) { fail(e); }
 }
 async function loadList() {
@@ -188,7 +188,7 @@ async function loadList() {
         const j = await getJ('/documents?limit=100' + (q ? '&q=' + encodeURIComponent(q) : ''));
         // pendiente puede ser «en cola» o «falló»: el error solo viene en /progress
         await Promise.all(j.items.filter(d => RUNNING.includes(d.estado)).map(d => getJ(`/documents/${d.id}/progress`).then(g => {
-            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages;
+            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds;
         }, () => null)));
         S.docs = j.items; up();
     } catch (e) { fail(e); }
@@ -818,13 +818,13 @@ function Rows({ rows, head }) {
 // Progreso, cancelar y reintentar de los documentos de la cola (dentro de una fila clicable: no propagar el clic).
 // Textos de error del backend que tienen traducción; el resto se muestra tal cual.
 const errText = e => (e === 'CANCELADO' ? t('q_cancelat') : /^Transcripción interrumpida/.test(e) ? t('q_interr') : e);
-function QueueInfo({ d }) {
+function QueueInfo({ d, wide }) {
     if (!d || !RUNNING.includes(d.estado)) return null;
     const stop = e => e.stopPropagation();
     const cancel = async e => { stop(e); try { await sendJ(`/documents/${d.id}/cancel`, 'POST'); toast(t('q_cancelat')); } catch (x) { fail(x); } loadList(); };
     if (d._err) return html`<div className="doc-s">${errText(d._err)} <button type="button" className="btn" onClick=${e => { stop(e); retryDoc(d); }}>↻ ${t('q_retry')}</button></div>`;
     return html`<div className="row" style=${{ gap: '6px', marginTop: '4px' }}>
-        ${d.estado === 'ocr_procesando' && html`<progress max=${d.num_paginas || 1} value=${d.pages_done || 0} aria-label=${t('transcrivint')}></progress>`}
+        ${d.estado === 'ocr_procesando' && html`<progress className=${wide ? 'qbar' : ''} max=${d.num_paginas || 1} value=${d.pages_done || 0} aria-label=${t('transcrivint')}></progress>`}
         ${d.estado === 'pendiente' && html`<button type="button" className="btn" onClick=${cancel}>${t('cancel')}</button>`}
     </div>`;
 }
@@ -833,7 +833,8 @@ function Search({ reload }) {
     return html`<input className="search" value=${S.q} placeholder=${t('cerca')} aria-label=${t('cerca')}
         onChange=${e => { S.q = e.target.value; up(); clearTimeout(searchTimer); searchTimer = setTimeout(reload, 350); }} />`;
 }
-// Cola de OCR bajo el desplegable: lo que espera o se está transcribiendo, con su progreso.
+// Cola de OCR bajo el desplegable: lo que espera o se está transcribiendo, con páginas, tiempo y progreso.
+const fmtDur = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 function Queue({ docs }) {
     const rows = docs.filter(d => RUNNING.includes(d.estado))
         .sort((a, b) => (a.estado === 'ocr_procesando' ? -1 : b.estado === 'ocr_procesando' ? 1 : 0)
@@ -841,12 +842,22 @@ function Queue({ docs }) {
     if (!rows.length) return null;
     return html`<div className="card" style=${{ marginBottom: '12px' }}>
         <div className="box-h">${t('q_t')} · ${rows.length}</div>
-        ${rows.map(d => html`<div key=${d.id} className="row click" tabIndex="0" style=${{ padding: '8px 16px', alignItems: 'center' }}
-            onClick=${() => openRunning(d)} onKeyDown=${e => { if (e.key === 'Enter') openRunning(d); }}>
-            <div className="sp"><div className="doc-t">${d.nombre_original}</div>
-                <div className="doc-s">${d.estado === 'pendiente' ? t('q_cua') + (d.queue_position ? ` (${t('q_pos')} ${d.queue_position})` : '') : `${t('transcrivint')} ${d.pages_done || 0}/${d.num_paginas || '…'}`}</div></div>
-            <${QueueInfo} d=${d} />
-        </div>`)}
+        ${rows.map(d => {
+            const total = d.num_paginas || 0, done = d.pages_done || 0;
+            const pct = total ? Math.min(100, Math.round(done / total * 100)) : null;
+            const el = d.estado === 'ocr_procesando' ? d.elapsed : null;
+            const eta = el != null && done > 0 && total > done ? Math.round(el / done * (total - done)) : null;
+            const info = d.estado === 'pendiente'
+                ? `${t('q_cua')}${d.queue_position ? ` (${t('q_pos')} ${d.queue_position})` : ''} · ${d.num_paginas ?? '…'} ${t('q_pages')}`
+                : [`${t('q_pages')} ${done}/${total || '…'}`, pct != null && `${pct} %`,
+                    el != null && `${t('q_elapsed')} ${fmtDur(el)}`, eta != null && `${t('q_eta')} ~${fmtDur(eta)}`].filter(Boolean).join(' · ');
+            return html`<div key=${d.id} className="row click" tabIndex="0" style=${{ padding: '8px 16px', alignItems: 'center' }}
+                onClick=${() => openRunning(d)} onKeyDown=${e => { if (e.key === 'Enter') openRunning(d); }}>
+                <div className="sp"><div className="doc-t">${d.nombre_original}</div>
+                    <div className="doc-s">${info}</div></div>
+                <${QueueInfo} d=${d} wide=${true} />
+            </div>`;
+        })}
     </div>`;
 }
 // Carpeta personal: si ya existe, el botón de la safata la abre en vez de crearla.
@@ -920,7 +931,12 @@ function tileBody(p) {
 }
 function Processant() {
     const d = S.curDoc;
-    useEffect(() => { if (!S.docs.length) loadList(); }, []);
+    useEffect(() => {
+        if (!S.docs.length) loadList();
+        // La cola de al lado (otros documentos) también avanza: se refresca igual que en la safata.
+        const iv = setInterval(() => { if (!document.hidden) loadList(); }, 5000);
+        return () => clearInterval(iv);
+    }, []);
     if (!d) return html`<${NoDoc} />`;
     const pg = docPages(d), done = pg.filter(p => p.status === 'done').length;
     const sts = pg.map(p => [p.n, pstate(p)]);

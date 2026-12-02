@@ -134,6 +134,7 @@ def progreso(conexion: Connection, documento_id) -> dict:
     return {"estado": fila["estado"], "total_pages": fila["num_paginas"],
             "pages_done": fila["pages_done"],
             "current_page": fila["pages_done"] + 1 if procesando else None,
+            "elapsed_seconds": fila["elapsed_seconds"],
             "queue_position": fila["queue_position"], "error": ocr_meta.get("error")}
 
 

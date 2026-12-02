@@ -45,6 +45,10 @@ RETURNING id;
 -- name: doc_progreso
 SELECT d.estado, d.num_paginas, d.creado_en, d.metadatos_extras -> 'ocr' AS ocr,
        (SELECT count(*) FROM paginas_documento p WHERE p.documento_id = d.id) AS pages_done,
+       -- actualizado_en se fija al tomar la cola y no cambia página a página: sirve de inicio del OCR.
+       CASE WHEN d.estado = 'ocr_procesando'
+            THEN GREATEST(0, EXTRACT(EPOCH FROM now() - d.actualizado_en))::int
+       END AS elapsed_seconds,
        CASE WHEN d.estado = 'pendiente' AND d.metadatos_extras ? 'ocr'
                  AND NOT d.metadatos_extras -> 'ocr' ? 'error'
             THEN (SELECT count(*) FROM documentos c
