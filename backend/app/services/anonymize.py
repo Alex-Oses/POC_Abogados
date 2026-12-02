@@ -194,12 +194,21 @@ def decidir(conexion: Connection, anotacion_id, cambios: dict, usuario: dict, re
     decision = cambios.get("decision_revisor")
     accion = cambios.get("accion_aplicada") or fila["accion_aplicada"]
     actual = conexion.execute(
-        "SELECT texto_sustitucion, texto_original, observaciones_revisor, c.codigo "
+        "SELECT texto_sustitucion, texto_original, observaciones_revisor, categoria_id, c.codigo "
         "FROM anotaciones_entidad a JOIN categorias_sensibles c ON c.id = a.categoria_id "
         "WHERE a.id = %(id)s", {"id": anotacion_id}).fetchone()
+    # El revisor puede corregir el motivo: una anotación detectada como IBAN que es un CP.
+    categoria_id = cambios.get("categoria_id") or actual["categoria_id"]
+    codigo = actual["codigo"]
+    if str(categoria_id) != str(actual["categoria_id"]):
+        nueva = conexion.execute("SELECT codigo FROM categorias_sensibles WHERE id = %(id)s",
+                                 {"id": categoria_id}).fetchone()
+        if not nueva:
+            raise AppError("CATEGORIA_NO_ENCONTRADA", "La categoría no existe", 404)
+        codigo = nueva["codigo"]
     sust = cambios.get("texto_sustitucion")
-    if sust is None and "accion_aplicada" in cambios:
-        sust = sustitucion(accion, actual["texto_original"], actual["codigo"], {})
+    if sust is None and ("accion_aplicada" in cambios or codigo != actual["codigo"]):
+        sust = sustitucion(accion, actual["texto_original"], codigo, {})
     if sust is None:
         sust = actual["texto_sustitucion"]
     if decision in ("confirmado", "modificado", "falso_negativo") and sust is None and accion != "mantenido":
@@ -207,11 +216,12 @@ def decidir(conexion: Connection, anotacion_id, cambios: dict, usuario: dict, re
     conexion.execute(SQL["anotacion_actualizar"], {
         "id": anotacion_id, "accion": accion, "sustitucion": sust, "decision": decision,
         "observaciones": cambios.get("observaciones_revisor", actual["observaciones_revisor"]),
-        "revisado_por": usuario["usuario_id"]})
+        "categoria_id": categoria_id, "revisado_por": usuario["usuario_id"]})
     audit.registrar(conexion, "ENTIDAD_REVISADA", request=request, usuario_id=usuario["usuario_id"],
                     entidad_tipo="anotacion", entidad_id=anotacion_id,
-                    detalle={"decision": decision, "accion": accion})
+                    detalle={"decision": decision, "accion": accion, "categoria": codigo})
     return {"id": anotacion_id, "accion_aplicada": accion, "texto_sustitucion": sust,
+            "categoria": codigo, "categoria_id": str(categoria_id),
             "decision_revisor": decision}
 
 
@@ -244,6 +254,18 @@ def crear_manual(conexion: Connection, doc: dict, datos: dict, usuario: dict, re
                     entidad_tipo="anotacion", entidad_id=fila["id"],
                     detalle={"categoria": categoria["codigo"], "accion": accion})
     return {"id": fila["id"], "texto_sustitucion": sust}
+
+
+def borrar(conexion: Connection, anotacion_id, usuario: dict, request) -> None:
+    """Elimina una anotación: una detección errónea o un alta manual equivocada."""
+    fila = conexion.execute(SQL["anotacion_por_id"], {"id": anotacion_id}).fetchone()
+    if not fila:
+        raise AppError("ANOTACION_NO_ENCONTRADA", "La anotación no existe", 404)
+    _revision_abierta(conexion, fila["version_id"])
+    conexion.execute(SQL["anotacion_borrar"], {"id": anotacion_id})
+    audit.registrar(conexion, "ENTIDAD_ELIMINADA", request=request, usuario_id=usuario["usuario_id"],
+                    entidad_tipo="anotacion", entidad_id=anotacion_id,
+                    detalle={"documento_id": str(fila["documento_id"])})
 
 
 def texto_plano(conexion: Connection, version_id, bloques_version_id) -> list[str]:
