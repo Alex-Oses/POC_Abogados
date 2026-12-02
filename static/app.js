@@ -31,6 +31,7 @@ const S = {
     user: null, booting: true, docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
     hl: null, pop: null, modal: null, toast: '', guideOpen: false,
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, detOpen: false, original: false, anHl: null, anSel: null, anCat: '',
+    anAct: '', anSust: '', anNota: null, anNotaTxt: '',
     exp: null, audit: [], summary: null, arxiu: [],
 };
 let rerender = () => {};
@@ -1114,12 +1115,16 @@ async function loadAn(id) {
             if (rev.estado === 'en_cola') rev = await sendJ(`/reviews/${rev.id}/claim`, 'POST');
         }
         const [an, pg, cats] = await Promise.all([getJ(`/documents/${id}/annotations`), getJ(`/documents/${id}/pages`), getJ('/categories?activa=true')]);
-        const texts = {}, blocks = {};
-        pg.items.forEach(p => { texts[p.numero] = p.texto || ''; blocks[p.numero] = p.bloque_id; });
+        // Una página puede tener varios bloques de OCR; cada anotación vive en uno (offsets suyos).
+        const pages = {}, btext = {};
+        pg.items.forEach(p => {
+            pages[p.numero] = (p.bloques || []).map(b => ({ id: b.id, texto: b.texto || '' }));
+            pages[p.numero].forEach(b => { btext[b.id] = b.texto; });
+        });
         const anns = an.items;
         if (anns.length) S.anMode = modeOf((anns.find(isOn) || anns[0]).accion_aplicada);
-        S.an = { id, name: det.nombre_original, estado: det.estado, rev, anns, texts, blocks, total: pg.items.length, cats: cats.items };
-        S.anSel = null;
+        S.an = { id, name: det.nombre_original, estado: det.estado, rev, anns, pages, btext, total: pg.items.length, cats: cats.items };
+        S.anSel = null; S.anNota = null;
         if (!cats.items.some(c => c.id === S.anCat)) S.anCat = (cats.items[0] || {}).id || '';
         S.anonPage = Math.min(S.anonPage, S.an.total) || 1;
         S.curDoc = S.curDoc && S.curDoc.id === id ? S.curDoc : null; remember(id);
@@ -1176,41 +1181,45 @@ function Ent({ a }) {
         aria-label=${!S.original && on ? a.categoria : undefined}
         onClick=${ev => toggleEnt(a, ev.shiftKey)} onMouseEnter=${tip} onMouseLeave=${untip} onFocus=${tip} onBlur=${untip}>${!S.original && on && tagged ? a.texto_sustitucion : a.texto_original}</button>`;
 }
-// Texto de la página partido por las anotaciones (offsets sobre el texto del bloque). Nunca HTML.
+// Cada bloque de la página se pinta aparte, con sus anotaciones (offsets sobre su propio texto).
+// Los tramos de texto llevan data-o para traducir luego la selección del navegador a offsets.
 function pageParts(n) {
-    const txt = S.an.texts[n] || '', out = [];
-    let pos = 0;
-    S.an.anns.filter(a => a.pagina_numero === n).sort((x, y) => x.inicio_offset - y.inicio_offset).forEach(a => {
-        if (a.inicio_offset < pos) return;
-        if (a.inicio_offset > pos) out.push(html`<span key=${'t' + pos} data-o=${pos}>${txt.slice(pos, a.inicio_offset)}</span>`);
-        out.push(html`<${Ent} key=${a.id} a=${a} />`);
-        pos = a.fin_offset;
+    return (S.an.pages[n] || []).map(b => {
+        const out = [];
+        let pos = 0;
+        S.an.anns.filter(a => a.bloque_id === b.id).sort((x, y) => x.inicio_offset - y.inicio_offset).forEach(a => {
+            if (a.inicio_offset < pos) return;
+            if (a.inicio_offset > pos) out.push(html`<span key=${'t' + pos} data-o=${pos}>${b.texto.slice(pos, a.inicio_offset)}</span>`);
+            out.push(html`<${Ent} key=${a.id} a=${a} />`);
+            pos = a.fin_offset;
+        });
+        if (pos < b.texto.length || !out.length) out.push(html`<span key=${'t' + pos} data-o=${pos}>${b.texto.slice(pos)}</span>`);
+        return html`<div key=${b.id} className="blk" data-b=${b.id} data-len=${b.texto.length}>${out}</div>`;
     });
-    out.push(html`<span key=${'t' + pos} data-o=${pos}>${txt.slice(pos)}</span>`);
-    return out;
 }
-// Posición de un extremo de la selección dentro del texto de la página. Las anotaciones ya
-// marcadas no se pueden trocear: null (se avisa) si la selección toca una.
+// Extremo de la selección → { bloque, offset } dentro del texto de ese bloque. Las anotaciones ya
+// marcadas no se pueden trocear: null si la selección toca una.
 function offsetDeNodo(nodo, offset, fin) {
     if (nodo.nodeType === 3) {
         const el = nodo.parentElement;
         if (!el || el.closest('.ent')) return null;
-        const span = el.closest('[data-o]');
-        return span ? Number(span.dataset.o) + offset : null;
+        const span = el.closest('[data-o]'), blk = el.closest('[data-b]');
+        return span && blk ? { b: blk.dataset.b, o: Number(span.dataset.o) + offset } : null;
     }
     if (!nodo.closest || nodo.closest('.ent')) return null;
-    if (nodo.classList.contains('doc')) {  // extremo entre dos elementos (no dentro de un texto)
-        const hijo = nodo.childNodes[fin ? offset - 1 : offset];
-        if (!hijo) return fin ? (S.an.texts[S.anonPage] || '').length : 0;
-        return hijo.nodeType === 3 ? null : offsetDato(hijo);
+    if (nodo.dataset && nodo.dataset.b) return { b: nodo.dataset.b, o: fin ? Number(nodo.dataset.len) : 0 };
+    if (nodo.dataset && nodo.dataset.o != null) {
+        const blk = nodo.closest('[data-b]'), largo = (nodo.textContent || '').length;
+        return blk ? { b: blk.dataset.b, o: Number(nodo.dataset.o) + Math.min(offset, largo) } : null;
     }
-    const o = offsetDato(nodo);
-    if (o == null) return null;
-    const largo = (nodo.textContent || '').length;
-    return offset >= largo ? o + largo : o + offset;
+    if (nodo.classList.contains('doc')) {  // extremo entre dos bloques (no dentro de un texto)
+        const hijos = Array.from(nodo.children).filter(h => h.dataset.b);
+        if (!hijos.length) return null;
+        const ref = hijos[fin ? offset - 1 : offset] || hijos[fin ? hijos.length - 1 : 0];
+        return { b: ref.dataset.b, o: fin ? Number(ref.dataset.len) : 0 };
+    }
+    return null;
 }
-const offsetDato = el => (el && el.dataset && el.dataset.o != null && Number.isFinite(Number(el.dataset.o))
-    ? Number(el.dataset.o) : null);
 function capturarSeleccion() {
     if (!anEditable()) return;
     const cont = document.querySelector('.anon .doc'), sel = getSelection();
@@ -1218,26 +1227,45 @@ function capturarSeleccion() {
     const r = sel.getRangeAt(0);
     const a = sel.isCollapsed ? null : offsetDeNodo(r.startContainer, r.startOffset, false);
     const b = sel.isCollapsed ? null : offsetDeNodo(r.endContainer, r.endOffset, true);
-    if (a == null || b == null || a === b) { if (S.anSel) { S.anSel = null; up(); } return; }
-    const inicio = Math.min(a, b), fin = Math.max(a, b);
-    S.anSel = { inicio, fin, pagina: S.anonPage, texto: (S.an.texts[S.anonPage] || '').slice(inicio, fin) };
+    if (!a || !b || a.b !== b.b || a.o === b.o) {
+        if (a && b && a.b !== b.b) toast(t('sel_bloc'));
+        if (S.anSel) { S.anSel = null; up(); }
+        return;
+    }
+    const inicio = Math.min(a.o, b.o), fin = Math.max(a.o, b.o);
+    S.anSel = { bloque: a.b, inicio, fin, pagina: S.anonPage, texto: (S.an.btext[a.b] || '').slice(inicio, fin) };
     up();
 }
-// Falso negativo: el revisor marca de carácter a carácter un dato que el detector no vio.
+// Falso negativo: el revisor marca de carácter a carácter un dato que el detector no vio, elige
+// qué es, cómo se anonimiza y, si quiere, con qué texto se sustituye.
 async function addManual() {
     const A = S.an, sel = S.anSel;
     if (!anEditable()) return toast(t('an_ro'));
     if (!sel || !S.anCat) return toast(t('sel_falta'));
-    if (A.anns.some(a => a.pagina_numero === sel.pagina && a.inicio_offset < sel.fin && sel.inicio < a.fin_offset))
+    if (A.anns.some(a => a.bloque_id === sel.bloque && a.inicio_offset < sel.fin && sel.inicio < a.fin_offset))
         return toast(t('sel_ocupada'));
     try {
         await sendJ(`/documents/${A.id}/annotations`, 'POST', {
-            bloque_id: A.blocks[sel.pagina], categoria_id: S.anCat,
+            bloque_id: sel.bloque, categoria_id: S.anCat,
             inicio_offset: sel.inicio, fin_offset: sel.fin,
-            accion_aplicada: MODES[S.anMode][1] });
+            accion_aplicada: MODES[S.anAct || S.anMode][1],
+            texto_sustitucion: S.anSust.trim() || undefined });
         A.anns = (await getJ(`/documents/${A.id}/annotations`)).items;
-        S.anSel = null;
+        S.anSel = null; S.anSust = '';
         toast('✓ ' + t('manual_ok'));
+    } catch (e) { fail(e); }
+    up();
+}
+// Observación libre del revisor sobre una entidad (PATCH /annotations/{id}).
+async function saveNota(a) {
+    if (!anEditable()) return toast(t('an_ro'));
+    if (!a.decision_revisor) return toast(t('nota_dec'));
+    try {
+        const nota = S.anNotaTxt.trim();
+        Object.assign(a, await sendJ(`/annotations/${a.id}`, 'PATCH', {
+            decision_revisor: a.decision_revisor, observaciones_revisor: nota || null }));
+        a.observaciones_revisor = nota || null;  // el PATCH no devuelve este campo
+        toast('✓ ' + t('nota_ok'));
     } catch (e) { fail(e); }
     up();
 }
@@ -1272,7 +1300,7 @@ function Anonimitzar() {
         </div>
         ${!ed && html`<div className="banner w">${t('an_ro')}</div>`}
         <div className="anon">
-            <div className="card doc" style=${{ whiteSpace: 'pre-wrap' }} onMouseUp=${capturarSeleccion} onKeyUp=${capturarSeleccion}>${A.texts[S.anonPage] ? pageParts(S.anonPage) : html`<span className="doc-s">${t('buit')}</span>`}</div>
+            <div className="card doc" style=${{ whiteSpace: 'pre-wrap' }} onMouseUp=${capturarSeleccion} onKeyUp=${capturarSeleccion}>${(A.pages[S.anonPage] || []).length ? pageParts(S.anonPage) : html`<span className="doc-s">${t('buit')}</span>`}</div>
             <aside className="card side"><h3>${t('an_panel')}</h3><div className="doc-s">${A.anns.length} ${t('detect')} · ${onN} ${t('anonim')}${A.anns.some(a => !a.decision_revisor) ? ` (${A.anns.filter(a => !a.decision_revisor).length} ${t('sense_dec')})` : ''}</div>
                 <h5>${t('com')}</h5>
                 <div className="modes">${Object.keys(MODES).map(m => html`<button key=${m} type="button" className=${S.anMode === m ? 'on' : ''} aria-pressed=${S.anMode === m} disabled=${!ed} onClick=${() => setMode(m)}>${t('m_' + m)}</button>`)}</div>
@@ -1282,6 +1310,10 @@ function Anonimitzar() {
                     ${S.anSel ? html`<div className="manual-sel">«${S.anSel.texto}»</div>` : html`<div className="doc-s">${t('sel_falta')}</div>`}
                     <select className="manual-cat" aria-label=${t('manual_cat')} value=${S.anCat} onChange=${e => { S.anCat = e.target.value; }}>
                         ${A.cats.map(c => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select>
+                    <select className="manual-cat" aria-label=${t('manual_act')} value=${S.anAct || S.anMode} onChange=${e => { S.anAct = e.target.value; }}>
+                        ${Object.keys(MODES).map(m => html`<option key=${m} value=${m}>${t('m_' + m)}</option>`)}</select>
+                    <input className="manual-cat" type="text" maxLength="500" placeholder=${t('manual_sust')} aria-label=${t('manual_sust')}
+                        value=${S.anSust} onChange=${e => { S.anSust = e.target.value; }} />
                     <button type="button" className="btn" disabled=${!S.anSel || !S.anCat} onClick=${addManual}>＋ ${t('manual_add')}</button>`}
                 <h5>${t('que')}</h5>
                 ${!A.anns.length && html`<div className="doc-s">${t('cap_dada')}</div>`}
@@ -1290,9 +1322,19 @@ function Anonimitzar() {
                         onFocus=${() => { S.anHl = { c }; up(); }} onBlur=${() => { S.anHl = null; up(); }}
                         onChange=${e => decide(all, e.target.checked)} />${catName(c)}<em>${all.length}</em></label>`; })}
                 <details open=${S.detOpen} onToggle=${e => { S.detOpen = e.currentTarget.open; }}><summary>${t('veure')} (${onN})</summary>
-                    <ul>${A.anns.filter(isOn).map(a => html`<li key=${a.id} onMouseEnter=${() => hoverListEnt(a)} onMouseLeave=${() => { S.anHl = null; up(); }}>
-                        <span>■ ${a.texto_original.length > 24 ? a.texto_original.slice(0, 24) + '…' : a.texto_original}</span><span className="doc-s">${a.categoria}</span></li>`)}</ul>
+                    <ul>${A.anns.filter(isOn).map(a => html`<li key=${a.id} className=${S.anNota === a.id ? 'on' : ''}
+                        onMouseEnter=${() => hoverListEnt(a)} onMouseLeave=${() => { S.anHl = null; up(); }}
+                        onClick=${() => { S.anNota = S.anNota === a.id ? null : a.id; S.anNotaTxt = a.observaciones_revisor || ''; up(); }}>
+                        <span>■ ${a.texto_original.length > 24 ? a.texto_original.slice(0, 24) + '…' : a.texto_original}</span><span className="doc-s">${a.categoria}${a.observaciones_revisor ? ' ✎' : ''}</span></li>`)}</ul>
                 </details>
+                ${ed && (() => {
+                    const a = A.anns.find(x => x.id === S.anNota);
+                    if (!a) return null;
+                    return html`<h5>${t('nota_t')}</h5><div className="doc-s">«${a.texto_original}»</div>
+                        <textarea className="manual-cat" rows="3" maxLength="2000" value=${S.anNotaTxt}
+                            onChange=${e => { S.anNotaTxt = e.target.value; }}></textarea>
+                        <button type="button" className="btn" disabled=${!a.decision_revisor} onClick=${() => saveNota(a)}>${t('nota_g')}</button>`;
+                })()}
             </aside>
         </div>
     <//>`;

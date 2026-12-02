@@ -249,9 +249,10 @@ SELECT p.numero, p.contraste, p.estado, p.avisos, p.leida_ocr,
        (SELECT b.contenido FROM bloques_layout b
          WHERE b.version_id = %(version_id)s AND b.pagina_numero = p.numero
          ORDER BY b.orden_lectura LIMIT 1) AS texto,
-       (SELECT b.id FROM bloques_layout b
-         WHERE b.version_id = %(version_id)s AND b.pagina_numero = p.numero
-         ORDER BY b.orden_lectura LIMIT 1) AS bloque_id
+       (SELECT COALESCE(json_agg(json_build_object('id', b.id, 'texto', b.contenido)
+                                 ORDER BY b.orden_lectura), '[]')
+          FROM bloques_layout b
+         WHERE b.version_id = %(version_id)s AND b.pagina_numero = p.numero) AS bloques
   FROM paginas_documento p
  WHERE p.documento_id = %(documento_id)s
  ORDER BY p.numero;

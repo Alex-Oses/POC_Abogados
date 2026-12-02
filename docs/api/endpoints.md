@@ -269,11 +269,15 @@ Semáforo por página: una entrada por fila de `paginas_documento`. Es lo que pi
       "contraste": 62,
       "estado": "revisar",
       "avisos": [{ "tipo": "contraste_bajo", "mensaje": "Escaneo muy claro", "bbox": { "x": 120, "y": 340, "ancho": 800, "alto": 220 } }],
-      "leida_ocr": true
+      "leida_ocr": true,
+      "texto": "Texto del primer bloque",
+      "bloques": [{ "id": "uuid", "texto": "Texto del primer bloque" }]
     }
   ]
 }
 ```
+
+`bloques` son los `bloques_layout` de la página en orden de lectura. Las anotaciones se anclan a un bloque (`bloque_id`) y sus offsets son sobre el texto de ese bloque, así que el visor pinta un bloque detrás de otro.
 
 `estado`: `ok | revisar | ilegible`. `404` si el documento no existe. El detalle de los avisos está en `docs/reglas/aprobacion.md` §8.
 

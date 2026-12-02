@@ -7,10 +7,14 @@
 - Frontend (`static/app.js`): la página se pinta en tramos con `data-o` para traducir la selección del navegador a offsets reales; al soltar el ratón aparece en el panel derecho el texto seleccionado, un selector de categoría y el botón «Añadir». Se rechazan tramos que pisan una entidad ya marcada y el tramo se limpia al cambiar de página o de vista.
 - Textos catalán/castellano en `static/i18n.js` y estilos en `templates/index.html`.
 - Comprobado: `ruff` limpio; `pytest` 33 pasan, 12 de BD saltadas; `node --check` correcto en `app.js` e `i18n.js`.
+- **(2ª tanda)** `GET /documents/{id}/pages` devuelve `bloques` (todos los `bloques_layout` de la página, en orden de lectura) en vez de solo `bloque_id`. El visor de anonimización pinta cada bloque con sus propias anotaciones, y la selección se rechaza si cruza dos bloques. Con el OCR actual (un bloque por página) se ve igual que antes; el cambio evita perder texto si una página se parte.
+- Al añadir un tramo manual ya se puede elegir **cómo** se anonimiza ese tramo (independiente del modo global) y un **texto de sustitución** propio.
+- Nueva **observación por entidad**: se elige en la lista «Ver qué se anonimiza» y se guarda con `PATCH /annotations/{id}` (`observaciones_revisor`). Solo con la entidad ya decidida, porque el PATCH exige `decision_revisor`.
 
 ## Siguiente
 
-- Probar el flujo completo en la demo con PostgreSQL (seleccionar, añadir, decidir y exportar) y revisar que el PDF final aplica la sustitución del tramo manual.
+- Probar el flujo completo en la demo con PostgreSQL (seleccionar, añadir, decidir, observar y exportar) y revisar que el PDF final aplica la sustitución del tramo manual.
+- El editor de transcripción (`PATCH /documents/{id}/pages/{n}`) sigue leyendo y guardando **solo el primer bloque** de cada página (`bloque_de_pagina`); si el OCR empieza a partir páginas, hay que extenderlo igual.
 
 ## Bloqueos / preguntas
 
