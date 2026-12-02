@@ -15,6 +15,7 @@
 - Safata: tarjeta **Cua d'OCR** bajo la zona de arrastre con los documentos en espera o transcribiéndose, su posición en la cola y la barra de progreso (reutiliza `QueueInfo`; el sondeo de 3–5 s ya la refresca).
 - Pruebas nuevas sin BD en `backend/tests/test_anonymize_sin_bd.py`: cambio de categoría, borrado (y su 409 sin revisión abierta) y sustitución manual propia.
 - **(4ª tanda)** Por petición de @Rubén: fuera el selector de modo por tramo y el campo «Sustituir por» (no aportaban); el alta manual y la edición usan **el modo de arriba**, y la sustitución la genera el backend según la categoría. El panel derecho va en desplegables (`details`: modo, alta/edición, categorías, lista y observación) para que quepa sin scroll. Al pasar el ratón por la lista ya **no** se hace `scrollIntoView`: solo cambia de página si el dato está en otra y lo resalta; la página deja de saltar.
+- **(5ª tanda)** Panel en el orden pedido: **Com s'anonimitza** → **Què s'anonimitza** → **Anonimització personalitzada** → **Veure què s'anonimitza**. Fuera la sección de observación (no funcionaba y no aportaba). En `#jg`, elegir «Triar l'expedient a comprovar» vuelve a la pantalla de selección. La cola de OCR se ve también en `#processant` y las filas de la cola (y las de la safata en espera/transcribiendo) abren el progreso en `#processant`.
 
 ## Siguiente
 

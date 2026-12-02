@@ -31,7 +31,7 @@ const S = {
     user: null, booting: true, docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
     hl: null, pop: null, modal: null, toast: '', guideOpen: false,
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
-    anNota: null, anNotaTxt: '',
+    anNota: null,
     exp: null, audit: [], summary: null, arxiu: [],
 };
 let rerender = () => {};
@@ -172,6 +172,14 @@ async function openDoc(row) {
         const d = await loadDoc(row.id);
         S.cur = nextAttention(d, d.total) || 1; S.hl = null;
         go(['ocr_completado'].includes(d.estado) ? '#revisio' : ['en_revision', 'aprobado'].includes(d.estado) ? '#anonimitzar' : d.estado === 'exportado' ? '#exportat' : '#revisio');
+    } catch (e) { fail(e); }
+}
+// Documento en cola o transcribiéndose: su sitio es la vista de progreso, no la revisión.
+async function openRunning(row) {
+    try {
+        const d = await loadDoc(row.id);
+        S.cur = 1; S.hl = null;
+        go('#processant');
     } catch (e) { fail(e); }
 }
 async function loadList() {
@@ -757,7 +765,7 @@ function rowOf(d) {
     const q = d.paginas_ilegibles > 0 ? ['bad', `✕ ${d.paginas_ilegibles} ${t('tornar')}`]
         : d.paginas_revisar > 0 ? ['w', `! ${d.paginas_revisar} ${t('revisar')}`] : ['ok', '✓ ' + t('fiable')];
     return { id: d.id, title: d.nombre_original, frag: d.fragmento, p: d.num_paginas ?? '…', st, q, r: hhmm(d.creado_en), raw: d,
-        open: d.estado === 'anonimizando' || d._err ? null : () => openDoc(d) };
+        open: d.estado === 'anonimizando' || d._err ? null : RUNNING.includes(d.estado) ? () => openRunning(d) : () => openDoc(d) };
 }
 // Filtros en el cliente sobre la lista ya cargada (≤100): estado, quién lo subió y modo de transcripción.
 const filtra = list => list.filter(d => (!S.f.estado || d.estado === S.f.estado) && (!S.f.per || d.subido_por === S.f.per)
@@ -833,7 +841,8 @@ function Queue({ docs }) {
     if (!rows.length) return null;
     return html`<div className="card" style=${{ marginBottom: '12px' }}>
         <div className="box-h">${t('q_t')} · ${rows.length}</div>
-        ${rows.map(d => html`<div key=${d.id} className="row" style=${{ padding: '8px 16px', alignItems: 'center' }}>
+        ${rows.map(d => html`<div key=${d.id} className="row click" tabIndex="0" style=${{ padding: '8px 16px', alignItems: 'center' }}
+            onClick=${() => openRunning(d)} onKeyDown=${e => { if (e.key === 'Enter') openRunning(d); }}>
             <div className="sp"><div className="doc-t">${d.nombre_original}</div>
                 <div className="doc-s">${d.estado === 'pendiente' ? t('q_cua') + (d.queue_position ? ` (${t('q_pos')} ${d.queue_position})` : '') : `${t('transcrivint')} ${d.pages_done || 0}/${d.num_paginas || '…'}`}</div></div>
             <${QueueInfo} d=${d} />
@@ -911,6 +920,7 @@ function tileBody(p) {
 }
 function Processant() {
     const d = S.curDoc;
+    useEffect(() => { if (!S.docs.length) loadList(); }, []);
     if (!d) return html`<${NoDoc} />`;
     const pg = docPages(d), done = pg.filter(p => p.status === 'done').length;
     const sts = pg.map(p => [p.n, pstate(p)]);
@@ -920,6 +930,7 @@ function Processant() {
         <p className="sub">${t(d.mode === 'double' ? 'm_double' : 'm_single')} · ${t('proc_s2')}</p>
         ${d.error && html`<div className="banner bad row"><div className="sp">Error: ${d.error}</div>
             ${d.id && html`<button type="button" className="btn" onClick=${() => retryDoc(d)}>↻ ${t('q_retry')}</button>`}</div>`}
+        <${Queue} docs=${S.docs.filter(x => x.id !== d.id)} />
         ${!(d.error && !d.total) && html`<div className="card"><div className="tiles">
             ${d.total === 0 && !d.done && html`<div className="tile run"><div className="pg"></div><span className="spin" aria-hidden="true"></span> …</div>`}
             ${range(d.total).map(n => { const p = d.pages[n]; return html`<div key=${n} className=${'tile' + (p && p.status === 'run' ? ' run' : '')}><div className="pg"></div>${t('pag')} ${n}<br />${tileBody(p)}</div>`; })}
@@ -1041,7 +1052,7 @@ function JG() {
     return html`<${Shell} active="jg">
         <h1>${ready ? j.name + ' · ' : ''}${t('jg_t')}</h1><p className="sub">${t('jg_s2')}</p>
         <div className="row" style=${{ marginBottom: '12px' }}>
-            <select className="search" aria-label=${t('tria_doc')} value=${S.jgId} onChange=${e => { if (e.target.value) runJg(e.target.value); }}>
+            <select className="search" aria-label=${t('tria_doc')} value=${S.jgId} onChange=${e => { if (e.target.value) runJg(e.target.value); else { S.jg = null; S.jgId = ''; up(); } }}>
                 <option value="">${t('tria_doc')}</option>
                 ${opts.map(d => html`<option key=${d.id} value=${d.id}>${d.nombre_original} (${d.num_paginas} ${t('pag')})</option>`)}
             </select>
@@ -1273,9 +1284,8 @@ async function addManual() {
 }
 // Clic en la lista: carga la anotación en el formulario para cambiar motivo o borrarla.
 function selectEnt(a) {
-    if (S.anNota === a.id) { S.anNota = null; S.anNotaTxt = ''; up(); return; }
+    if (S.anNota === a.id) { S.anNota = null; up(); return; }
     S.anNota = a.id;
-    S.anNotaTxt = a.observaciones_revisor || '';
     S.anCat = a.categoria_id;
     S.anMode = modeOf(a.accion_aplicada);
     S.anOpen = { ...S.anOpen, manual: true };
@@ -1298,21 +1308,8 @@ async function delEnt(a) {
     try {
         await sendJ(`/annotations/${a.id}`, 'DELETE');
         S.an.anns = S.an.anns.filter(x => x.id !== a.id);
-        S.anNota = null; S.anNotaTxt = '';
+        S.anNota = null;
         toast('✓ ' + t('del_ok'));
-    } catch (e) { fail(e); }
-    up();
-}
-// Observación libre del revisor sobre una entidad (PATCH /annotations/{id}).
-async function saveNota(a) {
-    if (!anEditable()) return toast(t('an_ro'));
-    if (!a.decision_revisor) return toast(t('nota_dec'));
-    try {
-        const nota = S.anNotaTxt.trim();
-        Object.assign(a, await sendJ(`/annotations/${a.id}`, 'PATCH', {
-            decision_revisor: a.decision_revisor, observaciones_revisor: nota || null }));
-        a.observaciones_revisor = nota || null;  // el PATCH no devuelve este campo
-        toast('✓ ' + t('nota_ok'));
     } catch (e) { fail(e); }
     up();
 }
@@ -1355,6 +1352,13 @@ function Anonimitzar() {
                     <div className="modes">${Object.keys(MODES).map(m => html`<button key=${m} type="button" className=${S.anMode === m ? 'on' : ''} aria-pressed=${S.anMode === m} disabled=${!ed} onClick=${() => setMode(m)}>${t('m_' + m)}</button>`)}</div>
                     ${S.anMode === 'tatxar' && html`<div className="banner w" style=${{ marginTop: '8px' }}>${t('tatxar_av')}</div>`}
                 <//>`)}
+                ${sec('que', t('que'), html`<${Frag}>
+                    ${!A.anns.length && html`<div className="doc-s">${t('cap_dada')}</div>`}
+                    ${Object.keys(byCat).map(c => { const all = byCat[c], chk = all.some(isOn); return html`<label key=${c} className="cat" onMouseEnter=${() => { S.anHl = { c }; up(); }} onMouseLeave=${() => { S.anHl = null; up(); }}>
+                        <input type="checkbox" checked=${chk} disabled=${!ed}
+                            onFocus=${() => { S.anHl = { c }; up(); }} onBlur=${() => { S.anHl = null; up(); }}
+                            onChange=${e => decide(all, e.target.checked)} />${catName(c)}<em>${all.length}</em></label>`; })}
+                <//>`)}
                 ${ed && sec('manual', edit ? t('edit_t') : t('manual_t'), html`<${Frag}>
                     <div className="doc-s">${edit ? t('edit_s') : t('manual_s')}</div>
                     ${edit ? html`<div className="manual-sel">«${edit.texto_original}»</div>`
@@ -1366,23 +1370,10 @@ function Anonimitzar() {
                             <button type="button" className="btn" onClick=${() => delEnt(edit)}>${t('b_del')}</button></div>`
                         : html`<button type="button" className="btn" disabled=${!S.anSel || !S.anCat} onClick=${addManual}>＋ ${t('manual_add')}</button>`}
                 <//>`)}
-                ${sec('que', t('que'), html`<${Frag}>
-                    ${!A.anns.length && html`<div className="doc-s">${t('cap_dada')}</div>`}
-                    ${Object.keys(byCat).map(c => { const all = byCat[c], chk = all.some(isOn); return html`<label key=${c} className="cat" onMouseEnter=${() => { S.anHl = { c }; up(); }} onMouseLeave=${() => { S.anHl = null; up(); }}>
-                        <input type="checkbox" checked=${chk} disabled=${!ed}
-                            onFocus=${() => { S.anHl = { c }; up(); }} onBlur=${() => { S.anHl = null; up(); }}
-                            onChange=${e => decide(all, e.target.checked)} />${catName(c)}<em>${all.length}</em></label>`; })}
-                <//>`)}
                 ${sec('veure', `${t('veure')} (${onN})`, html`<ul>${A.anns.filter(isOn).map(a => html`<li key=${a.id} className=${S.anNota === a.id ? 'on' : ''}
                     onMouseEnter=${() => hoverListEnt(a)} onMouseLeave=${() => { S.anHl = null; up(); }}
                     onClick=${() => selectEnt(a)}>
                     <span>■ ${a.texto_original.length > 24 ? a.texto_original.slice(0, 24) + '…' : a.texto_original}</span><span className="doc-s">${a.categoria}${a.observaciones_revisor ? ' ✎' : ''}</span></li>`)}</ul>`)}
-                ${ed && edit && sec('nota', t('nota_t'), html`<${Frag}>
-                    <div className="doc-s">«${edit.texto_original}»</div>
-                    <textarea className="manual-cat" rows="3" maxLength="2000" value=${S.anNotaTxt}
-                        onChange=${e => { S.anNotaTxt = e.target.value; up(); }}></textarea>
-                    <button type="button" className="btn" disabled=${!edit.decision_revisor} onClick=${() => saveNota(edit)}>${t('nota_g')}</button>
-                <//>`)}
             </aside>
         </div>
     <//>`;
