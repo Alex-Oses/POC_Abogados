@@ -248,7 +248,10 @@ SELECT count(*) AS n FROM paginas_documento
 SELECT p.numero, p.contraste, p.estado, p.avisos, p.leida_ocr,
        (SELECT b.contenido FROM bloques_layout b
          WHERE b.version_id = %(version_id)s AND b.pagina_numero = p.numero
-         ORDER BY b.orden_lectura LIMIT 1) AS texto
+         ORDER BY b.orden_lectura LIMIT 1) AS texto,
+       (SELECT b.id FROM bloques_layout b
+         WHERE b.version_id = %(version_id)s AND b.pagina_numero = p.numero
+         ORDER BY b.orden_lectura LIMIT 1) AS bloque_id
   FROM paginas_documento p
  WHERE p.documento_id = %(documento_id)s
  ORDER BY p.numero;
