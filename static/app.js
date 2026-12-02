@@ -30,8 +30,8 @@ const RE_ID = /\b(?:\d{8}|[XYZ]\d{7})[A-Z]\b|\bES\d{2}(?: ?\d{4}){5}\b/g;
 const S = {
     user: null, booting: true, docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
     hl: null, pop: null, modal: null, toast: '', guideOpen: false,
-    jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, detOpen: false, original: false, anHl: null, anSel: null, anCat: '',
-    anAct: '', anSust: '', anNota: null, anNotaTxt: '',
+    jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
+    anNota: null, anNotaTxt: '',
     exp: null, audit: [], summary: null, arxiu: [],
 };
 let rerender = () => {};
@@ -1252,8 +1252,8 @@ function capturarSeleccion() {
     S.anSel = { bloque: a.b, inicio, fin, pagina: S.anonPage, texto: (S.an.btext[a.b] || '').slice(inicio, fin) };
     up();
 }
-// Falso negativo: el revisor marca de carácter a carácter un dato que el detector no vio, elige
-// qué es, cómo se anonimiza y, si quiere, con qué texto se sustituye.
+// Falso negativo: el revisor marca de carácter a carácter un dato que el detector no vio y elige
+// qué es. El modo y la sustitución son los del panel de arriba, compartidos con el resto.
 async function addManual() {
     const A = S.an, sel = S.anSel;
     if (!anEditable()) return toast(t('an_ro'));
@@ -1264,33 +1264,30 @@ async function addManual() {
         await sendJ(`/documents/${A.id}/annotations`, 'POST', {
             bloque_id: sel.bloque, categoria_id: S.anCat,
             inicio_offset: sel.inicio, fin_offset: sel.fin,
-            accion_aplicada: MODES[S.anAct || S.anMode][1],
-            texto_sustitucion: (S.anSust || '').trim() || undefined });
+            accion_aplicada: MODES[S.anMode][1] });
         A.anns = (await getJ(`/documents/${A.id}/annotations`)).items;
-        S.anSel = null; S.anSust = '';
+        S.anSel = null;
         toast('✓ ' + t('manual_ok'));
     } catch (e) { fail(e); }
     up();
 }
-// Clic en la lista: carga la anotación en el formulario para cambiar motivo/acción o borrarla.
+// Clic en la lista: carga la anotación en el formulario para cambiar motivo o borrarla.
 function selectEnt(a) {
-    if (S.anNota === a.id) { S.anNota = null; S.anNotaTxt = ''; S.anSust = ''; up(); return; }
+    if (S.anNota === a.id) { S.anNota = null; S.anNotaTxt = ''; up(); return; }
     S.anNota = a.id;
     S.anNotaTxt = a.observaciones_revisor || '';
     S.anCat = a.categoria_id;
-    S.anAct = modeOf(a.accion_aplicada);
-    S.anSust = '';
+    S.anMode = modeOf(a.accion_aplicada);
+    S.anOpen = { ...S.anOpen, manual: true };
     up();
 }
-// El revisor corrige el motivo (un CP detectado como IBAN) o el modo de una anotación ya decidida.
+// El revisor corrige el motivo (un CP detectado como IBAN) o elimina la anotación.
 async function saveEnt(a) {
     if (!anEditable()) return toast(t('an_ro'));
     try {
         const body = { decision_revisor: a.decision_revisor || 'modificado',
-            categoria_id: S.anCat, accion_aplicada: MODES[S.anAct || S.anMode][1] };
-        if ((S.anSust || '').trim()) body.texto_sustitucion = S.anSust.trim();
+            categoria_id: S.anCat, accion_aplicada: MODES[S.anMode][1] };
         Object.assign(a, await sendJ(`/annotations/${a.id}`, 'PATCH', body));
-        S.anSust = '';
         toast('✓ ' + t('edit_ok'));
     } catch (e) { fail(e); }
     up();
@@ -1301,7 +1298,7 @@ async function delEnt(a) {
     try {
         await sendJ(`/annotations/${a.id}`, 'DELETE');
         S.an.anns = S.an.anns.filter(x => x.id !== a.id);
-        S.anNota = null; S.anNotaTxt = ''; S.anSust = '';
+        S.anNota = null; S.anNotaTxt = '';
         toast('✓ ' + t('del_ok'));
     } catch (e) { fail(e); }
     up();
@@ -1323,7 +1320,6 @@ function hoverListEnt(a) {
     S.anHl = { e: a.id };
     if (a.pagina_numero !== S.anonPage) S.anonPage = a.pagina_numero;
     up();
-    setTimeout(() => { const b = document.querySelector(`.ent[data-e="${a.id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
 }
 function Anonimitzar() {
     useEffect(() => {
@@ -1340,6 +1336,8 @@ function Anonimitzar() {
     A.anns.forEach(a => { (byCat[a.categoria] = byCat[a.categoria] || []).push(a); });
     const catName = c => (A.cats.find(x => x.codigo === c) || {}).nombre || c;
     const page = dd => { S.anonPage = Math.min(A.total, Math.max(1, S.anonPage + dd)); S.anSel = null; up(); };
+    // Sección plegable del panel: el estado abierto/cerrado se recuerda por clave.
+    const sec = (k, title, body) => html`<details key=${k} open=${!!S.anOpen[k]} onToggle=${e => { S.anOpen[k] = e.currentTarget.open; }}><summary>${title}</summary>${body}</details>`;
     return html`<${Shell} active="safata">
         <div className="card row wrap" style=${{ padding: '10px 14px', marginBottom: '12px' }}>
             <a href="#safata" className="btn">‹ ${t('safata')}</a><b>${t('an_t')} · ${A.name}</b><span>(${t('pag')} ${S.anonPage} ${t('de')} ${A.total})</span>
@@ -1353,43 +1351,38 @@ function Anonimitzar() {
         <div className="anon">
             <div className="card doc" style=${{ whiteSpace: 'pre-wrap' }} onMouseUp=${capturarSeleccion} onKeyUp=${capturarSeleccion}>${(A.pages[S.anonPage] || []).length ? pageParts(S.anonPage) : html`<span className="doc-s">${t('buit')}</span>`}</div>
             <aside className="card side"><h3>${t('an_panel')}</h3><div className="doc-s">${A.anns.length} ${t('detect')} · ${onN} ${t('anonim')}${A.anns.some(a => !a.decision_revisor) ? ` (${A.anns.filter(a => !a.decision_revisor).length} ${t('sense_dec')})` : ''}</div>
-                <h5>${t('com')}</h5>
-                <div className="modes">${Object.keys(MODES).map(m => html`<button key=${m} type="button" className=${S.anMode === m ? 'on' : ''} aria-pressed=${S.anMode === m} disabled=${!ed} onClick=${() => setMode(m)}>${t('m_' + m)}</button>`)}</div>
-                ${S.anMode === 'tatxar' && html`<div className="banner w" style=${{ marginTop: '8px' }}>${t('tatxar_av')}</div>`}
-                ${ed && html`<h5>${edit ? t('edit_t') : t('manual_t')}</h5>
+                ${sec('mode', t('com'), html`<${Frag}>
+                    <div className="modes">${Object.keys(MODES).map(m => html`<button key=${m} type="button" className=${S.anMode === m ? 'on' : ''} aria-pressed=${S.anMode === m} disabled=${!ed} onClick=${() => setMode(m)}>${t('m_' + m)}</button>`)}</div>
+                    ${S.anMode === 'tatxar' && html`<div className="banner w" style=${{ marginTop: '8px' }}>${t('tatxar_av')}</div>`}
+                <//>`)}
+                ${ed && sec('manual', edit ? t('edit_t') : t('manual_t'), html`<${Frag}>
                     <div className="doc-s">${edit ? t('edit_s') : t('manual_s')}</div>
                     ${edit ? html`<div className="manual-sel">«${edit.texto_original}»</div>`
                         : S.anSel ? html`<div className="manual-sel">«${S.anSel.texto}»</div>` : html`<div className="doc-s">${t('sel_falta')}</div>`}
                     <select className="manual-cat" aria-label=${t('manual_cat')} value=${S.anCat} onChange=${e => { S.anCat = e.target.value; up(); }}>
                         ${A.cats.map(c => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select>
-                    <select className="manual-cat" aria-label=${t('manual_act')} value=${S.anAct || S.anMode} onChange=${e => { S.anAct = e.target.value; up(); }}>
-                        ${Object.keys(MODES).map(m => html`<option key=${m} value=${m}>${t('m_' + m)}</option>`)}</select>
-                    <input className="manual-cat" type="text" maxLength="500" placeholder=${t('manual_sust')} aria-label=${t('manual_sust')}
-                        value=${S.anSust} onChange=${e => { S.anSust = e.target.value; up(); }} />
                     ${edit
                         ? html`<div className="row"><button type="button" className="btn" disabled=${!S.anCat} onClick=${() => saveEnt(edit)}>${t('nota_g')}</button>
                             <button type="button" className="btn" onClick=${() => delEnt(edit)}>${t('b_del')}</button></div>`
-                        : html`<button type="button" className="btn" disabled=${!S.anSel || !S.anCat} onClick=${addManual}>＋ ${t('manual_add')}</button>`}`}
-                <h5>${t('que')}</h5>
-                ${!A.anns.length && html`<div className="doc-s">${t('cap_dada')}</div>`}
-                ${Object.keys(byCat).map(c => { const all = byCat[c], chk = all.some(isOn); return html`<label key=${c} className="cat" onMouseEnter=${() => { S.anHl = { c }; up(); }} onMouseLeave=${() => { S.anHl = null; up(); }}>
-                    <input type="checkbox" checked=${chk} disabled=${!ed}
-                        onFocus=${() => { S.anHl = { c }; up(); }} onBlur=${() => { S.anHl = null; up(); }}
-                        onChange=${e => decide(all, e.target.checked)} />${catName(c)}<em>${all.length}</em></label>`; })}
-                <details open=${S.detOpen} onToggle=${e => { S.detOpen = e.currentTarget.open; }}><summary>${t('veure')} (${onN})</summary>
-                    <ul>${A.anns.filter(isOn).map(a => html`<li key=${a.id} className=${S.anNota === a.id ? 'on' : ''}
-                        onMouseEnter=${() => hoverListEnt(a)} onMouseLeave=${() => { S.anHl = null; up(); }}
-                        onClick=${() => selectEnt(a)}>
-                        <span>■ ${a.texto_original.length > 24 ? a.texto_original.slice(0, 24) + '…' : a.texto_original}</span><span className="doc-s">${a.categoria}${a.observaciones_revisor ? ' ✎' : ''}</span></li>`)}</ul>
-                </details>
-                ${ed && (() => {
-                    const a = A.anns.find(x => x.id === S.anNota);
-                    if (!a) return null;
-                    return html`<h5>${t('nota_t')}</h5><div className="doc-s">«${a.texto_original}»</div>
-                        <textarea className="manual-cat" rows="3" maxLength="2000" value=${S.anNotaTxt}
-                            onChange=${e => { S.anNotaTxt = e.target.value; }}></textarea>
-                        <button type="button" className="btn" disabled=${!a.decision_revisor} onClick=${() => saveNota(a)}>${t('nota_g')}</button>`;
-                })()}
+                        : html`<button type="button" className="btn" disabled=${!S.anSel || !S.anCat} onClick=${addManual}>＋ ${t('manual_add')}</button>`}
+                <//>`)}
+                ${sec('que', t('que'), html`<${Frag}>
+                    ${!A.anns.length && html`<div className="doc-s">${t('cap_dada')}</div>`}
+                    ${Object.keys(byCat).map(c => { const all = byCat[c], chk = all.some(isOn); return html`<label key=${c} className="cat" onMouseEnter=${() => { S.anHl = { c }; up(); }} onMouseLeave=${() => { S.anHl = null; up(); }}>
+                        <input type="checkbox" checked=${chk} disabled=${!ed}
+                            onFocus=${() => { S.anHl = { c }; up(); }} onBlur=${() => { S.anHl = null; up(); }}
+                            onChange=${e => decide(all, e.target.checked)} />${catName(c)}<em>${all.length}</em></label>`; })}
+                <//>`)}
+                ${sec('veure', `${t('veure')} (${onN})`, html`<ul>${A.anns.filter(isOn).map(a => html`<li key=${a.id} className=${S.anNota === a.id ? 'on' : ''}
+                    onMouseEnter=${() => hoverListEnt(a)} onMouseLeave=${() => { S.anHl = null; up(); }}
+                    onClick=${() => selectEnt(a)}>
+                    <span>■ ${a.texto_original.length > 24 ? a.texto_original.slice(0, 24) + '…' : a.texto_original}</span><span className="doc-s">${a.categoria}${a.observaciones_revisor ? ' ✎' : ''}</span></li>`)}</ul>`)}
+                ${ed && edit && sec('nota', t('nota_t'), html`<${Frag}>
+                    <div className="doc-s">«${edit.texto_original}»</div>
+                    <textarea className="manual-cat" rows="3" maxLength="2000" value=${S.anNotaTxt}
+                        onChange=${e => { S.anNotaTxt = e.target.value; up(); }}></textarea>
+                    <button type="button" className="btn" disabled=${!edit.decision_revisor} onClick=${() => saveNota(edit)}>${t('nota_g')}</button>
+                <//>`)}
             </aside>
         </div>
     <//>`;
