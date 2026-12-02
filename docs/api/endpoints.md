@@ -77,6 +77,7 @@ Los roles se releen de la base de datos en cada petición: un token no arrastra 
 | `POST` | `/api/v1/documents/{id}/anonymize` | T, R | `versiones_documento`, `anotaciones_entidad`, `reglas_anonimizacion` |
 | `GET` | `/api/v1/documents/{id}/annotations` | R | `anotaciones_entidad` |
 | `PATCH` | `/api/v1/annotations/{id}` | R | `anotaciones_entidad` |
+| `DELETE` | `/api/v1/annotations/{id}` | R | `anotaciones_entidad` |
 | `GET` | `/api/v1/reviews` | R | `revisiones` |
 | `POST` | `/api/v1/documents/{id}/reviews` | R | `revisiones`, `documentos` |
 | `POST` | `/api/v1/reviews/{id}/claim` | R | `revisiones` |
@@ -363,15 +364,20 @@ Decisión del revisor sobre una entidad detectada.
 ```json
 {
   "accion_aplicada": "pseudonimizado",
+  "categoria_id": "uuid-de-la-categoria",
   "texto_sustitucion": "[NOMBRE_1]",
   "decision_revisor": "modificado",
   "observaciones_revisor": "El DNI estaba partido en dos líneas"
 }
 ```
 
-`200`. Rellena `revisado_por` y `revisado_en`. Cada cambio se audita.
+`200`. Rellena `revisado_por` y `revisado_en`. Cada cambio se audita. `categoria_id` es opcional: corrige el motivo de una detección (un CP marcado como IBAN) y recalcula la sustitución con el nuevo código.
 
 Errores: `409` si la revisión de esa versión no está `en_proceso`: cerrada la revisión, la anotación es de solo lectura (A-11). `confirmado`, `modificado` y `falso_negativo` exigen `texto_sustitucion`: el export pinta esa sustitución y nunca deja visible el texto de origen.
+
+### `DELETE /annotations/{id}`
+
+Descarta una anotación (detección errónea o alta manual equivocada). `204`. Exige la revisión `en_proceso` (`409` si ya está cerrada) y audita `ENTIDAD_ELIMINADA`.
 
 ---
 

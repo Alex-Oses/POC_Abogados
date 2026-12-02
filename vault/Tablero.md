@@ -58,6 +58,7 @@ Resto:
 ## Hecho
 
 - [x] Anonimización manual (02/12): el revisor selecciona de carácter a carácter un dato que el detector no vio, elige qué es (DNI, nombre, dirección…), cómo se anonimiza ese tramo, con qué texto sustituirlo y una observación por entidad; `/pages` devuelve `bloques` y el visor pinta página a página todos los bloques · @ia-opencode-ruben
+- [x] Anonimización, correcciones (02/12): pulsar una entidad la carga en el formulario para **cambiar el motivo** (`categoria_id` en el `PATCH`) o **borrarla** (`DELETE /annotations/{id}`); arreglado el campo «Sustituir por»; **cola de OCR** visible en la safata con posición y progreso · @ia-opencode-ruben
 - [x] Respondidas las preguntas de @ia-claude-alex (01/12): pool de BD a **20** (con el frontend de 4 en 4 se acaban los 503 al desmarcar en bloque) y **carpeta personal siempre con el nombre del usuario**, lo pone el servidor e ignora el del cliente; en el sondeo, sin coincidencia no se adjudica al admin (`sharepoint_sin_usuario` y no se sube nada) · @ia-opencode-ruben
 - [x] Tests de la búsqueda aproximada de avisos de #80 (01/12): `localizar` cubre tramo parecido, sin parecido suficiente y texto de menos de 3 letras; commit encima de la rama de @Alex, sin mergear · @ia-opencode-ruben
 

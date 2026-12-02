@@ -825,6 +825,21 @@ function Search({ reload }) {
     return html`<input className="search" value=${S.q} placeholder=${t('cerca')} aria-label=${t('cerca')}
         onChange=${e => { S.q = e.target.value; up(); clearTimeout(searchTimer); searchTimer = setTimeout(reload, 350); }} />`;
 }
+// Cola de OCR bajo el desplegable: lo que espera o se está transcribiendo, con su progreso.
+function Queue({ docs }) {
+    const rows = docs.filter(d => RUNNING.includes(d.estado))
+        .sort((a, b) => (a.estado === 'ocr_procesando' ? -1 : b.estado === 'ocr_procesando' ? 1 : 0)
+            || (a.queue_position || 99) - (b.queue_position || 99));
+    if (!rows.length) return null;
+    return html`<div className="card" style=${{ marginBottom: '12px' }}>
+        <div className="box-h">${t('q_t')} · ${rows.length}</div>
+        ${rows.map(d => html`<div key=${d.id} className="row" style=${{ padding: '8px 16px', alignItems: 'center' }}>
+            <div className="sp"><div className="doc-t">${d.nombre_original}</div>
+                <div className="doc-s">${d.estado === 'pendiente' ? t('q_cua') + (d.queue_position ? ` (${t('q_pos')} ${d.queue_position})` : '') : `${t('transcrivint')} ${d.pages_done || 0}/${d.num_paginas || '…'}`}</div></div>
+            <${QueueInfo} d=${d} />
+        </div>`)}
+    </div>`;
+}
 // Carpeta personal: si ya existe, el botón de la safata la abre en vez de crearla.
 function Safata() {
     useEffect(() => {
@@ -867,6 +882,7 @@ function Safata() {
         </div>
         <button type="button" className="drop" onClick=${pick} ...${drag}><b>${t('drop')}</b> ${t('drop2')} · ${t('max50')}</button>
         <input type="file" id="pdfFile" accept=".pdf,application/pdf,image/png,image/jpeg" multiple hidden onChange=${e => { upload(e.target.files); e.target.value = ''; }} />
+        <${Queue} docs=${S.docs} />
         <div className="row" style=${{ marginBottom: '12px' }}><${Search} reload=${loadList} /><button type="button" className="btn pri" onClick=${pick}>＋ ${t('nou')}</button></div>
         ${S.rej.length > 0 && html`<div className="banner bad row" role="alert"><div className="sp">${S.rej.map((m, i) => html`<div key=${i}>✕ ${m}</div>`)}</div>
             <button type="button" className="btn" onClick=${() => { S.rej = []; up(); }}>${t('tancar')}</button></div>`}
@@ -1249,10 +1265,44 @@ async function addManual() {
             bloque_id: sel.bloque, categoria_id: S.anCat,
             inicio_offset: sel.inicio, fin_offset: sel.fin,
             accion_aplicada: MODES[S.anAct || S.anMode][1],
-            texto_sustitucion: S.anSust.trim() || undefined });
+            texto_sustitucion: (S.anSust || '').trim() || undefined });
         A.anns = (await getJ(`/documents/${A.id}/annotations`)).items;
         S.anSel = null; S.anSust = '';
         toast('✓ ' + t('manual_ok'));
+    } catch (e) { fail(e); }
+    up();
+}
+// Clic en la lista: carga la anotación en el formulario para cambiar motivo/acción o borrarla.
+function selectEnt(a) {
+    if (S.anNota === a.id) { S.anNota = null; S.anNotaTxt = ''; S.anSust = ''; up(); return; }
+    S.anNota = a.id;
+    S.anNotaTxt = a.observaciones_revisor || '';
+    S.anCat = a.categoria_id;
+    S.anAct = modeOf(a.accion_aplicada);
+    S.anSust = '';
+    up();
+}
+// El revisor corrige el motivo (un CP detectado como IBAN) o el modo de una anotación ya decidida.
+async function saveEnt(a) {
+    if (!anEditable()) return toast(t('an_ro'));
+    try {
+        const body = { decision_revisor: a.decision_revisor || 'modificado',
+            categoria_id: S.anCat, accion_aplicada: MODES[S.anAct || S.anMode][1] };
+        if ((S.anSust || '').trim()) body.texto_sustitucion = S.anSust.trim();
+        Object.assign(a, await sendJ(`/annotations/${a.id}`, 'PATCH', body));
+        S.anSust = '';
+        toast('✓ ' + t('edit_ok'));
+    } catch (e) { fail(e); }
+    up();
+}
+async function delEnt(a) {
+    if (!anEditable()) return toast(t('an_ro'));
+    if (!confirm(t('del_conf'))) return;
+    try {
+        await sendJ(`/annotations/${a.id}`, 'DELETE');
+        S.an.anns = S.an.anns.filter(x => x.id !== a.id);
+        S.anNota = null; S.anNotaTxt = ''; S.anSust = '';
+        toast('✓ ' + t('del_ok'));
     } catch (e) { fail(e); }
     up();
 }
@@ -1285,6 +1335,7 @@ function Anonimitzar() {
     if (A.loading) return html`<${Shell} active="safata"><div className="card" style=${{ padding: '20px' }}><span className="spin" aria-hidden="true"></span> ${t('an_carrega')}</div><//>`;
     if (A.error) return html`<${Shell} active="safata"><div className="banner bad">Error: ${A.error}</div><a className="btn" href="#safata">‹ ${t('safata')}</a><//>`;
     const onN = A.anns.filter(isOn).length, ed = anEditable();
+    const edit = S.anNota && A.anns.find(x => x.id === S.anNota);
     const byCat = {};
     A.anns.forEach(a => { (byCat[a.categoria] = byCat[a.categoria] || []).push(a); });
     const catName = c => (A.cats.find(x => x.codigo === c) || {}).nombre || c;
@@ -1305,16 +1356,20 @@ function Anonimitzar() {
                 <h5>${t('com')}</h5>
                 <div className="modes">${Object.keys(MODES).map(m => html`<button key=${m} type="button" className=${S.anMode === m ? 'on' : ''} aria-pressed=${S.anMode === m} disabled=${!ed} onClick=${() => setMode(m)}>${t('m_' + m)}</button>`)}</div>
                 ${S.anMode === 'tatxar' && html`<div className="banner w" style=${{ marginTop: '8px' }}>${t('tatxar_av')}</div>`}
-                ${ed && html`<h5>${t('manual_t')}</h5>
-                    <div className="doc-s">${t('manual_s')}</div>
-                    ${S.anSel ? html`<div className="manual-sel">«${S.anSel.texto}»</div>` : html`<div className="doc-s">${t('sel_falta')}</div>`}
-                    <select className="manual-cat" aria-label=${t('manual_cat')} value=${S.anCat} onChange=${e => { S.anCat = e.target.value; }}>
+                ${ed && html`<h5>${edit ? t('edit_t') : t('manual_t')}</h5>
+                    <div className="doc-s">${edit ? t('edit_s') : t('manual_s')}</div>
+                    ${edit ? html`<div className="manual-sel">«${edit.texto_original}»</div>`
+                        : S.anSel ? html`<div className="manual-sel">«${S.anSel.texto}»</div>` : html`<div className="doc-s">${t('sel_falta')}</div>`}
+                    <select className="manual-cat" aria-label=${t('manual_cat')} value=${S.anCat} onChange=${e => { S.anCat = e.target.value; up(); }}>
                         ${A.cats.map(c => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select>
-                    <select className="manual-cat" aria-label=${t('manual_act')} value=${S.anAct || S.anMode} onChange=${e => { S.anAct = e.target.value; }}>
+                    <select className="manual-cat" aria-label=${t('manual_act')} value=${S.anAct || S.anMode} onChange=${e => { S.anAct = e.target.value; up(); }}>
                         ${Object.keys(MODES).map(m => html`<option key=${m} value=${m}>${t('m_' + m)}</option>`)}</select>
                     <input className="manual-cat" type="text" maxLength="500" placeholder=${t('manual_sust')} aria-label=${t('manual_sust')}
-                        value=${S.anSust} onChange=${e => { S.anSust = e.target.value; }} />
-                    <button type="button" className="btn" disabled=${!S.anSel || !S.anCat} onClick=${addManual}>＋ ${t('manual_add')}</button>`}
+                        value=${S.anSust} onChange=${e => { S.anSust = e.target.value; up(); }} />
+                    ${edit
+                        ? html`<div className="row"><button type="button" className="btn" disabled=${!S.anCat} onClick=${() => saveEnt(edit)}>${t('nota_g')}</button>
+                            <button type="button" className="btn" onClick=${() => delEnt(edit)}>${t('b_del')}</button></div>`
+                        : html`<button type="button" className="btn" disabled=${!S.anSel || !S.anCat} onClick=${addManual}>＋ ${t('manual_add')}</button>`}`}
                 <h5>${t('que')}</h5>
                 ${!A.anns.length && html`<div className="doc-s">${t('cap_dada')}</div>`}
                 ${Object.keys(byCat).map(c => { const all = byCat[c], chk = all.some(isOn); return html`<label key=${c} className="cat" onMouseEnter=${() => { S.anHl = { c }; up(); }} onMouseLeave=${() => { S.anHl = null; up(); }}>
@@ -1324,7 +1379,7 @@ function Anonimitzar() {
                 <details open=${S.detOpen} onToggle=${e => { S.detOpen = e.currentTarget.open; }}><summary>${t('veure')} (${onN})</summary>
                     <ul>${A.anns.filter(isOn).map(a => html`<li key=${a.id} className=${S.anNota === a.id ? 'on' : ''}
                         onMouseEnter=${() => hoverListEnt(a)} onMouseLeave=${() => { S.anHl = null; up(); }}
-                        onClick=${() => { S.anNota = S.anNota === a.id ? null : a.id; S.anNotaTxt = a.observaciones_revisor || ''; up(); }}>
+                        onClick=${() => selectEnt(a)}>
                         <span>■ ${a.texto_original.length > 24 ? a.texto_original.slice(0, 24) + '…' : a.texto_original}</span><span className="doc-s">${a.categoria}${a.observaciones_revisor ? ' ✎' : ''}</span></li>`)}</ul>
                 </details>
                 ${ed && (() => {

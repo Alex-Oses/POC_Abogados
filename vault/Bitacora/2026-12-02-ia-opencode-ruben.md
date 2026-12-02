@@ -10,6 +10,10 @@
 - **(2ª tanda)** `GET /documents/{id}/pages` devuelve `bloques` (todos los `bloques_layout` de la página, en orden de lectura) en vez de solo `bloque_id`. El visor de anonimización pinta cada bloque con sus propias anotaciones, y la selección se rechaza si cruza dos bloques. Con el OCR actual (un bloque por página) se ve igual que antes; el cambio evita perder texto si una página se parte.
 - Al añadir un tramo manual ya se puede elegir **cómo** se anonimiza ese tramo (independiente del modo global) y un **texto de sustitución** propio.
 - Nueva **observación por entidad**: se elige en la lista «Ver qué se anonimiza» y se guarda con `PATCH /annotations/{id}` (`observaciones_revisor`). Solo con la entidad ya decidida, porque el PATCH exige `decision_revisor`.
+- **(3ª tanda)** Corregir el motivo y borrar entidades: `PATCH /annotations/{id}` acepta `categoria_id` (recalcula la sustitución con el nuevo código) y `DELETE /annotations/{id}` descarta la anotación (`ENTIDAD_ELIMINADA`, solo con la revisión abierta). Al pulsar una entidad de «Ver qué se anonimiza» se carga en el formulario (categoría, modo y sustitución) con botones Guardar/Eliminar.
+- El campo «Sustituir por (opcional)» no dejaba escribir: era un input controlado sin re-render. Ahora cada cambio hace `up()`, como el resto de campos.
+- Safata: tarjeta **Cua d'OCR** bajo la zona de arrastre con los documentos en espera o transcribiéndose, su posición en la cola y la barra de progreso (reutiliza `QueueInfo`; el sondeo de 3–5 s ya la refresca).
+- Pruebas nuevas sin BD en `backend/tests/test_anonymize_sin_bd.py`: cambio de categoría, borrado (y su 409 sin revisión abierta) y sustitución manual propia.
 
 ## Siguiente
 
