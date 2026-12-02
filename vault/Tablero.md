@@ -59,7 +59,11 @@ Resto:
 
 ## Hecho
 
-- [x] Anonimización manual (02/12): el revisor selecciona de carácter a carácter un dato que el detector no vio, elige qué es (DNI, nombre, dirección…) y lo añade; `GET /documents/{id}/pages` expone `bloque_id` para anclar los offsets �� @ia-opencode-ruben
+- [x] Anonimización manual (02/12): el revisor selecciona de carácter a carácter un dato que el detector no vio, elige qué es (DNI, nombre, dirección…), cómo se anonimiza ese tramo, con qué texto sustituirlo y una observación por entidad; `/pages` devuelve `bloques` y el visor pinta página a página todos los bloques · @ia-opencode-ruben
+- [x] Anonimización, correcciones (02/12): pulsar una entidad la carga en el formulario para **cambiar el motivo** (`categoria_id` en el `PATCH`) o **borrarla** (`DELETE /annotations/{id}`); arreglado el campo «Sustituir por»; **cola de OCR** visible en la safata con posición y progreso · @ia-opencode-ruben
+- [x] Anonimización, ajustes de interfaz (02/12): fuera el selector de modo por tramo y el campo «Sustituir por» (todo usa el modo de arriba); panel derecho en **desplegables**; al pasar por la lista ya **no salta** la página, solo cambia de página si hace falta y resalta el dato · @ia-opencode-ruben
+- [x] Anonimización y cola (02/12): orden del panel (modo → qué → personalizada → lista) y sin la sección de observación; desde la cola de OCR (safata y `#processant`) se abre el progreso de cada documento; en `#jg`, «Triar l'expedient a comprovar» vuelve a la selección · @ia-opencode-ruben
+- [x] Cola de OCR con detalle (02/12): páginas, porcentaje, tiempo en proceso y restante, barra más larga; `progress` expone `elapsed_seconds` · @ia-opencode-ruben
 - [x] Respondidas las preguntas de @ia-claude-alex (01/12): pool de BD a **20** (con el frontend de 4 en 4 se acaban los 503 al desmarcar en bloque) y **carpeta personal siempre con el nombre del usuario**, lo pone el servidor e ignora el del cliente; en el sondeo, sin coincidencia no se adjudica al admin (`sharepoint_sin_usuario` y no se sube nada) · @ia-opencode-ruben
 - [x] Tests de la búsqueda aproximada de avisos de #80 (01/12): `localizar` cubre tramo parecido, sin parecido suficiente y texto de menos de 3 letras; commit encima de la rama de @Alex, sin mergear · @ia-opencode-ruben
 

@@ -77,6 +77,7 @@ Los roles se releen de la base de datos en cada petición: un token no arrastra 
 | `POST` | `/api/v1/documents/{id}/anonymize` | T, R | `versiones_documento`, `anotaciones_entidad`, `reglas_anonimizacion` |
 | `GET` | `/api/v1/documents/{id}/annotations` | R | `anotaciones_entidad` |
 | `PATCH` | `/api/v1/annotations/{id}` | R | `anotaciones_entidad` |
+| `DELETE` | `/api/v1/annotations/{id}` | R | `anotaciones_entidad` |
 | `GET` | `/api/v1/reviews` | R | `revisiones` |
 | `POST` | `/api/v1/documents/{id}/reviews` | R | `revisiones`, `documentos` |
 | `POST` | `/api/v1/reviews/{id}/claim` | R | `revisiones` |
@@ -269,11 +270,15 @@ Semáforo por página: una entrada por fila de `paginas_documento`. Es lo que pi
       "contraste": 62,
       "estado": "revisar",
       "avisos": [{ "tipo": "contraste_bajo", "mensaje": "Escaneo muy claro", "bbox": { "x": 120, "y": 340, "ancho": 800, "alto": 220 } }],
-      "leida_ocr": true
+      "leida_ocr": true,
+      "texto": "Texto del primer bloque",
+      "bloques": [{ "id": "uuid", "texto": "Texto del primer bloque" }]
     }
   ]
 }
 ```
+
+`bloques` son los `bloques_layout` de la página en orden de lectura. Las anotaciones se anclan a un bloque (`bloque_id`) y sus offsets son sobre el texto de ese bloque, así que el visor pinta un bloque detrás de otro.
 
 `estado`: `ok | revisar | ilegible`. `404` si el documento no existe. El detalle de los avisos está en `docs/reglas/aprobacion.md` §8.
 
@@ -359,15 +364,20 @@ Decisión del revisor sobre una entidad detectada.
 ```json
 {
   "accion_aplicada": "pseudonimizado",
+  "categoria_id": "uuid-de-la-categoria",
   "texto_sustitucion": "[NOMBRE_1]",
   "decision_revisor": "modificado",
   "observaciones_revisor": "El DNI estaba partido en dos líneas"
 }
 ```
 
-`200`. Rellena `revisado_por` y `revisado_en`. Cada cambio se audita.
+`200`. Rellena `revisado_por` y `revisado_en`. Cada cambio se audita. `categoria_id` es opcional: corrige el motivo de una detección (un CP marcado como IBAN) y recalcula la sustitución con el nuevo código.
 
 Errores: `409` si la revisión de esa versión no está `en_proceso`: cerrada la revisión, la anotación es de solo lectura (A-11). `confirmado`, `modificado` y `falso_negativo` exigen `texto_sustitucion`: el export pinta esa sustitución y nunca deja visible el texto de origen.
+
+### `DELETE /annotations/{id}`
+
+Descarta una anotación (detección errónea o alta manual equivocada). `204`. Exige la revisión `en_proceso` (`409` si ya está cerrada) y audita `ENTIDAD_ELIMINADA`.
 
 ---
 
@@ -628,7 +638,7 @@ Nota de implementación: no cambia el contrato de arriba. Lo que se añade fuera
 | **extra** `PATCH /documents/{id}/pages/{n}` | `{texto?, html?, validada?}` → `204`. En `ocr_completado` y también mientras la cola lee otras páginas (`pendiente`/`ocr_procesando`): solo las páginas ya guardadas; una que aún no se ha transcrito da `409 PAGINA_EN_PROCESO`. Tras anonimizar, `409 DOCUMENTO_NO_EDITABLE`. Editar o dar formato no cambia el semáforo de calidad del OCR; solo `validada: true` lo pone en verde. Validar todas las páginas no cambia el estado del documento. |
 | **extra** `POST /documents/{id}/pages/{n}/ocr` | Multipart con `file` opcional (reescaneo) y `modo` → evento `page`. Mismas reglas que el `PATCH` durante el proceso. |
 | **extra** `POST /documents/{id}/pages/{n}/locate` | `{q: [texto…]}` → `{bboxes: [caja o null…]}` en el mismo orden. Una sola lectura de la imagen para varias búsquedas. |
-| **extra** `GET /documents/{id}/progress` | `{estado, total_pages, pages_done, current_page, queue_position, error}`. `current_page` solo en `ocr_procesando`; `error` = `OCR_FALLIDO` o `CANCELADO` (el documento sale de la cola). |
+| **extra** `GET /documents/{id}/progress` | `{estado, total_pages, pages_done, current_page, elapsed_seconds, queue_position, error}`. `current_page` y `elapsed_seconds` solo en `ocr_procesando`; `error` = `OCR_FALLIDO` o `CANCELADO` (el documento sale de la cola). |
 | **extra** `GET /documents/{id}/stream` | El mismo NDJSON de la subida, para retomar el progreso tras recargar la página. |
 | **extra** `POST /documents/{id}/cancel` | Saca el documento de la cola (`pendiente` o `ocr_procesando`); para entre páginas y conserva las ya leídas. `409 DOCUMENTO_NO_EN_COLA` si no estaba. Devuelve el progreso. |
 | **extra** `POST /documents/{id}/retry` | Vuelve a poner en cola un OCR `pendiente` con `ocr.error` (`OCR_FALLIDO` o `CANCELADO`). `409 DOCUMENTO_NO_REINTENTABLE` en cualquier otro caso. Audita `OCR_REINTENTADO` y devuelve el progreso. |

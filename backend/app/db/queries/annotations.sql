@@ -119,9 +119,14 @@ SELECT a.id, a.version_id, a.accion_aplicada, a.decision_revisor, v.documento_id
 -- name: anotacion_actualizar
 UPDATE anotaciones_entidad
    SET accion_aplicada = %(accion)s, texto_sustitucion = %(sustitucion)s,
+       categoria_id = %(categoria_id)s,
        decision_revisor = %(decision)s, observaciones_revisor = %(observaciones)s,
        revisado_por = %(revisado_por)s, revisado_en = now()
  WHERE id = %(id)s;
+
+-- name: anotacion_borrar
+-- El revisor descarta una anotación (detección errónea o alta manual equivocada).
+DELETE FROM anotaciones_entidad WHERE id = %(id)s;
 
 -- name: revision_en_proceso_version
 -- A-11: con la revisión cerrada, las anotaciones son de solo lectura.

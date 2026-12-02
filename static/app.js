@@ -30,7 +30,8 @@ const RE_ID = /\b(?:\d{8}|[XYZ]\d{7})[A-Z]\b|\bES\d{2}(?: ?\d{4}){5}\b/g;
 const S = {
     user: null, booting: true, docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
     hl: null, pop: null, modal: null, toast: '', guideOpen: false,
-    jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, detOpen: false, original: false, anHl: null, anSel: null, anCat: '',
+    jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
+    anNota: null,
     exp: null, audit: [], summary: null, arxiu: [],
 };
 let rerender = () => {};
@@ -173,13 +174,21 @@ async function openDoc(row) {
         go(['ocr_completado'].includes(d.estado) ? '#revisio' : ['en_revision', 'aprobado'].includes(d.estado) ? '#anonimitzar' : d.estado === 'exportado' ? '#exportat' : '#revisio');
     } catch (e) { fail(e); }
 }
+// Documento en cola o transcribiéndose: su sitio es la vista de progreso, no la revisión.
+async function openRunning(row) {
+    try {
+        const d = await loadDoc(row.id);
+        S.cur = 1; S.hl = null;
+        go('#processant'); up();
+    } catch (e) { fail(e); }
+}
 async function loadList() {
     try {
         const q = S.q.trim();
         const j = await getJ('/documents?limit=100' + (q ? '&q=' + encodeURIComponent(q) : ''));
         // pendiente puede ser «en cola» o «falló»: el error solo viene en /progress
         await Promise.all(j.items.filter(d => RUNNING.includes(d.estado)).map(d => getJ(`/documents/${d.id}/progress`).then(g => {
-            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages;
+            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds;
         }, () => null)));
         S.docs = j.items; up();
     } catch (e) { fail(e); }
@@ -756,7 +765,7 @@ function rowOf(d) {
     const q = d.paginas_ilegibles > 0 ? ['bad', `✕ ${d.paginas_ilegibles} ${t('tornar')}`]
         : d.paginas_revisar > 0 ? ['w', `! ${d.paginas_revisar} ${t('revisar')}`] : ['ok', '✓ ' + t('fiable')];
     return { id: d.id, title: d.nombre_original, frag: d.fragmento, p: d.num_paginas ?? '…', st, q, r: hhmm(d.creado_en), raw: d,
-        open: d.estado === 'anonimizando' || d._err ? null : () => openDoc(d) };
+        open: d.estado === 'anonimizando' || d._err ? null : RUNNING.includes(d.estado) ? () => openRunning(d) : () => openDoc(d) };
 }
 // Filtros en el cliente sobre la lista ya cargada (≤100): estado, quién lo subió y modo de transcripción.
 const filtra = list => list.filter(d => (!S.f.estado || d.estado === S.f.estado) && (!S.f.per || d.subido_por === S.f.per)
@@ -809,13 +818,13 @@ function Rows({ rows, head }) {
 // Progreso, cancelar y reintentar de los documentos de la cola (dentro de una fila clicable: no propagar el clic).
 // Textos de error del backend que tienen traducción; el resto se muestra tal cual.
 const errText = e => (e === 'CANCELADO' ? t('q_cancelat') : /^Transcripción interrumpida/.test(e) ? t('q_interr') : e);
-function QueueInfo({ d }) {
+function QueueInfo({ d, wide }) {
     if (!d || !RUNNING.includes(d.estado)) return null;
     const stop = e => e.stopPropagation();
     const cancel = async e => { stop(e); try { await sendJ(`/documents/${d.id}/cancel`, 'POST'); toast(t('q_cancelat')); } catch (x) { fail(x); } loadList(); };
     if (d._err) return html`<div className="doc-s">${errText(d._err)} <button type="button" className="btn" onClick=${e => { stop(e); retryDoc(d); }}>↻ ${t('q_retry')}</button></div>`;
     return html`<div className="row" style=${{ gap: '6px', marginTop: '4px' }}>
-        ${d.estado === 'ocr_procesando' && html`<progress max=${d.num_paginas || 1} value=${d.pages_done || 0} aria-label=${t('transcrivint')}></progress>`}
+        ${d.estado === 'ocr_procesando' && html`<progress className=${wide ? 'qbar' : ''} max=${d.num_paginas || 1} value=${d.pages_done || 0} aria-label=${t('transcrivint')}></progress>`}
         ${d.estado === 'pendiente' && html`<button type="button" className="btn" onClick=${cancel}>${t('cancel')}</button>`}
     </div>`;
 }
@@ -823,6 +832,33 @@ let searchTimer = null;
 function Search({ reload }) {
     return html`<input className="search" value=${S.q} placeholder=${t('cerca')} aria-label=${t('cerca')}
         onChange=${e => { S.q = e.target.value; up(); clearTimeout(searchTimer); searchTimer = setTimeout(reload, 350); }} />`;
+}
+// Cola de OCR bajo el desplegable: lo que espera o se está transcribiendo, con páginas, tiempo y progreso.
+const fmtDur = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+function Queue({ docs }) {
+    const rows = docs.filter(d => RUNNING.includes(d.estado))
+        .sort((a, b) => (a.estado === 'ocr_procesando' ? -1 : b.estado === 'ocr_procesando' ? 1 : 0)
+            || (a.queue_position || 99) - (b.queue_position || 99));
+    if (!rows.length) return null;
+    return html`<div className="card" style=${{ marginBottom: '12px' }}>
+        <div className="box-h">${t('q_t')} · ${rows.length}</div>
+        ${rows.map(d => {
+            const total = d.num_paginas || 0, done = d.pages_done || 0;
+            const pct = total ? Math.min(100, Math.round(done / total * 100)) : null;
+            const el = d.estado === 'ocr_procesando' ? d.elapsed : null;
+            const eta = el != null && done > 0 && total > done ? Math.round(el / done * (total - done)) : null;
+            const info = d.estado === 'pendiente'
+                ? `${t('q_cua')}${d.queue_position ? ` (${t('q_pos')} ${d.queue_position})` : ''} · ${d.num_paginas ?? '…'} ${t('q_pages')}`
+                : [`${t('q_pages')} ${done}/${total || '…'}`, pct != null && `${pct} %`,
+                    el != null && `${t('q_elapsed')} ${fmtDur(el)}`, eta != null && `${t('q_eta')} ~${fmtDur(eta)}`].filter(Boolean).join(' · ');
+            return html`<div key=${d.id} className="row click" tabIndex="0" style=${{ padding: '8px 16px', alignItems: 'center' }}
+                onClick=${() => openRunning(d)} onKeyDown=${e => { if (e.key === 'Enter') openRunning(d); }}>
+                <div className="sp"><div className="doc-t">${d.nombre_original}</div>
+                    <div className="doc-s">${info}</div></div>
+                <${QueueInfo} d=${d} wide=${true} />
+            </div>`;
+        })}
+    </div>`;
 }
 // Carpeta personal: si ya existe, el botón de la safata la abre en vez de crearla.
 function Safata() {
@@ -866,6 +902,7 @@ function Safata() {
         </div>
         <button type="button" className="drop" onClick=${pick} ...${drag}><b>${t('drop')}</b> ${t('drop2')} · ${t('max50')}</button>
         <input type="file" id="pdfFile" accept=".pdf,application/pdf,image/png,image/jpeg" multiple hidden onChange=${e => { upload(e.target.files); e.target.value = ''; }} />
+        <${Queue} docs=${S.docs} />
         <div className="row" style=${{ marginBottom: '12px' }}><${Search} reload=${loadList} /><button type="button" className="btn pri" onClick=${pick}>＋ ${t('nou')}</button></div>
         ${S.rej.length > 0 && html`<div className="banner bad row" role="alert"><div className="sp">${S.rej.map((m, i) => html`<div key=${i}>✕ ${m}</div>`)}</div>
             <button type="button" className="btn" onClick=${() => { S.rej = []; up(); }}>${t('tancar')}</button></div>`}
@@ -894,6 +931,12 @@ function tileBody(p) {
 }
 function Processant() {
     const d = S.curDoc;
+    useEffect(() => {
+        if (!S.docs.length) loadList();
+        // La cola de al lado (otros documentos) también avanza: se refresca igual que en la safata.
+        const iv = setInterval(() => { if (!document.hidden) loadList(); }, 5000);
+        return () => clearInterval(iv);
+    }, []);
     if (!d) return html`<${NoDoc} />`;
     const pg = docPages(d), done = pg.filter(p => p.status === 'done').length;
     const sts = pg.map(p => [p.n, pstate(p)]);
@@ -903,6 +946,7 @@ function Processant() {
         <p className="sub">${t(d.mode === 'double' ? 'm_double' : 'm_single')} · ${t('proc_s2')}</p>
         ${d.error && html`<div className="banner bad row"><div className="sp">Error: ${d.error}</div>
             ${d.id && html`<button type="button" className="btn" onClick=${() => retryDoc(d)}>↻ ${t('q_retry')}</button>`}</div>`}
+        <${Queue} docs=${S.docs.filter(x => x.id !== d.id)} />
         ${!(d.error && !d.total) && html`<div className="card"><div className="tiles">
             ${d.total === 0 && !d.done && html`<div className="tile run"><div className="pg"></div><span className="spin" aria-hidden="true"></span> …</div>`}
             ${range(d.total).map(n => { const p = d.pages[n]; return html`<div key=${n} className=${'tile' + (p && p.status === 'run' ? ' run' : '')}><div className="pg"></div>${t('pag')} ${n}<br />${tileBody(p)}</div>`; })}
@@ -1024,7 +1068,7 @@ function JG() {
     return html`<${Shell} active="jg">
         <h1>${ready ? j.name + ' · ' : ''}${t('jg_t')}</h1><p className="sub">${t('jg_s2')}</p>
         <div className="row" style=${{ marginBottom: '12px' }}>
-            <select className="search" aria-label=${t('tria_doc')} value=${S.jgId} onChange=${e => { if (e.target.value) runJg(e.target.value); }}>
+            <select className="search" aria-label=${t('tria_doc')} value=${S.jgId} onChange=${e => { if (e.target.value) runJg(e.target.value); else { S.jg = null; S.jgId = ''; up(); } }}>
                 <option value="">${t('tria_doc')}</option>
                 ${opts.map(d => html`<option key=${d.id} value=${d.id}>${d.nombre_original} (${d.num_paginas} ${t('pag')})</option>`)}
             </select>
@@ -1114,12 +1158,16 @@ async function loadAn(id) {
             if (rev.estado === 'en_cola') rev = await sendJ(`/reviews/${rev.id}/claim`, 'POST');
         }
         const [an, pg, cats] = await Promise.all([getJ(`/documents/${id}/annotations`), getJ(`/documents/${id}/pages`), getJ('/categories?activa=true')]);
-        const texts = {}, blocks = {};
-        pg.items.forEach(p => { texts[p.numero] = p.texto || ''; blocks[p.numero] = p.bloque_id; });
+        // Una página puede tener varios bloques de OCR; cada anotación vive en uno (offsets suyos).
+        const pages = {}, btext = {};
+        pg.items.forEach(p => {
+            pages[p.numero] = (p.bloques || []).map(b => ({ id: b.id, texto: b.texto || '' }));
+            pages[p.numero].forEach(b => { btext[b.id] = b.texto; });
+        });
         const anns = an.items;
         if (anns.length) S.anMode = modeOf((anns.find(isOn) || anns[0]).accion_aplicada);
-        S.an = { id, name: det.nombre_original, estado: det.estado, rev, anns, texts, blocks, total: pg.items.length, cats: cats.items };
-        S.anSel = null;
+        S.an = { id, name: det.nombre_original, estado: det.estado, rev, anns, pages, btext, total: pg.items.length, cats: cats.items };
+        S.anSel = null; S.anNota = null;
         if (!cats.items.some(c => c.id === S.anCat)) S.anCat = (cats.items[0] || {}).id || '';
         S.anonPage = Math.min(S.anonPage, S.an.total) || 1;
         S.curDoc = S.curDoc && S.curDoc.id === id ? S.curDoc : null; remember(id);
@@ -1176,41 +1224,45 @@ function Ent({ a }) {
         aria-label=${!S.original && on ? a.categoria : undefined}
         onClick=${ev => toggleEnt(a, ev.shiftKey)} onMouseEnter=${tip} onMouseLeave=${untip} onFocus=${tip} onBlur=${untip}>${!S.original && on && tagged ? a.texto_sustitucion : a.texto_original}</button>`;
 }
-// Texto de la página partido por las anotaciones (offsets sobre el texto del bloque). Nunca HTML.
+// Cada bloque de la página se pinta aparte, con sus anotaciones (offsets sobre su propio texto).
+// Los tramos de texto llevan data-o para traducir luego la selección del navegador a offsets.
 function pageParts(n) {
-    const txt = S.an.texts[n] || '', out = [];
-    let pos = 0;
-    S.an.anns.filter(a => a.pagina_numero === n).sort((x, y) => x.inicio_offset - y.inicio_offset).forEach(a => {
-        if (a.inicio_offset < pos) return;
-        if (a.inicio_offset > pos) out.push(html`<span key=${'t' + pos} data-o=${pos}>${txt.slice(pos, a.inicio_offset)}</span>`);
-        out.push(html`<${Ent} key=${a.id} a=${a} />`);
-        pos = a.fin_offset;
+    return (S.an.pages[n] || []).map(b => {
+        const out = [];
+        let pos = 0;
+        S.an.anns.filter(a => a.bloque_id === b.id).sort((x, y) => x.inicio_offset - y.inicio_offset).forEach(a => {
+            if (a.inicio_offset < pos) return;
+            if (a.inicio_offset > pos) out.push(html`<span key=${'t' + pos} data-o=${pos}>${b.texto.slice(pos, a.inicio_offset)}</span>`);
+            out.push(html`<${Ent} key=${a.id} a=${a} />`);
+            pos = a.fin_offset;
+        });
+        if (pos < b.texto.length || !out.length) out.push(html`<span key=${'t' + pos} data-o=${pos}>${b.texto.slice(pos)}</span>`);
+        return html`<div key=${b.id} className="blk" data-b=${b.id} data-len=${b.texto.length}>${out}</div>`;
     });
-    out.push(html`<span key=${'t' + pos} data-o=${pos}>${txt.slice(pos)}</span>`);
-    return out;
 }
-// Posición de un extremo de la selección dentro del texto de la página. Las anotaciones ya
-// marcadas no se pueden trocear: null (se avisa) si la selección toca una.
+// Extremo de la selección → { bloque, offset } dentro del texto de ese bloque. Las anotaciones ya
+// marcadas no se pueden trocear: null si la selección toca una.
 function offsetDeNodo(nodo, offset, fin) {
     if (nodo.nodeType === 3) {
         const el = nodo.parentElement;
         if (!el || el.closest('.ent')) return null;
-        const span = el.closest('[data-o]');
-        return span ? Number(span.dataset.o) + offset : null;
+        const span = el.closest('[data-o]'), blk = el.closest('[data-b]');
+        return span && blk ? { b: blk.dataset.b, o: Number(span.dataset.o) + offset } : null;
     }
     if (!nodo.closest || nodo.closest('.ent')) return null;
-    if (nodo.classList.contains('doc')) {  // extremo entre dos elementos (no dentro de un texto)
-        const hijo = nodo.childNodes[fin ? offset - 1 : offset];
-        if (!hijo) return fin ? (S.an.texts[S.anonPage] || '').length : 0;
-        return hijo.nodeType === 3 ? null : offsetDato(hijo);
+    if (nodo.dataset && nodo.dataset.b) return { b: nodo.dataset.b, o: fin ? Number(nodo.dataset.len) : 0 };
+    if (nodo.dataset && nodo.dataset.o != null) {
+        const blk = nodo.closest('[data-b]'), largo = (nodo.textContent || '').length;
+        return blk ? { b: blk.dataset.b, o: Number(nodo.dataset.o) + Math.min(offset, largo) } : null;
     }
-    const o = offsetDato(nodo);
-    if (o == null) return null;
-    const largo = (nodo.textContent || '').length;
-    return offset >= largo ? o + largo : o + offset;
+    if (nodo.classList.contains('doc')) {  // extremo entre dos bloques (no dentro de un texto)
+        const hijos = Array.from(nodo.children).filter(h => h.dataset.b);
+        if (!hijos.length) return null;
+        const ref = hijos[fin ? offset - 1 : offset] || hijos[fin ? hijos.length - 1 : 0];
+        return { b: ref.dataset.b, o: fin ? Number(ref.dataset.len) : 0 };
+    }
+    return null;
 }
-const offsetDato = el => (el && el.dataset && el.dataset.o != null && Number.isFinite(Number(el.dataset.o))
-    ? Number(el.dataset.o) : null);
 function capturarSeleccion() {
     if (!anEditable()) return;
     const cont = document.querySelector('.anon .doc'), sel = getSelection();
@@ -1218,21 +1270,26 @@ function capturarSeleccion() {
     const r = sel.getRangeAt(0);
     const a = sel.isCollapsed ? null : offsetDeNodo(r.startContainer, r.startOffset, false);
     const b = sel.isCollapsed ? null : offsetDeNodo(r.endContainer, r.endOffset, true);
-    if (a == null || b == null || a === b) { if (S.anSel) { S.anSel = null; up(); } return; }
-    const inicio = Math.min(a, b), fin = Math.max(a, b);
-    S.anSel = { inicio, fin, pagina: S.anonPage, texto: (S.an.texts[S.anonPage] || '').slice(inicio, fin) };
+    if (!a || !b || a.b !== b.b || a.o === b.o) {
+        if (a && b && a.b !== b.b) toast(t('sel_bloc'));
+        if (S.anSel) { S.anSel = null; up(); }
+        return;
+    }
+    const inicio = Math.min(a.o, b.o), fin = Math.max(a.o, b.o);
+    S.anSel = { bloque: a.b, inicio, fin, pagina: S.anonPage, texto: (S.an.btext[a.b] || '').slice(inicio, fin) };
     up();
 }
-// Falso negativo: el revisor marca de carácter a carácter un dato que el detector no vio.
+// Falso negativo: el revisor marca de carácter a carácter un dato que el detector no vio y elige
+// qué es. El modo y la sustitución son los del panel de arriba, compartidos con el resto.
 async function addManual() {
     const A = S.an, sel = S.anSel;
     if (!anEditable()) return toast(t('an_ro'));
     if (!sel || !S.anCat) return toast(t('sel_falta'));
-    if (A.anns.some(a => a.pagina_numero === sel.pagina && a.inicio_offset < sel.fin && sel.inicio < a.fin_offset))
+    if (A.anns.some(a => a.bloque_id === sel.bloque && a.inicio_offset < sel.fin && sel.inicio < a.fin_offset))
         return toast(t('sel_ocupada'));
     try {
         await sendJ(`/documents/${A.id}/annotations`, 'POST', {
-            bloque_id: A.blocks[sel.pagina], categoria_id: S.anCat,
+            bloque_id: sel.bloque, categoria_id: S.anCat,
             inicio_offset: sel.inicio, fin_offset: sel.fin,
             accion_aplicada: MODES[S.anMode][1] });
         A.anns = (await getJ(`/documents/${A.id}/annotations`)).items;
@@ -1241,11 +1298,41 @@ async function addManual() {
     } catch (e) { fail(e); }
     up();
 }
+// Clic en la lista: carga la anotación en el formulario para cambiar motivo o borrarla.
+function selectEnt(a) {
+    if (S.anNota === a.id) { S.anNota = null; up(); return; }
+    S.anNota = a.id;
+    S.anCat = a.categoria_id;
+    S.anMode = modeOf(a.accion_aplicada);
+    S.anOpen = { ...S.anOpen, manual: true };
+    up();
+}
+// El revisor corrige el motivo (un CP detectado como IBAN) o elimina la anotación.
+async function saveEnt(a) {
+    if (!anEditable()) return toast(t('an_ro'));
+    try {
+        const body = { decision_revisor: a.decision_revisor || 'modificado',
+            categoria_id: S.anCat, accion_aplicada: MODES[S.anMode][1] };
+        Object.assign(a, await sendJ(`/annotations/${a.id}`, 'PATCH', body));
+        toast('✓ ' + t('edit_ok'));
+    } catch (e) { fail(e); }
+    up();
+}
+async function delEnt(a) {
+    if (!anEditable()) return toast(t('an_ro'));
+    if (!confirm(t('del_conf'))) return;
+    try {
+        await sendJ(`/annotations/${a.id}`, 'DELETE');
+        S.an.anns = S.an.anns.filter(x => x.id !== a.id);
+        S.anNota = null;
+        toast('✓ ' + t('del_ok'));
+    } catch (e) { fail(e); }
+    up();
+}
 function hoverListEnt(a) {
     S.anHl = { e: a.id };
     if (a.pagina_numero !== S.anonPage) S.anonPage = a.pagina_numero;
     up();
-    setTimeout(() => { const b = document.querySelector(`.ent[data-e="${a.id}"]`); if (b) b.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); });
 }
 function Anonimitzar() {
     useEffect(() => {
@@ -1257,10 +1344,13 @@ function Anonimitzar() {
     if (A.loading) return html`<${Shell} active="safata"><div className="card" style=${{ padding: '20px' }}><span className="spin" aria-hidden="true"></span> ${t('an_carrega')}</div><//>`;
     if (A.error) return html`<${Shell} active="safata"><div className="banner bad">Error: ${A.error}</div><a className="btn" href="#safata">‹ ${t('safata')}</a><//>`;
     const onN = A.anns.filter(isOn).length, ed = anEditable();
+    const edit = S.anNota && A.anns.find(x => x.id === S.anNota);
     const byCat = {};
     A.anns.forEach(a => { (byCat[a.categoria] = byCat[a.categoria] || []).push(a); });
     const catName = c => (A.cats.find(x => x.codigo === c) || {}).nombre || c;
     const page = dd => { S.anonPage = Math.min(A.total, Math.max(1, S.anonPage + dd)); S.anSel = null; up(); };
+    // Sección plegable del panel: el estado abierto/cerrado se recuerda por clave.
+    const sec = (k, title, body) => html`<details key=${k} open=${!!S.anOpen[k]} onToggle=${e => { S.anOpen[k] = e.currentTarget.open; }}><summary>${title}</summary>${body}</details>`;
     return html`<${Shell} active="safata">
         <div className="card row wrap" style=${{ padding: '10px 14px', marginBottom: '12px' }}>
             <a href="#safata" className="btn">‹ ${t('safata')}</a><b>${t('an_t')} · ${A.name}</b><span>(${t('pag')} ${S.anonPage} ${t('de')} ${A.total})</span>
@@ -1272,27 +1362,34 @@ function Anonimitzar() {
         </div>
         ${!ed && html`<div className="banner w">${t('an_ro')}</div>`}
         <div className="anon">
-            <div className="card doc" style=${{ whiteSpace: 'pre-wrap' }} onMouseUp=${capturarSeleccion} onKeyUp=${capturarSeleccion}>${A.texts[S.anonPage] ? pageParts(S.anonPage) : html`<span className="doc-s">${t('buit')}</span>`}</div>
+            <div className="card doc" style=${{ whiteSpace: 'pre-wrap' }} onMouseUp=${capturarSeleccion} onKeyUp=${capturarSeleccion}>${(A.pages[S.anonPage] || []).length ? pageParts(S.anonPage) : html`<span className="doc-s">${t('buit')}</span>`}</div>
             <aside className="card side"><h3>${t('an_panel')}</h3><div className="doc-s">${A.anns.length} ${t('detect')} · ${onN} ${t('anonim')}${A.anns.some(a => !a.decision_revisor) ? ` (${A.anns.filter(a => !a.decision_revisor).length} ${t('sense_dec')})` : ''}</div>
-                <h5>${t('com')}</h5>
-                <div className="modes">${Object.keys(MODES).map(m => html`<button key=${m} type="button" className=${S.anMode === m ? 'on' : ''} aria-pressed=${S.anMode === m} disabled=${!ed} onClick=${() => setMode(m)}>${t('m_' + m)}</button>`)}</div>
-                ${S.anMode === 'tatxar' && html`<div className="banner w" style=${{ marginTop: '8px' }}>${t('tatxar_av')}</div>`}
-                ${ed && html`<h5>${t('manual_t')}</h5>
-                    <div className="doc-s">${t('manual_s')}</div>
-                    ${S.anSel ? html`<div className="manual-sel">«${S.anSel.texto}»</div>` : html`<div className="doc-s">${t('sel_falta')}</div>`}
-                    <select className="manual-cat" aria-label=${t('manual_cat')} value=${S.anCat} onChange=${e => { S.anCat = e.target.value; }}>
+                ${sec('mode', t('com'), html`<${Frag}>
+                    <div className="modes">${Object.keys(MODES).map(m => html`<button key=${m} type="button" className=${S.anMode === m ? 'on' : ''} aria-pressed=${S.anMode === m} disabled=${!ed} onClick=${() => setMode(m)}>${t('m_' + m)}</button>`)}</div>
+                    ${S.anMode === 'tatxar' && html`<div className="banner w" style=${{ marginTop: '8px' }}>${t('tatxar_av')}</div>`}
+                <//>`)}
+                ${sec('que', t('que'), html`<${Frag}>
+                    ${!A.anns.length && html`<div className="doc-s">${t('cap_dada')}</div>`}
+                    ${Object.keys(byCat).map(c => { const all = byCat[c], chk = all.some(isOn); return html`<label key=${c} className="cat" onMouseEnter=${() => { S.anHl = { c }; up(); }} onMouseLeave=${() => { S.anHl = null; up(); }}>
+                        <input type="checkbox" checked=${chk} disabled=${!ed}
+                            onFocus=${() => { S.anHl = { c }; up(); }} onBlur=${() => { S.anHl = null; up(); }}
+                            onChange=${e => decide(all, e.target.checked)} />${catName(c)}<em>${all.length}</em></label>`; })}
+                <//>`)}
+                ${ed && sec('manual', edit ? t('edit_t') : t('manual_t'), html`<${Frag}>
+                    <div className="doc-s">${edit ? t('edit_s') : t('manual_s')}</div>
+                    ${edit ? html`<div className="manual-sel">«${edit.texto_original}»</div>`
+                        : S.anSel ? html`<div className="manual-sel">«${S.anSel.texto}»</div>` : html`<div className="doc-s">${t('sel_falta')}</div>`}
+                    <select className="manual-cat" aria-label=${t('manual_cat')} value=${S.anCat} onChange=${e => { S.anCat = e.target.value; up(); }}>
                         ${A.cats.map(c => html`<option key=${c.id} value=${c.id}>${c.nombre}</option>`)}</select>
-                    <button type="button" className="btn" disabled=${!S.anSel || !S.anCat} onClick=${addManual}>＋ ${t('manual_add')}</button>`}
-                <h5>${t('que')}</h5>
-                ${!A.anns.length && html`<div className="doc-s">${t('cap_dada')}</div>`}
-                ${Object.keys(byCat).map(c => { const all = byCat[c], chk = all.some(isOn); return html`<label key=${c} className="cat" onMouseEnter=${() => { S.anHl = { c }; up(); }} onMouseLeave=${() => { S.anHl = null; up(); }}>
-                    <input type="checkbox" checked=${chk} disabled=${!ed}
-                        onFocus=${() => { S.anHl = { c }; up(); }} onBlur=${() => { S.anHl = null; up(); }}
-                        onChange=${e => decide(all, e.target.checked)} />${catName(c)}<em>${all.length}</em></label>`; })}
-                <details open=${S.detOpen} onToggle=${e => { S.detOpen = e.currentTarget.open; }}><summary>${t('veure')} (${onN})</summary>
-                    <ul>${A.anns.filter(isOn).map(a => html`<li key=${a.id} onMouseEnter=${() => hoverListEnt(a)} onMouseLeave=${() => { S.anHl = null; up(); }}>
-                        <span>■ ${a.texto_original.length > 24 ? a.texto_original.slice(0, 24) + '…' : a.texto_original}</span><span className="doc-s">${a.categoria}</span></li>`)}</ul>
-                </details>
+                    ${edit
+                        ? html`<div className="row"><button type="button" className="btn" disabled=${!S.anCat} onClick=${() => saveEnt(edit)}>${t('nota_g')}</button>
+                            <button type="button" className="btn" onClick=${() => delEnt(edit)}>${t('b_del')}</button></div>`
+                        : html`<button type="button" className="btn" disabled=${!S.anSel || !S.anCat} onClick=${addManual}>＋ ${t('manual_add')}</button>`}
+                <//>`)}
+                ${sec('veure', `${t('veure')} (${onN})`, html`<ul>${A.anns.filter(isOn).map(a => html`<li key=${a.id} className=${S.anNota === a.id ? 'on' : ''}
+                    onMouseEnter=${() => hoverListEnt(a)} onMouseLeave=${() => { S.anHl = null; up(); }}
+                    onClick=${() => selectEnt(a)}>
+                    <span>■ ${a.texto_original.length > 24 ? a.texto_original.slice(0, 24) + '…' : a.texto_original}</span><span className="doc-s">${a.categoria}${a.observaciones_revisor ? ' ✎' : ''}</span></li>`)}</ul>`)}
             </aside>
         </div>
     <//>`;
