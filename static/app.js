@@ -1565,10 +1565,18 @@ function onDocClick(ev) {
 }
 // ---------- chat con Qwen (Spark AI) ----------
 // Flotante en todas las pantallas con sesión. Si hay un documento abierto se puede preguntar sobre él.
+const CHAT_KEY = 'icat_chat_v1_';
 function Chat() {
     const [open, setOpen] = useState(false), [txt, setTxt] = useState(''), [busy, setBusy] = useState(false);
-    const [msgs, setMsgs] = useState([]), [useDoc, setUseDoc] = useState(true), fin = useRef(null);
+    const clave = CHAT_KEY + (S.user?.email || S.user?.id || 'anon');
+    const [msgs, setMsgs] = useState(() => {
+        try { const x = JSON.parse(localStorage.getItem(clave) || '[]'); return Array.isArray(x) ? x.slice(-40) : []; }
+        catch { return []; }
+    }), [useDoc, setUseDoc] = useState(true), fin = useRef(null);
     const docId = (S.curDoc && S.curDoc.id) || (S.jg && S.jg.id) || null;
+    useEffect(() => {
+        try { localStorage.setItem(clave, JSON.stringify(msgs.slice(-40))); } catch { /* modo privado */ }
+    }, [msgs]);
     useEffect(() => { if (fin.current) fin.current.scrollIntoView({ block: 'end' }); }, [msgs, busy, open]);
     async function send(e) {
         e.preventDefault();
@@ -1584,6 +1592,8 @@ function Chat() {
     if (!open) return html`<button type="button" className="btn pri chat-fab" onClick=${() => setOpen(true)}>${t('ia_chat')}</button>`;
     return html`<section className="card chat" aria-label=${t('ia_chat')}>
         <div className="box-h row">${t('ia_chat')} · Qwen3 32B<span className="sp"></span>
+            <button type="button" className="btn" aria-label=${t('ia_nova')} title=${t('ia_nova')}
+                onClick=${() => setMsgs([])}>↺</button>
             <button type="button" className="btn" aria-label=${t('tancar')} onClick=${() => setOpen(false)}>✕</button></div>
         <div className="chat-log" aria-live="polite">
             ${!msgs.length && html`<p className="doc-s">${t('ia_hola')}</p>`}
