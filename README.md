@@ -122,7 +122,7 @@ psql -d icat_anon -f docs/architecture/partitioning.sql   # una vez: recrea audi
 # Ollama con el GGUF oficial de PaddleOCR-VL 1.6 (0,9B, 1,8 GB)
 OLLAMA_NUM_PARALLEL=4 ollama serve
 # POST /api/generate · prompt "OCR:" · imagen en base64 · temperature 0
-# num_ctx 4096 · repeat_penalty 1.05 · num_predict 1500 (si llega al tope, reintento con repeat_penalty 1.2)
+# num_ctx 4096 · repeat_penalty 1.05 · num_predict 1500 (si Ollama corta por repetición, una releída con 1.3)
 ```
 
 Requisitos mínimos: GPU NVIDIA con 4 GB de VRAM y 16 GB de RAM (sin GPU funciona, ~6 veces más lento).

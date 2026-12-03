@@ -764,6 +764,7 @@ async function cpInfo() {
 // Abre un fichero de la carpeta personal en otra pestaña (el visor del navegador muestra PDF e imágenes).
 async function cpVer(k, name) {
     const w = open('', '_blank'); // se abre ya, dentro del clic, o el bloqueador de ventanas lo corta
+    if (!w) return fail(new Error(t('cp_perm')));
     try {
         const dir = k === 'nuevos' ? CP.dir : (await cpSubs(CP.dir))[k];
         const f = await (await dir.getFileHandle(name)).getFile();
