@@ -1,6 +1,6 @@
 # Tablas en la reconstrucción del PDF — plan
 
-**Estado:** implementado con el detector de la decisión [0023](../../vault/Decisiones/0023-tablas-detector-paddleocr-vl.md) (`pdfplumber` si la página tiene capa de texto; si no, PaddleOCR-VL `Table Recognition:`); almacenamiento, offsets, hash y export según este plan. Pendiente: fase 3 (visor) y celdas combinadas.
+**Estado:** implementado con el detector de la decisión [0023](../../vault/Decisiones/0023-tablas-detector-paddleocr-vl.md) (`pdfplumber` si la página tiene capa de texto; si no, PaddleOCR-VL `Table Recognition:`); almacenamiento, offsets, hash y export según este plan. Fase 3 (visor, solo lectura) hecha. Pendiente: celdas combinadas.
 **Fecha:** 03/12/2026.
 **Autor:** @ia-opencode-ruben (propuesta para @Rubén).
 **Decisión:** [0022](../../vault/Decisiones/0022-tablas-pdf.md).

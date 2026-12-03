@@ -84,7 +84,7 @@ function setPageData(p, ev) {
     Object.assign(p, {
         status: 'done', text: txt, diff, time: ev.tiempo, contrast: ev.contraste_bruto ?? ev.contraste,
         quality: ev.estado === 'ilegible' ? 'bad' : 'ok', fixes: {}, edit: undefined,
-        validated: !!ev.validada, esc: false, _segs: null, _loc: null, img: Date.now(), html: ev.html || null, fmt: !!ev.html,
+        validated: !!ev.validada, esc: false, tablas: ev.tablas || [], _segs: null, _loc: null, img: Date.now(), html: ev.html || null, fmt: !!ev.html,
     });
     p.ver++;
 }
@@ -552,6 +552,17 @@ function FmtBar({ d, p, ed }) {
         ${btn('↷', 'f_redo', exec('redo'))}
         ${btn('⨯', 'f_clear', exec('removeFormat'))}
     </div>`;
+}
+
+// Tablas detectadas (decisión 0023): solo lectura, así se reconstruyen en el PDF. Si se edita el
+// texto, el backend deja de enviarlas (la huella no casa) y aquí se ocultan ya mientras se edita.
+function Tablas({ p }) {
+    if (!p.tablas || !p.tablas.length || p.edit !== undefined || p.html) return null;
+    return html`${p.tablas.map((tb, i) => html`<figure key=${i} className="tprev">
+        <figcaption className="doc-s">${t('tab_det')} ${tb.filas.length}×${tb.filas[0].length}${tb.origen ? ' · ' + tb.origen : ''} · ${t('tab_ro')}</figcaption>
+        <table><thead><tr>${tb.filas[0].map((c, j) => html`<th key=${j} scope="col">${c}</th>`)}</tr></thead>
+        <tbody>${tb.filas.slice(1).map((f, k) => html`<tr key=${k}>${f.map((c, j) => html`<td key=${j}>${c}</td>`)}</tr>`)}</tbody></table>
+    </figure>`)}`;
 }
 
 function TextPane({ d, p }) {
@@ -1033,7 +1044,7 @@ function Revisio() {
                 ${!done ? html`<div style=${{ padding: '20px' }} className="doc-s">${p.status === 'run' ? html`<span className="spin" aria-hidden="true"></span> ${t('pend_pag')}` : t('en_cua')}</div>`
                 : st === 'bad' || (p.quality === 'bad' && p.esc) ? html`<div style=${{ padding: '20px' }}><div className="banner bad"><b>✕ ${t('il_t')}</b> (${t('contrast').toLowerCase()} ${p.contrast + ' < 80'})<br />${t('il_s2')}</div>
                     ${p.esc && html`<div className="banner w">${t('marcar_esc')} ✓</div>`}</div>`
-                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><//>`}
+                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><//>`}
                 ${hl === 'none' && html`<div className="tool foot doc-s">${t('no_capa')}</div>`}
             </div>
         </div>
