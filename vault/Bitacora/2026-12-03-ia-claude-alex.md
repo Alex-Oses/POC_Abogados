@@ -36,3 +36,6 @@
 
 ## Siguiente (tablas)
 - @Rubén: revisar la 0023 frente a tu 0022. Pendiente: dibujar la tabla en el visor (fase 3) y celdas combinadas.
+
+## Hecho (interfaz)
+- Quitado el botón flotante «Guia de la demo» (componente `Guide`, su CSS y los textos ca/es), a petición de Alex.
