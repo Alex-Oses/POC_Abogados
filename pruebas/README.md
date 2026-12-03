@@ -19,5 +19,6 @@ Todos ficticios (nunca datos reales: AGENTS.md). Se regeneran con
 | 19, 20, 22 | Tablas escaneadas: limpia, torcida con ruido (sale por PaddleOCR-VL) |
 | 23_tabla_irpf_sin_lineas_escaneo | Tabla sin líneas escaneada (PaddleOCR-VL) |
 | 24_imagenes_digital, 25_imagenes_escaneo | Sello y firma: «[Imagen]» en el PDF anonimizado, recorte en el transcrito |
+| 26_dos_tablas_combinada_escaneo | Dos tablas en una página y cabecera combinada («Importes» sobre dos columnas) |
 
 Para volver a subir uno ya subido (la app avisa de duplicado), haz una copia con otro contenido o súbelo con otro usuario.

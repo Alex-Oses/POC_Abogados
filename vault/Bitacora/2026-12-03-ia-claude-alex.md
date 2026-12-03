@@ -58,3 +58,9 @@
 
 ## Hecho (tablas en el visor)
 - Fase 3 del plan de tablas: debajo del texto de la página, bloque de solo lectura «Tabla detectada 8×5 · origen» con la tabla tal como sale en el PDF. Las celdas salen del mismo texto; si se edita, deja de mostrarse (huella). `GET /pages` y los eventos de la subida llevan `tablas`. Probado en el navegador con OCR real (`pruebas/20`).
+
+## Hecho (tablas: varias por página y combinadas)
+- Tests con BD sobre main: 77/77.
+- Varias tablas por página (pdfplumber y PaddleOCR-VL), cada una ubicada detrás de la anterior; el export ya no usa solo la primera.
+- Celdas combinadas en horizontal (OTSL `lcel`): se guardan como `spans` y se pintan con `SPAN` en el PDF y `colSpan` en el visor. Las filas de una sola celda a todo lo ancho (títulos) siguen cortando la tabla. Combinadas en vertical: celda vacía.
+- `pruebas/26`: dos tablas y cabecera combinada. Con el modelo real: 5×3 con «Importes» sobre dos columnas y 3×3.
