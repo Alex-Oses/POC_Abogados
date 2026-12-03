@@ -29,7 +29,7 @@ const RE_ID = /\b(?:\d{8}|[XYZ]\d{7})[A-Z]\b|\bES\d{2}(?: ?\d{4}){5}\b/g;
 // ---------- estado ----------
 const S = {
     user: null, booting: true, docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
-    hl: null, pop: null, modal: null, toast: '', guideOpen: false,
+    hl: null, pop: null, modal: null, toast: '',
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
     anNota: null,
     exp: null, audit: [], auditUser: '', auditUsers: [], summary: null, arxiu: [],
@@ -1090,7 +1090,7 @@ function JG() {
             <div className="card"><div className="box-h">${t('dades')}</div>
                 ${j.resumen && html`<div style=${{ padding: '4px 18px 10px' }}><div className="doc-s"><b>${t('ia_resum')}</b> · ${t('ia_rev')}</div>
                     <p style=${{ margin: '6px 0 0', fontSize: '14px', lineHeight: 1.5 }}>${j.resumen}</p></div>`}
-                ${j.ia_error && html`<div style=${{ padding: '0 18px' }}><div className="banner w">${t('ia_err')}: ${j.ia_error}</div></div>`}
+                ${j.ia_error && html`<div style=${{ padding: '0 18px' }}><div className="banner w"><b>${t('ia_err')}</b> ${iaMsg(j.ia_error)}</div></div>`}
                 <div className="kv"><span>${t('sol')}${ia('solicitante')}</span><b>${da.solicitante || '—'}</b>
                     <span>DNI${ia('dni')}</span><b>${da.dni || '—'} ${da.dni && da.dni_valido != null && html`<span style=${{ color: da.dni_valido ? 'var(--ok)' : 'var(--p)' }}>${da.dni_valido ? '✓' : '✕'}</span>`}</b>
                     <span>${t('ingressos')}${ia('ingresos_anuales')}</span><b>${eur(da.ingresos_anuales)}</b><span>${t('membres')}${ia('miembros_unidad_familiar')}</span><b>${da.miembros_unidad_familiar ?? '—'}</b>
@@ -1542,13 +1542,6 @@ function Modal() {
     }
     return html`<div className="modal-bg"><div className="modal" role="dialog" aria-modal="true" ref=${ref}>${body}</div></div>`;
 }
-const STEPS = [['login', 'Login'], ['safata', 'Safata → Nou document'], ['processant', 'OCR + semàfor'], ['revisio', 'Revisió i avisos'], ['jg', 'Justícia gratuïta'], ['anonimitzar', 'Anonimització'], ['exportat', 'Exportació'], ['arxiu', 'Arxiu'], ['informes', 'Informes']];
-function Guide({ r }) {
-    return html`<div className="guide">
-        ${S.guideOpen && html`<ol>${STEPS.map(([k, l]) => html`<li key=${k} className=${k === r ? 'on' : ''}><a href=${'#' + k}>${l}</a></li>`)}</ol>`}
-        <button type="button" className="btn" aria-expanded=${S.guideOpen} onClick=${() => { S.guideOpen = !S.guideOpen; up(); }}>${S.guideOpen ? '✕' : '☰ ' + t('guia')}</button>
-    </div>`;
-}
 
 // ---------- router ----------
 const VIEWS = { login: Login, safata: Safata, processant: Processant, revisio: Revisio, jg: JG, anonimitzar: Anonimitzar, exportat: Exportat, arxiu: Arxiu, informes: Informes };
@@ -1564,6 +1557,7 @@ function onDocClick(ev) {
     if (S.pop && !ev.target.closest('.pop,[data-wid],.ent')) { S.pop = null; up(); }
 }
 // ---------- chat con Qwen (Spark AI) ----------
+const iaMsg = code => (t('iae_' + code) === 'iae_' + code ? t('iae_IA_SERVIDOR') : t('iae_' + code));
 // Flotante en todas las pantallas con sesión. Si hay un documento abierto se puede preguntar sobre él.
 const CHAT_KEY = 'icat_chat_v1_';
 function Chat() {
@@ -1584,9 +1578,13 @@ function Chat() {
         const next = [...msgs, { role: 'user', content: q }];
         setMsgs(next); setTxt(''); setBusy(true);
         try {
-            const r = await sendJ('/chat', 'POST', { mensajes: next.slice(-20), documento_id: useDoc ? docId : null });
+            const r = await sendJ('/chat', 'POST', { mensajes: next.filter(m => m.role !== 'aviso').slice(-20), documento_id: useDoc ? docId : null });
             setMsgs([...next, { role: 'assistant', content: r.respuesta }]);
-        } catch (err) { fail(err); setMsgs(msgs); setTxt(q); }
+        } catch (err) {
+            // Caída de Spark AI: aviso dentro del chat (no es un error de la app) y se puede reenviar.
+            if (String(err.code || '').startsWith('IA_')) { setMsgs([...next, { role: 'aviso', content: iaMsg(err.code) }]); setTxt(q); }
+            else { fail(err); setMsgs(msgs); setTxt(q); }
+        }
         setBusy(false);
     }
     if (!open) return html`<button type="button" className="btn pri chat-fab" onClick=${() => setOpen(true)}>${t('ia_chat')}</button>`;
@@ -1597,7 +1595,7 @@ function Chat() {
             <button type="button" className="btn" aria-label=${t('tancar')} onClick=${() => setOpen(false)}>✕</button></div>
         <div className="chat-log" aria-live="polite">
             ${!msgs.length && html`<p className="doc-s">${t('ia_hola')}</p>`}
-            ${msgs.map((m, i) => html`<div key=${i} className=${'msg ' + m.role}>${m.content}</div>`)}
+            ${msgs.map((m, i) => html`<div key=${i} className=${'msg ' + m.role} role=${m.role === 'aviso' ? 'status' : undefined}>${m.content}</div>`)}
             ${busy && html`<div className="msg assistant"><span className="spin" aria-hidden="true"></span> ${t('ia_pensa')}</div>`}
             <div ref=${fin}></div>
         </div>
@@ -1628,7 +1626,6 @@ function App() {
     document.documentElement.lang = lang;
     return html`<${Frag}>
         <${VIEWS[r]} key=${r} />
-        <${Guide} r=${r} />
         ${S.user && r !== 'login' && html`<${Chat} />`}
         ${S.pop && html`<${Pop} />`}
         ${S.modal && html`<${Modal} key=${S.modal.type} />`}

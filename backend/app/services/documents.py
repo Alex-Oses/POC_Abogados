@@ -123,8 +123,11 @@ def _semaforo(resultado: dict) -> str:
 
 
 def _meta_pagina(r: dict) -> dict:
-    return {"contraste_bruto": r["contraste"], "diferencias": r["diferencias"],
+    meta = {"contraste_bruto": r["contraste"], "diferencias": r["diferencias"],
             "tiempo": r["tiempo"], "ancho": r["ancho"], "alto": r["alto"]}
+    if r.get("tablas"):
+        meta["tablas"] = r["tablas"]
+    return meta
 
 
 def progreso(conexion: Connection, documento_id) -> dict:
