@@ -1064,6 +1064,7 @@ function JG() {
     const det = x => [x.paginas.length ? `${t('pag')} ${x.paginas.join(', ')}` : '', x.detalle || '', x.meses && x.meses.length ? x.meses.join(', ') : '',
         x.paginas_ilegibles.length ? `${t('pag')} ${x.paginas_ilegibles.join(', ')}: ${t('il_t').toLowerCase()}` : ''].filter(Boolean).join(' · ');
     const da = ready && j.datos;
+    const ia = k => (da && (da.campos_ia || []).includes(k) ? html` <span className="chip n" title=${t('ia_rev')}>IA</span>` : '');
     const eur = v => (v == null ? '—' : v.toLocaleString(lang === 'ca' ? 'ca-ES' : 'es-ES', { minimumFractionDigits: 2 }) + ' €');
     return html`<${Shell} active="jg">
         <h1>${ready ? j.name + ' · ' : ''}${t('jg_t')}</h1><p className="sub">${t('jg_s2')}</p>
@@ -1078,7 +1079,7 @@ function JG() {
                 <div className="doc-s">${d.num_paginas} ${t('pag')}${d.subido_por ? ' · ' + d.subido_por : ''} · ${hhmm(d.creado_en)}</div>
                 <div style=${{ marginTop: '8px' }}>${chip(...(EST[d.estado] ? [EST[d.estado][0], t(EST[d.estado][1])] : ['n', d.estado]))}</div></button>`)}</div>`
             : html`<${Empty} msg=${t('buida')} />`)}
-        ${j && j.loading && html`<div className="card" style=${{ padding: '20px' }}><span className="spin" aria-hidden="true"></span> ${t('comprovant')}</div>`}
+        ${j && j.loading && html`<div className="card" style=${{ padding: '20px' }}><span className="spin" aria-hidden="true"></span> ${t('comprovant')}<div className="doc-s" style=${{ marginTop: '6px' }}>${t('ia_pensa')}</div></div>`}
         ${ready && html`<${Frag}>
         ${j.sent && html`<div className="banner ok row">✓ ${t('env_ok')} (${hhmm(j.sent)})<span className="sp"></span><a className="btn pri" href="#anonimitzar" onClick=${() => { S.an = null; }}>${t('an_t')} →</a></div>`}
         <div className="grid2">
@@ -1090,10 +1091,10 @@ function JG() {
                 ${j.resumen && html`<div style=${{ padding: '4px 18px 10px' }}><div className="doc-s"><b>${t('ia_resum')}</b> · ${t('ia_rev')}</div>
                     <p style=${{ margin: '6px 0 0', fontSize: '14px', lineHeight: 1.5 }}>${j.resumen}</p></div>`}
                 ${j.ia_error && html`<div style=${{ padding: '0 18px' }}><div className="banner w">${t('ia_err')}: ${j.ia_error}</div></div>`}
-                <div className="kv"><span>${t('sol')}</span><b>${da.solicitante || '—'}</b>
-                    <span>DNI</span><b>${da.dni || '—'} ${da.dni && html`<span style=${{ color: da.dni_valido ? 'var(--ok)' : 'var(--p)' }}>${da.dni_valido ? '✓' : '✕'}</span>`}</b>
-                    <span>${t('ingressos')}</span><b>${eur(da.ingresos_anuales)}</b><span>${t('membres')}</span><b>${da.miembros_unidad_familiar ?? '—'}</b>
-                    <span>${t('proc')}</span><b>${da.procedimiento || '—'}</b><span>${t('domicili')}</span><b>${da.domicilio || '—'}</b></div>
+                <div className="kv"><span>${t('sol')}${ia('solicitante')}</span><b>${da.solicitante || '—'}</b>
+                    <span>DNI${ia('dni')}</span><b>${da.dni || '—'} ${da.dni && da.dni_valido != null && html`<span style=${{ color: da.dni_valido ? 'var(--ok)' : 'var(--p)' }}>${da.dni_valido ? '✓' : '✕'}</span>`}</b>
+                    <span>${t('ingressos')}${ia('ingresos_anuales')}</span><b>${eur(da.ingresos_anuales)}</b><span>${t('membres')}${ia('miembros_unidad_familiar')}</span><b>${da.miembros_unidad_familiar ?? '—'}</b>
+                    <span>${t('proc')}${ia('procedimiento')}</span><b>${da.procedimiento || '—'}</b><span>${t('domicili')}${ia('domicilio')}</span><b>${da.domicilio || '—'}</b></div>
                 <div style=${{ padding: '0 18px' }}><div className="banner w"><b>${t('orient')}</b> ${t('orient2')}</div>
                     ${j.completo ? html`<div className="banner ok">✓ ${t('jg_complet')}</div>` : html`<div className="banner bad">${t('jg_falta')}</div>`}</div>
                 <div className="row" style=${{ padding: '6px 18px 18px' }}>
