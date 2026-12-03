@@ -155,7 +155,21 @@ def _bases() -> list[str]:
     return [vista] + [b for b in _BASES_DEL_HOST if b != vista]
 
 
-def _generar(cuerpo: dict, timeout: int = 300) -> dict:
+def _generar(cuerpo: dict, timeout: int = 300, intentos: int = 3) -> dict:
+    """POST /api/generate con reintentos si Ollama da 5xx: a veces cancela una generación a
+    medias («cancel task», 500) y un fallo suelto tumbaba el documento entero."""
+    for intento in range(intentos):
+        try:
+            return _generar_una(cuerpo, timeout)
+        except urllib.error.HTTPError as error:
+            if error.code < 500 or intento == intentos - 1:
+                raise
+            log.warning("ocr_ollama_reintento", extra={"detalle": f"HTTP {error.code}, intento {intento + 2}"})
+            time.sleep(2 * (intento + 1))
+    raise RuntimeError("inalcanzable")
+
+
+def _generar_una(cuerpo: dict, timeout: int) -> dict:
     """POST /api/generate; si la base configurada no tiene red, prueba las del host."""
     global _ACTIVA
     bases = ([_ACTIVA] if _ACTIVA else []) + [b for b in _bases() if b != _ACTIVA]
