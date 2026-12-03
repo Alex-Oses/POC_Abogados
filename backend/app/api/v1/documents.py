@@ -7,7 +7,7 @@ from fastapi.responses import Response, StreamingResponse
 from psycopg import Connection
 from pydantic import BaseModel, Field
 
-from app.api.deps import connection, require_role
+from app.api.deps import bd_disponible, connection, require_role
 from app.core.errors import AppError
 from app.db.queries import SQL
 from app.services import anonymize, audit, cola, jg, sharepoint
@@ -252,9 +252,9 @@ def bloques(documento_id: UUID, numero: int, page: int = Query(1, ge=1),
 # --- Justicia gratuita (fuera del contrato) -------------------------------------------------
 
 @router.post("/documents/{documento_id}/justicia-gratuita")
-def comprobar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
-                 conexion: Connection = Depends(connection)):
-    return jg.comprobar(conexion, service.obtener(conexion, documento_id, usuario), usuario, request)
+def comprobar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR)):
+    bd_disponible(request)
+    return jg.comprobar(documento_id, usuario, request)  # abre sus transacciones: la IA va fuera
 
 
 @router.post("/documents/{documento_id}/justicia-gratuita/send")
@@ -262,10 +262,6 @@ def enviar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
               conexion: Connection = Depends(connection)):
     return jg.enviar(conexion, service.obtener(conexion, documento_id, usuario), usuario, request)
 
-
-
-class CarpetaIn(BaseModel):
-    nombre: str = Field("", max_length=100)
 
 
 @router.get("/sharepoint/carpeta")
@@ -276,10 +272,11 @@ def ver_carpeta(usuario: dict = Depends(TR)):
 
 
 @router.post("/sharepoint/carpeta", status_code=201)
-def crear_carpeta(datos: CarpetaIn, request: Request, usuario: dict = Depends(TR),
+def crear_carpeta(request: Request, usuario: dict = Depends(TR),
                   conexion: Connection = Depends(connection)):
-    """Carpeta personal (SharePoint o carpeta compartida): lo que se deja en ella entra solo en la cola de OCR."""
-    nombre = sharepoint.crear_carpeta(datos.nombre or service.nombre_de(usuario))
+    """Carpeta personal (SharePoint o carpeta compartida): lo que se deja en ella entra solo en la cola de OCR.
+    El nombre lo pone el servidor con el del usuario: lo que mande el cliente se ignora."""
+    nombre = sharepoint.crear_carpeta(service.nombre_de(usuario))
     audit.registrar(conexion, "CARPETA_PERSONAL_CREADA", request=request,
                     usuario_id=usuario["usuario_id"], detalle={"nombre": nombre})
     return {"nombre": nombre, "ruta": sharepoint.ruta_visible(nombre)}

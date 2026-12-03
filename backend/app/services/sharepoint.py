@@ -9,8 +9,8 @@ el OCR acaba, deja el PDF transcrito en `<persona>/documentos_transcritos` y mue
 
 Sin SharePoint, `CARPETA_ENTRADA` hace lo mismo sobre una carpeta del disco (`Local`), que se
 puede compartir por SMB: el sondeo es idéntico, solo cambia la fuente.
-Si la carpeta coincide con el nombre de un usuario activo, el documento es suyo; si no, queda
-a nombre del admin y lo ven revisores y admin.
+Si la carpeta coincide con el nombre de un usuario activo, el documento es suyo; si no, no se
+sube nada y se avisa en el log (`sharepoint_sin_usuario`): nunca se adjudica al admin.
 """
 
 import json
@@ -30,7 +30,7 @@ from app.services import cola, documents, export
 GRAPH = "https://graph.microsoft.com/v1.0"
 EN_COLA, FINALIZADOS, TRANSCRITOS, RECHAZADOS = "en_cola", "finalizados", "documentos_transcritos", "Rechazados"
 EXTENSIONES = (".pdf", ".png", ".jpg", ".jpeg")
-PROHIBIDOS = set('"*:<>?/\|#%')
+PROHIBIDOS = set('"*:<>?/\\|#%')
 _parar = threading.Event()
 
 
@@ -161,18 +161,14 @@ class Local:
 
 def _usuario_de(nombre: str) -> dict | None:
     """El nombre de la carpeta no es una identidad fiable: con dos coincidencias se avisa y no
-    se sube nada (nunca se adivina). Sin coincidencia, el documento queda a nombre del admin."""
+    se sube nada (nunca se adivina). Sin coincidencia tampoco: un documento no se adjudica al
+    admin por el nombre de una carpeta."""
     with tx() as conexion:
         filas = conexion.execute(SQL["usuarios_por_nombre"], {"nombre": nombre}).fetchall()
         if len(filas) > 1:
             log.error("sharepoint_nombre_ambiguo", extra={"detalle": nombre})
             return None
-        fila = filas[0] if filas else None
-        if not fila and settings.admin_email:
-            admin = conexion.execute(SQL["usuario_por_email"], {"email": settings.admin_email}).fetchone()
-            fila = admin and {"usuario_id": admin["id"], "nombre": admin["nombre"],
-                              "apellidos": admin["apellidos"]}
-    return fila
+        return filas[0] if filas else None
 
 
 def _enlazar(doc_id, item_id: str) -> None:

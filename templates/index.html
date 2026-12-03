@@ -42,7 +42,7 @@ h1{font-size:22px;font-weight:500;margin:0 0 4px}
 table{width:100%;border-collapse:collapse}
 th{font:500 11px Roboto;text-transform:uppercase;color:var(--m);text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}
 td{padding:12px 14px;border-bottom:1px solid var(--line);font-size:14px}
-tr.click{cursor:pointer}tr.click:hover td{background:#FAF9F7}
+tr.click{cursor:pointer}.click{cursor:pointer}tr.click:hover td{background:#FAF9F7}
 .doc-t{font-weight:500}.doc-s{font-size:12px;color:var(--m)}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 10px;border-radius:12px;white-space:nowrap}
 .chip.ok{background:var(--ok-bg);color:var(--ok)}.chip.w{background:var(--w-bg);color:var(--w)}.chip.bad{background:var(--p-bg);color:var(--p)}.chip.n{background:#EEE;color:var(--m)}
@@ -105,9 +105,16 @@ tr.click{cursor:pointer}tr.click:hover td{background:#FAF9F7}
 .cat{display:flex;align-items:center;gap:8px;font-size:13px;padding:4px 0}
 .cat input{accent-color:var(--p);width:16px;height:16px}
 .cat em{margin-left:auto;font-style:normal;color:var(--m)}
+.manual-sel{font:13px/1.5 Georgia,serif;background:var(--p-bg);border-left:3px solid var(--p);padding:6px 8px;margin:6px 0;max-height:90px;overflow:auto;word-break:break-word}
+.manual-cat{width:100%;height:32px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--t);font:13px Roboto;padding:0 6px;margin-bottom:6px}
+textarea.manual-cat{height:auto;padding:6px;resize:vertical;font-family:Roboto}
+.blk+.blk{margin-top:12px}
 details{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin-top:14px;font-size:13px}
-details li{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+details li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;cursor:pointer;border-radius:4px}
+details li.on{background:var(--p-bg);color:var(--p)}
 details ul{list-style:none;padding:0;margin:8px 0 0}
+summary{cursor:pointer;font-size:13px;font-weight:500}
+details[open] summary{margin-bottom:6px}
 .modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:grid;place-items:center;z-index:30}
 .modal{background:#fff;border-radius:10px;padding:24px;width:480px;max-width:92vw}
 .modal h2{font-size:18px;font-weight:500;margin:0 0 10px}
@@ -115,6 +122,8 @@ details ul{list-style:none;padding:0;margin:8px 0 0}
 .login{max-width:420px;margin:9vh auto;padding:36px;text-align:center}
 .login .logo b{font-size:44px}
 .audit{font:12px/1.7 ui-monospace,Consolas,monospace;color:var(--m);padding:12px 18px}
+.audit-row{display:grid;grid-template-columns:110px 150px 1fr auto;gap:10px;width:100%;align-items:center;background:none;border:0;border-radius:6px;padding:4px 6px;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.audit-row:hover{background:#FAF9F7}.audit-row b{color:var(--t);font-weight:500}
 /* guía de la demo */
 .ficticio{font-size:11px;color:var(--m);text-align:center;margin-top:24px}
 /* Añadidos para la app real */
@@ -209,10 +218,18 @@ td{transition:background-color .15s}
 .tile.run{animation:in-pop .25s ease-out both,run-pulse 1.4s ease-in-out infinite}
 .bar i{transition:width .4s ease-out}
 progress{accent-color:var(--p)}
+.qbar{width:320px;max-width:45vw}
 .chip.n:first-child:has(+ div progress){background:linear-gradient(90deg,#EEE 0 40%,#F7F7F7 50%,#EEE 60%) 0 0/200% 100%;animation:shimmer 1.6s linear infinite}
 .modal-bg{animation:in-fade .18s ease-out}
 .modal{animation:in-pop .2s ease-out}
 .pop{animation:in-pop .15s ease-out}
+.chat-fab{position:fixed;left:16px;bottom:16px;z-index:25}
+.chat{position:fixed;left:16px;bottom:16px;z-index:30;width:min(380px,calc(100vw - 32px));max-height:min(560px,calc(100vh - 100px));display:flex;flex-direction:column}
+.chat-log{flex:1;overflow:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.msg{padding:8px 12px;border-radius:8px;font-size:14px;line-height:1.45;white-space:pre-wrap;max-width:88%}
+.msg.aviso{align-self:stretch;max-width:none;background:var(--w-bg);color:var(--w);font-size:13px}
+.msg.user{align-self:flex-end;background:var(--p-bg);color:var(--t)}.msg.assistant{align-self:flex-start;background:var(--bg)}
+.chat-doc{padding:0 14px}.chat-in{padding:10px 14px 14px;gap:8px}.chat-in .search{flex:1;min-width:0}
 .toast{animation:toast-in .22s ease-out}
 .hlbox{animation:in-pop .2s ease-out}
 .banner,details[open] ul{animation:in-up .22s ease-out}

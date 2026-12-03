@@ -26,6 +26,7 @@ class AnonimizarIn(BaseModel):
 class AnotacionIn(BaseModel):
     accion_aplicada: Literal["censurar", "etiqueta", "iniciales", "pseudonimizado", "eliminado",
                              "mantenido", "tachado"] | None = None
+    categoria_id: UUID | None = None  # el revisor corrige el motivo (p. ej. un CP detectado como IBAN)
     texto_sustitucion: str | None = Field(default=None, max_length=500)
     decision_revisor: Literal["confirmado", "modificado", "falso_positivo", "falso_negativo"]
     observaciones_revisor: str | None = Field(default=None, max_length=2000)
@@ -70,3 +71,9 @@ def decidir(anotacion_id: UUID, datos: AnotacionIn, request: Request, usuario: d
             conexion: Connection = Depends(connection)):
     return anonymize.decidir(conexion, anotacion_id, datos.model_dump(exclude_unset=True),
                              usuario, request)
+
+
+@router.delete("/annotations/{anotacion_id}", status_code=204)
+def borrar(anotacion_id: UUID, request: Request, usuario: dict = Depends(R),
+           conexion: Connection = Depends(connection)):
+    anonymize.borrar(conexion, anotacion_id, usuario, request)

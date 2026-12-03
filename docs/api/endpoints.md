@@ -77,6 +77,7 @@ Los roles se releen de la base de datos en cada petición: un token no arrastra 
 | `POST` | `/api/v1/documents/{id}/anonymize` | T, R | `versiones_documento`, `anotaciones_entidad`, `reglas_anonimizacion` |
 | `GET` | `/api/v1/documents/{id}/annotations` | R | `anotaciones_entidad` |
 | `PATCH` | `/api/v1/annotations/{id}` | R | `anotaciones_entidad` |
+| `DELETE` | `/api/v1/annotations/{id}` | R | `anotaciones_entidad` |
 | `GET` | `/api/v1/reviews` | R | `revisiones` |
 | `POST` | `/api/v1/documents/{id}/reviews` | R | `revisiones`, `documentos` |
 | `POST` | `/api/v1/reviews/{id}/claim` | R | `revisiones` |
@@ -269,11 +270,15 @@ Semáforo por página: una entrada por fila de `paginas_documento`. Es lo que pi
       "contraste": 62,
       "estado": "revisar",
       "avisos": [{ "tipo": "contraste_bajo", "mensaje": "Escaneo muy claro", "bbox": { "x": 120, "y": 340, "ancho": 800, "alto": 220 } }],
-      "leida_ocr": true
+      "leida_ocr": true,
+      "texto": "Texto del primer bloque",
+      "bloques": [{ "id": "uuid", "texto": "Texto del primer bloque" }]
     }
   ]
 }
 ```
+
+`bloques` son los `bloques_layout` de la página en orden de lectura. Las anotaciones se anclan a un bloque (`bloque_id`) y sus offsets son sobre el texto de ese bloque, así que el visor pinta un bloque detrás de otro.
 
 `estado`: `ok | revisar | ilegible`. `404` si el documento no existe. El detalle de los avisos está en `docs/reglas/aprobacion.md` §8.
 
@@ -359,15 +364,20 @@ Decisión del revisor sobre una entidad detectada.
 ```json
 {
   "accion_aplicada": "pseudonimizado",
+  "categoria_id": "uuid-de-la-categoria",
   "texto_sustitucion": "[NOMBRE_1]",
   "decision_revisor": "modificado",
   "observaciones_revisor": "El DNI estaba partido en dos líneas"
 }
 ```
 
-`200`. Rellena `revisado_por` y `revisado_en`. Cada cambio se audita.
+`200`. Rellena `revisado_por` y `revisado_en`. Cada cambio se audita. `categoria_id` es opcional: corrige el motivo de una detección (un CP marcado como IBAN) y recalcula la sustitución con el nuevo código.
 
 Errores: `409` si la revisión de esa versión no está `en_proceso`: cerrada la revisión, la anotación es de solo lectura (A-11). `confirmado`, `modificado` y `falso_negativo` exigen `texto_sustitucion`: el export pinta esa sustitución y nunca deja visible el texto de origen.
+
+### `DELETE /annotations/{id}`
+
+Descarta una anotación (detección errónea o alta manual equivocada). `204`. Exige la revisión `en_proceso` (`409` si ya está cerrada) y audita `ENTIDAD_ELIMINADA`.
 
 ---
 
@@ -551,7 +561,7 @@ Activa o desactiva, o cambia nombre y configuración. `200`.
 
 ### `GET /audit?entidad_tipo=&entidad_id=&usuario_id=&desde=&hasta=&page=`
 
-Solo lectura. `200` → `{ "items": [ { "id", "evento", "entidad_tipo", "entidad_id", "usuario_id", "ip_origen", "creado_en", "detalle" } ] }`.
+Solo lectura. `200` → `{ "items": [ { "id", "evento", "entidad_tipo", "entidad_id", "usuario_id", "usuario_nombre", "ip_origen", "user_agent", "creado_en", "detalle" } ] }`. `usuario_nombre` es el nombre completo (o el email) de quien hizo la acción; `null` si la hizo el sistema. **`ip_origen` solo se devuelve al `admin`**; al resto se le omite. Un usuario sin rol `admin` solo ve sus propios eventos: el filtro `usuario_id` se ignora y se fuerza el suyo. El `admin` puede filtrar por cualquier `usuario_id`.
 
 ### `GET /config`
 
@@ -628,7 +638,7 @@ Nota de implementación: no cambia el contrato de arriba. Lo que se añade fuera
 | **extra** `PATCH /documents/{id}/pages/{n}` | `{texto?, html?, validada?}` → `204`. En `ocr_completado` y también mientras la cola lee otras páginas (`pendiente`/`ocr_procesando`): solo las páginas ya guardadas; una que aún no se ha transcrito da `409 PAGINA_EN_PROCESO`. Tras anonimizar, `409 DOCUMENTO_NO_EDITABLE`. Editar o dar formato no cambia el semáforo de calidad del OCR; solo `validada: true` lo pone en verde. Validar todas las páginas no cambia el estado del documento. |
 | **extra** `POST /documents/{id}/pages/{n}/ocr` | Multipart con `file` opcional (reescaneo) y `modo` → evento `page`. Mismas reglas que el `PATCH` durante el proceso. |
 | **extra** `POST /documents/{id}/pages/{n}/locate` | `{q: [texto…]}` → `{bboxes: [caja o null…]}` en el mismo orden. Una sola lectura de la imagen para varias búsquedas. |
-| **extra** `GET /documents/{id}/progress` | `{estado, total_pages, pages_done, current_page, queue_position, error}`. `current_page` solo en `ocr_procesando`; `error` = `OCR_FALLIDO` o `CANCELADO` (el documento sale de la cola). |
+| **extra** `GET /documents/{id}/progress` | `{estado, total_pages, pages_done, current_page, elapsed_seconds, queue_position, error}`. `current_page` y `elapsed_seconds` solo en `ocr_procesando`; `error` = `OCR_FALLIDO` o `CANCELADO` (el documento sale de la cola). |
 | **extra** `GET /documents/{id}/stream` | El mismo NDJSON de la subida, para retomar el progreso tras recargar la página. |
 | **extra** `POST /documents/{id}/cancel` | Saca el documento de la cola (`pendiente` o `ocr_procesando`); para entre páginas y conserva las ya leídas. `409 DOCUMENTO_NO_EN_COLA` si no estaba. Devuelve el progreso. |
 | **extra** `POST /documents/{id}/retry` | Vuelve a poner en cola un OCR `pendiente` con `ocr.error` (`OCR_FALLIDO` o `CANCELADO`). `409 DOCUMENTO_NO_REINTENTABLE` en cualquier otro caso. Audita `OCR_REINTENTADO` y devuelve el progreso. |
@@ -657,3 +667,11 @@ Auth: además del Bearer, el login deja la cookie `icat_token` (HttpOnly, SameSi
 - **Nuevo `POST /documents/{id}/export/transcrito`**: PDF de la última transcripción, sin anonimizar y con formato, como `<nombre>_trans.pdf`. `409 ESTADO_INVALIDO` mientras se transcribe; `422 SIN_TEXTO` si no hay transcripción. No se guarda; queda en auditoría (`PDF_TRANSCRITO_EXPORTADO`). El anonimizado sigue en `POST /documents/{id}/export` como `<nombre>_anon.pdf`.
 - `Content-Disposition` lleva `filename*=UTF-8''…` para nombres con tildes.
 - SharePoint (`SHAREPOINT_*` en `.env`): ver [[0019-entrada-por-sharepoint]]. La carpeta se resuelve por nombre: si coincide con dos usuarios activos, no se sube nada y se registra `sharepoint_nombre_ambiguo`; si no coincide con ninguno, queda a nombre del admin. En `auditoria`, el evento `DOCUMENTO_SUBIDO` de SharePoint va sin `usuario_id` (actor sistema) y la carpeta/propietario en `detalle`: la persona de la carpeta no firma la subida.
+
+### Añadido 03/12: chat con IA (Spark AI)
+
+Fuera del contrato y opcional: sin `LLM_API_KEY` las dos rutas dan `503 IA_DESACTIVADA` y el resto de la app funciona igual.
+
+- **`POST /api/v1/chat`** — `{ "mensajes": [{ "role": "user"|"assistant", "content": str }], "documento_id"?: uuid }`: 1 a 30 mensajes, 8.000 caracteres cada uno y 16.000 en total (se descartan los más antiguos). Roles `transcriptor` y `revisor`. Con `documento_id` comprueba permisos con `obtener` y añade al sistema el texto de la última transcripción (hasta 24.000 caracteres); deja `IA_CONSULTA` en auditoría con el id del documento y el número de mensajes. Devuelve `{ "respuesta" }`. Errores: `503 IA_DESACTIVADA` (sin clave), `429 IA_OCUPADA` (ya hay dos llamadas en curso), `503 IA_ARRANCANDO` (el modelo está cargando: 409/502/503/504 del servidor), `502 IA_CLAVE` / `IA_ERROR` / `IA_SIN_RESPUESTA`.
+- **`GET /api/v1/chat/estado`** — `{ "activo": bool }` según haya `LLM_API_KEY`.
+- La llamada al modelo va **fuera** de la transacción: no retiene conexión del pool mientras Qwen arranca (hasta `LLM_TIMEOUT_SEG`, 300 s por defecto). El texto sale de la red local hacia el servidor Spark AI del centro (ver E-65).

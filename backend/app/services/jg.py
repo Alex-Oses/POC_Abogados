@@ -12,8 +12,10 @@ from psycopg import Connection
 
 from app.core import storage
 from app.core.errors import AppError
+from app.db.pool import tx
 from app.db.queries import SQL
-from app.services import audit, ocr
+from app.services import audit, llm, ocr
+from app.services import documents as service
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]
@@ -29,6 +31,15 @@ TIPOS = [
 ]
 REQUERIDOS = ["dni", "empadronamiento", "nomina", "irpf", "certificado_bienes", "notificacion_juzgado"]
 LETRAS = "TRWAGMYFPDXBNJZSQVHLCKE"
+MAX_CHARS_IA = 24000  # shortcut: se recorta el texto largo; si hay expedientes enormes, resumir por trozos
+CAMPOS = ["solicitante", "dni", "ingresos_anuales", "miembros_unidad_familiar", "procedimiento", "domicilio"]
+PROMPT_IA = (
+    "Eres un asistente del servicio de justicia gratuita. Te paso la transcripción OCR (puede tener errores) "
+    "de la documentación de una solicitud. Devuelve SOLO un JSON con estas claves:\n"
+    '{"resumen": "5-8 frases en español: qué documentos hay, situación económica y familiar y objeto del '
+    'procedimiento", "solicitante": str|null, "dni": str|null, "ingresos_anuales": número|null, '
+    '"miembros_unidad_familiar": entero|null, "procedimiento": str|null, "domicilio": str|null}\n'
+    "Usa null si un dato no aparece. No inventes nada. No decidas si se concede: solo describe.")
 DNI_RX = re.compile(r"\b([XYZ]?)[\s.]?(\d{1,2}\.?\d{3}\.?\d{3})[\s-]?([A-Z])\b")
 
 
@@ -94,7 +105,8 @@ def extraer(textos: dict[int, str], tipos: dict[int, str | None]) -> dict:
     return datos
 
 
-def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
+def textos_de(conexion: Connection, doc: dict) -> dict[int, str]:
+    """Texto de la última transcripción, por página."""
     origen = conexion.execute(
         "SELECT id FROM versiones_documento WHERE documento_id = %(d)s AND tipo_version = 'ocr_texto' "
         "ORDER BY numero_version DESC LIMIT 1", {"d": doc["id"]}).fetchone()
@@ -102,11 +114,77 @@ def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
         raise AppError("SIN_TEXTO", "El documento no tiene transcripción", 422)
     bloques = conexion.execute(SQL["bloques_version"], {"version_id": origen["id"], "pagina": None,
                                                         "limit": 100000, "offset": 0}).fetchall()
-    estados = {p["numero"]: p["estado"] for p in conexion.execute(
-        "SELECT numero, estado FROM paginas_documento WHERE documento_id = %(d)s", {"d": doc["id"]})}
     textos: dict[int, str] = {}
     for b in bloques:
         textos[b["pagina_numero"]] = textos.get(b["pagina_numero"], "") + "\n" + b["contenido"]
+    return textos
+
+
+def con_ia(textos: dict[int, str], datos: dict) -> tuple[str | None, dict, str | None]:
+    """Resumen y datos con Qwen. La IA solo rellena los datos que las expresiones regulares no
+    encontraron (así un texto inyectado en el PDF no pisa lo extraído) y se marca cuáles son.
+    Si la IA falla, se quedan los de siempre y se devuelve el error para mostrarlo."""
+    if not llm.activo():
+        return None, datos, None
+    texto = "\n\n".join(f"--- Página {n} ---{t}" for n, t in sorted(textos.items()))[:MAX_CHARS_IA]
+    try:
+        ia = llm.json_de(llm.chat([{"role": "system", "content": PROMPT_IA},
+                                   {"role": "user", "content": texto}], temperatura=0))
+    except (AppError, ValueError) as e:
+        return None, datos, getattr(e, "code", None) or "IA_FORMATO"  # el frontend lo traduce
+    mezcla, de_ia = dict(datos), []
+    for campo in CAMPOS:
+        valor = _valor_ia(campo, ia.get(campo))
+        if mezcla.get(campo) is None and valor is not None:
+            mezcla[campo] = valor
+            de_ia.append(campo)
+    if "dni" in de_ia:
+        dni = DNI_RX.search(mezcla["dni"].upper())
+        mezcla["dni_valido"] = dni_valido(*dni.groups()) if dni else None
+    mezcla["campos_ia"] = de_ia
+    resumen = ia.get("resumen")
+    return (resumen.strip() or None) if isinstance(resumen, str) else None, mezcla, None
+
+
+def _valor_ia(campo: str, valor):
+    """Normaliza lo que devuelve el modelo; None si el tipo no cuadra (p. ej. un objeto)."""
+    if valor is None or isinstance(valor, bool):
+        return None
+    try:
+        if campo == "ingresos_anuales":
+            # Formato español: 12.000,50 -> 12000.50
+            return float(valor) if isinstance(valor, (int, float)) else _importe(str(valor).replace("€", "").strip())
+        if campo == "miembros_unidad_familiar":
+            return int(valor)
+    except ValueError:
+        return None
+    if isinstance(valor, str):
+        return valor.strip() or None
+    return str(valor) if isinstance(valor, (int, float)) else None
+
+
+def comprobar(documento_id, usuario: dict, request) -> dict:
+    """Lee en una transacción, llama a la IA sin conexión tomada (puede tardar minutos con el
+    modelo en frío) y guarda en otra, para no agotar el pool."""
+    with tx() as conexion:
+        doc = service.obtener(conexion, documento_id, usuario)
+        resultado, textos, faltan = _analizar(conexion, doc)
+    resumen, resultado["datos"], ia_error = con_ia(textos, resultado["datos"])
+    resultado.update(resumen=resumen, ia_error=ia_error)
+    with tx() as conexion:
+        conexion.execute(SQL["doc_meta_set"], {"id": doc["id"], "ruta": ["justicia_gratuita"],
+                                               "valor": json.dumps(resultado, ensure_ascii=False)})
+        audit.registrar(conexion, "JG_COMPROBADO", request=request, usuario_id=usuario["usuario_id"],
+                        entidad_tipo="documento", entidad_id=doc["id"],
+                        detalle={"completo": resultado["completo"], "faltan": faltan,
+                                 "ia": resumen is not None})
+    return resultado
+
+
+def _analizar(conexion: Connection, doc: dict) -> tuple[dict, dict[int, str], list[str]]:
+    textos = textos_de(conexion, doc)
+    estados = {p["numero"]: p["estado"] for p in conexion.execute(
+        "SELECT numero, estado FROM paginas_documento WHERE documento_id = %(d)s", {"d": doc["id"]})}
 
     # Página ilegible: no se transcribió, pero la capa de texto del PDF puede decir qué es.
     capas: dict[int, str] = {}
@@ -151,12 +229,7 @@ def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
             "Para continuar con la solicitud de asistencia jurídica gratuita, le rogamos que aporte "
             "la siguiente documentación: " + "; ".join(faltan) + "."),
     }
-    conexion.execute(SQL["doc_meta_set"], {"id": doc["id"], "ruta": ["justicia_gratuita"],
-                                           "valor": json.dumps(resultado, ensure_ascii=False)})
-    audit.registrar(conexion, "JG_COMPROBADO", request=request, usuario_id=usuario["usuario_id"],
-                    entidad_tipo="documento", entidad_id=doc["id"],
-                    detalle={"completo": resultado["completo"], "faltan": faltan})
-    return resultado
+    return resultado, textos, faltan
 
 
 def enviar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:

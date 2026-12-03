@@ -16,13 +16,16 @@ CREATE INDEX idx_anotaciones_version ON anotaciones_entidad (version_id);
 CREATE INDEX idx_anotaciones_categoria ON anotaciones_entidad (categoria_id);
 CREATE INDEX idx_anotaciones_accion ON anotaciones_entidad (accion_aplicada);
 
+-- MariaDB 11.4 rechaza cualquier función sobre una columna CHAR en una columna
+-- generada (error 1901). `revisado_por` es CHAR(36), así que en vez de una
+-- columna generada se indexa directamente: el índice sigue sirviendo para
+-- `WHERE revisado_por IS NOT NULL` (InnoDB indexa los NULL, pero el filtro los
+-- descarta). Ver E-59 y el README de mariadb.
 ALTER TABLE anotaciones_entidad
     ADD COLUMN idx_pendientes_key VARCHAR(30) CHARACTER SET ascii COLLATE ascii_bin
         AS (IF(accion_aplicada = 'pendiente_revision', accion_aplicada, NULL)) PERSISTENT,
-    ADD COLUMN idx_revisado_key CHAR(36) CHARACTER SET ascii COLLATE ascii_bin
-        AS (IF(revisado_por IS NOT NULL, revisado_por, NULL)) PERSISTENT,
     ADD INDEX idx_anotaciones_pendientes (version_id, categoria_id, idx_pendientes_key),
-    ADD INDEX idx_anotaciones_revisado_por (idx_revisado_key);
+    ADD INDEX idx_anotaciones_revisado_por (revisado_por);
 
 CREATE INDEX idx_revisiones_version ON revisiones (version_id);
 CREATE INDEX idx_revisiones_revisor_estado ON revisiones (revisor_id, estado);

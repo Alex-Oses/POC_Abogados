@@ -53,10 +53,11 @@ Si no contesta, el culpable es el bind de Ollama (`127.0.0.1` = solo la propia m
 
 ```bash
 cd ~/POC_Abogados
-docker compose -f docker-compose.servidor.yml up -d --build
+bash scripts/arrancar_servidor.sh   # crea .env la primera vez (pide la clave de Spark AI) y arranca
 docker compose -f docker-compose.servidor.yml logs aviso   # imprime la URL y la contraseña del admin
 ```
 
+- IA (chat y resumen de justicia gratuita): `LLM_API_KEY` en el `.env` de la raíz. Sin ella la app funciona igual, sin IA. Tras cambiarla: `docker compose -f docker-compose.servidor.yml up -d app`.
 - Publica **un solo puerto**, `${PUERTO:-8443}`. Para usar otro, un `.env` junto al compose con `PUERTO=9443` (el 8443 tiene que estar abierto en el NSG de Azure o en el firewall de la red).
 - La primera vez, el servicio `secretos` genera las contraseñas, la `storage_key` y un certificado propio. Después ese volumen manda: cambiar el `.env` no rota nada.
 - Certificado propio → el navegador avisa la primera vez: *Avanzado → Continuar*.
@@ -112,6 +113,28 @@ docker inspect -f '{{.Name}} · {{index .Config.Labels "com.docker.compose.proje
 
 Dentro de la red de Docker esos números no cambian: la app siempre habla con `db:5432` y escucha en su `8000`.
 
+## Portátil sin Docker
+
+Para un Windows sin Docker ni permisos de administrador: doble clic en `scripts\arrancar_sin_docker.bat` (o `arrancar_sin_docker.bat mock` para forzar el OCR simulado).
+
+- Solo pide Python 3.12 (`winget install Python.Python.3.12 --scope user` si falta).
+- La primera vez descarga PostgreSQL 16 portátil (zip oficial de EDB, ~370 MB) a `tools\`, crea la base en `pgdata\` (solo escucha en 127.0.0.1) y aplica las migraciones igual que `backend/db/init.sh`. Las dos carpetas están en `.gitignore`.
+- Crea el venv, instala el backend y el modelo de spaCy, y crea `backend\.env` con claves aleatorias si no existe.
+- Sin Ollama (o sin el modelo) arranca con `OCR_MOCK=1` y lo avisa. Si falta `LLM_API_KEY`, avisa pero arranca.
+- Puertos: `set PUERTO=8001` / `set PG_PUERTO=5434` antes del doble clic. Si el 5432 está ocupado usa el 5433 solo para ese proceso, sin tocar `backend\.env`.
+- Imprime URL, usuario y contraseña y abre el navegador. Ctrl+C para la app y PostgreSQL.
+- Empezar de cero: borra `pgdata\` (los datos) o `tools\` (los binarios).
+
+## Probarlo sin SharePoint (carpeta de entrada local)
+
+SharePoint no hace falta para probar la entrada automática: si `SHAREPOINT_*` está vacío, la app usa `CARPETA_ENTRADA` con el mismo código (`Local` en `services/sharepoint.py`) y el mismo resultado.
+
+- Con Docker ya viene montada: `./entrada` del repo en `/data/entrada`. Crea `entrada/<Tu Nombre>/` y deja ahí PDF/JPG/PNG: en `CARPETA_SONDEO_SEG` segundos entra en la cola.
+- Al terminar el OCR, el `_trans.pdf` aparece en `<Tu Nombre>/documentos_transcritos`, el original en `finalizados` y lo no admitido en `Rechazados`.
+- El nombre de la carpeta tiene que ser el de un usuario activo (nombre y apellidos, o solo el nombre). Sin coincidencia no se sube nada y el log dice `sharepoint_sin_usuario`.
+- Sin Docker: `CARPETA_ENTRADA=C:/.../entrada` en `backend/.env` y arranca el backend. Si hay `SHAREPOINT_*` configurado, SharePoint manda.
+- Las pruebas usan un Graph falso (`backend/tests/test_sharepoint.py`): ni cuenta ni red.
+
 ## Entrar desde otro ordenador
 
 - **Desarrollo** (escucha solo en `127.0.0.1`, así que no acepta conexiones de fuera): túnel SSH desde tu portátil.
@@ -134,6 +157,8 @@ Dentro de la red de Docker esos números no cambian: la app siempre habla con `d
 | La web sigue con textos viejos | imagen sin reconstruir o caché | `up -d --build --force-recreate` y `Ctrl+Shift+R` en el navegador |
 | `address already in use` | otro servicio tiene el puerto | cambiar `DB_PUERTO` / `APP_PUERTO` en el `.env` de la raíz |
 | `dependency failed to start: container … is unhealthy` | un servicio no arrancó | el error real está justo encima en la salida |
+| `exec: "/usr/local/bin/docker-entrypoint.sh": permission denied` | imagen a medias (suele quedar así tras un `no space left on device`) | `df -h ~`, `docker compose down`, `docker rmi postgres:16`, `docker compose up -d db` para volver a bajarla |
+| `no space left on device` | disco lleno en `~/.local/share/docker` | `docker builder prune -f`; sin tocar contenedores ni volúmenes de otros |
 | Un documento en «error» con ↻ Reintentar | quedó a medias | el botón lo devuelve a la cola sin perder las páginas ya leídas |
 
 ## Parar y limpiar

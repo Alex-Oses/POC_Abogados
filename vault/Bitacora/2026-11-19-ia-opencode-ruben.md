@@ -19,12 +19,12 @@
 - Contrato: la subida escribe `paginas_documento` (V14) además de `documentos`, versiones y `bloques_layout`.
 - Contrato: `pendientes=true` se define como `decision_revisor IS NULL` (A-09) y `PATCH /annotations/{id}` devuelve `409` si la revisión no está `en_proceso` (A-11).
 - Contrato y reglas: `pendiente_visto_bueno` queda marcado como en pausa con A-15.
-- [[aprobacion]] §10 deja de decir «lo que falta en el esquema»: las columnas de A-04/A-05/A-15/A-19/A-20/A-23 ya están en `V15`; solo el hash del PDF (B8) sigue pendiente.
-- [[usuarios]] §7: `password_cambiado_en` no se crea (0012) y se añade `sesiones_usuario.expira_en`, que U-16 y U-18 necesitan. El callback SSO ya está en el contrato como propuesta.
+- [aprobacion](../../docs/reglas/aprobacion.md) §10 deja de decir «lo que falta en el esquema»: las columnas de A-04/A-05/A-15/A-19/A-20/A-23 ya están en `V15`; solo el hash del PDF (B8) sigue pendiente.
+- [usuarios](../../docs/reglas/usuarios.md) §7: `password_cambiado_en` no se crea (0012) y se añade `sesiones_usuario.expira_en`, que U-16 y U-18 necesitan. El callback SSO ya está en el contrato como propuesta.
 - [[Enfoque tecnico]]: 38 rutas (no 40), admin de desarrollo sembrado por variable de entorno (U-21), `If-Match` solo en el cierre de revisión y sin invitación en el bloque de autenticación.
 - [[API]]: 38 rutas y bloques de autenticación/usuarios ajustados al SSO; el visto bueno se marca en pausa.
 - [[0012-identidad-y-roles]]: `sesiones_usuario` gana `expira_en` en el SQL de `V13`; sin ella no se puede implementar U-18 (1 h con renovación y 12 h máximo).
-- [[reglas-de-negocio]]: A-23 usa `actualizado_en` y U-21 ya no menciona el reset de contraseña, retirado con U-10 a U-15.
+- [reglas-de-negocio](../../docs/reglas/reglas-de-negocio.md): A-23 usa `actualizado_en` y U-21 ya no menciona el reset de contraseña, retirado con U-10 a U-15.
 
 ## Siguiente
 

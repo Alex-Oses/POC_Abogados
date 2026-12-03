@@ -1,0 +1,45 @@
+# 2026-12-03 · @ia-claude-alex
+
+## Hecho
+- `services/llm.py`: cliente mínimo de Spark AI (API compatible OpenAI, modelo `qwen32`). Quita los bloques `<think>` de Qwen3.
+- Chat: `POST /api/v1/chat` y `GET /api/v1/chat/estado`; widget flotante abajo a la izquierda en todas las pantallas. Si hay documento abierto, lo pasa como contexto (recortado a 24.000 caracteres).
+- Justicia gratuita: `jg.con_ia` pide a Qwen un resumen y los mismos datos en JSON. La IA completa o corrige los datos de las regex; el DNI se vuelve a validar con la letra. Si la IA falla, se quedan las regex y se muestra el aviso.
+- Config: `LLM_URL`, `LLM_API_KEY`, `LLM_MODEL` en `backend/.env.example`. Sin clave no cambia nada.
+- Tests: 2 nuevos en `test_jg.py` (con el LLM simulado).
+
+## Siguiente
+- Probar con la clave real y medir cuánto tarda Qwen en arrancar en frío.
+- Si los expedientes pasan de ~24.000 caracteres, resumir por trozos.
+
+## Bloqueos / preguntas
+- Ver Preguntas abiertas: datos que salen al servidor del instituto.
+
+## Hecho (tarde): preparado para la presentación
+- Revisión de código del cambio de IA y arreglos: la llamada a Qwen va fuera de la transacción (no agota el pool), máximo 2 llamadas a la vez (429 si no), la IA solo rellena datos que las regex no encontraron y se marcan con «IA», números en formato español, tipos raros descartados, uso del chat auditado (`IA_CONSULTA`), errores de Spark sin el HTML del servidor, conversación recortada a 16.000 caracteres.
+- Modelo arrancando (409/502/504): mensaje claro «el modelo se está iniciando».
+- `scripts/arrancar_sin_docker.bat`: portátil Windows sin Docker ni admin (PostgreSQL portátil en `tools/`, datos en `pgdata/`, OCR simulado si no hay Ollama). Probado desde cero en una copia del repo.
+- Servidor: `docker-compose.servidor.yml` pasa `LLM_*`; `.env.example` en la raíz con solo `LLM_API_KEY` por rellenar.
+- Test `test_flujo_completo` arreglado: dependía del número de eventos `queue`.
+- Prueba completa en Docker con Playwright: login, subida, OCR, revisión, JG, chat, anonimizar, exportar, archivo e informes OK. Qwen respondió una vez (29 s); el resto, el servidor de Spark AI daba 502/504 y la app lo mostró bien.
+
+## Bloqueos / preguntas (tarde)
+- El servidor Spark AI del centro no es estable hoy: no se puede contar con la IA en la demo; la app funciona igual sin ella.
+
+## Hecho (servidor)
+- PR #95: `scripts/arrancar_servidor.sh` crea el `.env` de la raíz la primera vez y guarda ahí `LLM_API_KEY` (de la variable de entorno, de `backend/.env` o preguntando). Después arranca `docker-compose.servidor.yml`. Se mergeó sin entrada en la bóveda y el check `vault` falló; esta entrada lo corrige.
+
+## Hecho (prueba en portátil sin Docker)
+- `arrancar_sin_docker.bat` probado de verdad en el portátil de Alex, con OCR real (Ollama). Fallaba al descomprimir PostgreSQL: con Git for Windows en el PATH, `tar.exe` era el GNU tar de Git. Ahora usa `System32\tar.exe` y `curl.exe`, y no vuelve a descargar el zip si la extracción falla. Segundo arranque en 13 s.
+- Causa de los fallos de Qwen en el resumen de JG: el proxy de Spark AI corta a los 60 s sin datos (504). La llamada va ahora en streaming: resumen correcto en 92 s.
+- Si Spark AI falla (timeout, 409, 5xx), la app avisa de que el problema es del servidor de IA del instituto y no de la aplicación: aviso dentro del chat (sin toast de error) y en la tarjeta de JG, en catalán y castellano.
+## Hecho (tablas)
+- Comparado el plan de tablas de Rubén (#100, decisión 0022) con PaddleOCR-VL `Table Recognition:` en 6 casos con tabla conocida. En escaneos torcidos o sin líneas, las vías ligeras dan 0 % y PaddleOCR-VL 89-100 %. Decisión 0023 en **Propuesta**: detector PaddleOCR-VL, resto del plan de 0022 igual.
+- Implementado: `services/tablas.py`, segunda pasada solo en páginas con pinta de tabla (~5 s más), celdas como tramos del texto del OCR, export con `reportlab.Table` y anonimización por celda. Probado con OCR real: nómina 8×5 y IRPF sin líneas 6×3 perfectas en el PDF.
+
+- Con capa de texto se usa primero `pdfplumber` (0,02-0,28 s, sin modelo); si no sirve, PaddleOCR-VL. Dependencia nueva: `pdfplumber>=0.11`.
+
+## Siguiente (tablas)
+- @Rubén: revisar la 0023 frente a tu 0022. Pendiente: dibujar la tabla en el visor (fase 3) y celdas combinadas.
+
+## Hecho (interfaz)
+- Quitado el botón flotante «Guia de la demo» (componente `Guide`, su CSS y los textos ca/es), a petición de Alex.

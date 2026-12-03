@@ -23,3 +23,7 @@ backend/storage/
 # Carpeta personal local (docker-compose): documentos reales
 entrada/
 
+
+# PostgreSQL portátil de scripts/arrancar_sin_docker.ps1
+tools/
+pgdata/

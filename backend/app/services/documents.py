@@ -123,8 +123,11 @@ def _semaforo(resultado: dict) -> str:
 
 
 def _meta_pagina(r: dict) -> dict:
-    return {"contraste_bruto": r["contraste"], "diferencias": r["diferencias"],
+    meta = {"contraste_bruto": r["contraste"], "diferencias": r["diferencias"],
             "tiempo": r["tiempo"], "ancho": r["ancho"], "alto": r["alto"]}
+    if r.get("tablas"):
+        meta["tablas"] = r["tablas"]
+    return meta
 
 
 def progreso(conexion: Connection, documento_id) -> dict:
@@ -134,6 +137,7 @@ def progreso(conexion: Connection, documento_id) -> dict:
     return {"estado": fila["estado"], "total_pages": fila["num_paginas"],
             "pages_done": fila["pages_done"],
             "current_page": fila["pages_done"] + 1 if procesando else None,
+            "elapsed_seconds": fila["elapsed_seconds"],
             "queue_position": fila["queue_position"], "error": ocr_meta.get("error")}
 
 

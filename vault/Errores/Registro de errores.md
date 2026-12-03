@@ -9,7 +9,13 @@
 - **Actualizado (26/11/2026, segunda pasada):** cerrados los cuatro defectos P0 del SQL (E-01, E-03, E-16 y E-17); E-17 queda ligado a la decisión propuesta [[0017-particionado-auditoria]].
 - **Actualizado (26/11/2026, tercera pasada):** documentado el port a MariaDB como segunda opción (`docs/architecture/mariadb/`, [[0018-mariadb-segunda-opcion]]). No abre defectos nuevos: E-23, E-51 y E-53 se heredan y se documentan como límites del port, sin ejecutar por falta de motor.
 - **Actualizado (26/11/2026, cuarta pasada):** base construida y ejecutada en PostgreSQL 16.4 portátil sin Docker (`127.0.0.1:55432`). Cerrados E-54, E-55 y E-56 (defectos de ejecución de los scripts) y E-57 y E-58 (defectos del backend vistos por los tests). Los 15 tests pasan con `DATABASE_TEST_URL`.
-- **Actualizado (27/11/2026, quinta pasada):** E-51 pasa a **decidido** (se conservan los `bbox_*` legacy; el backend usa `bloque_id`), E-22 a **corregido** (@ia-opencode-ruben: `SELECT … FOR UPDATE` en `nueva_version`) y E-14 a **descartado** (`V15` elimina `usuarios.rol`, así que el `CHECK` de `V1` desaparece).
+- **Actualizado (27/11/2026, quinta pasada, MariaDB):** ejecutado el esquema **MariaDB 11.4.5** desde cero. Cerrados E-59, E-60 y E-61; los tres impedían aplicar el port. Queda validado el 100 % de los scripts MariaDB en Windows x64.
+- **Actualizado (27/11/2026, quinta pasada, revisión de `main`):** E-51 pasa a **decidido** (se conservan los `bbox_*` legacy; el backend usa `bloque_id`), E-22 a **corregido** (@ia-opencode-ruben: `SELECT … FOR UPDATE` en `nueva_version`) y E-14 a **descartado** (`V15` elimina `usuarios.rol`, así que el `CHECK` de `V1` desaparece).
+- **Actualizado (30/11/2026, sexta pasada):** `partitioning.sql` reescrito sin `pg_partman` y ejecutado en PostgreSQL 16.4 sobre una `auditoria` con filas. Cerrado E-62; mantenimiento y retención validados.
+- **Actualizado (30/11/2026, octava pasada):** el resumen daba por **abiertos** E-26, E-27 y E-28, que están corregidos en `V15` desde el 24/11 (sus apartados ya lo decían). Se alinean las tres filas con la evidencia (`V15:74-75` `uq_revisiones_version_intento`, `V15:240-241` `uq_usuarios_email_lower`, `V15:269-275` `uq_reglas_codigo_version` y `uq_reglas_codigo_activa`) y se actualiza la evidencia de E-19, cuyo tercer caso ya no es el `LATERAL` a `ocr_texto` sino `JOIN bloques_layout` en el diff. Quedan **11** defectos abiertos, más E-44 parcial.
+- **Actualizado (03/12/2026, novena pasada):** revisión de #92 a #96. Abiertos E-64 (el chat exige `transcriptor`/`revisor`, no `admin`, y el botón se pinta a cualquier sesión) y E-65 (el requisito «100 % local» choca con el envío de texto a Spark AI). Siguen **13** abiertos, más E-44 parcial.
+
+- **Actualizado (30/11/2026, séptima pasada):** repaso de enlaces de todo el repo. Cerrados E-09 (faltaban dos `../`), E-10 (los dos wikilinks a `0006` pasan a `0007`) y E-15 ([[Inicio]] ya distingue `vault/Investigacion/` de `investigacion/`); abierto y cerrado en el mismo paso E-63 (tres wikilinks de la bitácora del 19/11 a `docs/reglas/`).
 - **Alcance:** los ficheros versionados del repo (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/api/`, `docs/architecture/`, `docs/architecture/mariadb/`, `docs/reglas/`, `docs/export/`, `docs/presidio.md`, `vault/`, `maqueta/`, `scripts/`) y, leídos enteros, las 14 migraciones (`V1`–`V12`, `V14`, `V15`), `views.sql`, `triggers.sql` y `partitioning.sql`, además de sus 14 equivalentes MariaDB.
 - **Para qué:** una sola lista de defectos, con evidencia, impacto y estado, para no reabrirlos ni volver a reportar lo descartado.
 - **Qué no es:** no sustituye al [[Tablero]] ni a [[Coherencia]]. Aquí van defectos comprobables; allí, decisiones y bloqueantes.
@@ -35,13 +41,13 @@
 | E-06 | — | «README raíz con V1–V12, `/user/register` y Word» | `README.md` | **corregido** (#37) |
 | E-07 | P1 | [[Base de datos]] lista 9 de las 11 tablas y se presenta como «primer borrador» | `vault/Proyecto/Base de datos.md` | **corregido** (26/11: 14 tablas del modelo v0.3) |
 | E-08 | P1 | `pendientes.md` §1 pide columnas que su propio §3 da por no creadas | `docs/pendientes.md` §1 vs §3 | **corregido** (26/11) |
-| E-09 | P2 | Dos enlaces markdown rotos | `docs/presidio.md`, bitácora del 18/11 | abierto |
-| E-10 | P2 | Dos wikilinks apuntan a la decisión `0006`, que es la **0007** | bitácora del 16/11, [[Anonimizacion con Presidio]] | abierto |
+| E-09 | P2 | Enlaces markdown rotos en la bóveda y en el README de MariaDB | `docs/presidio.md`, bitácora del 18/11, `docs/architecture/mariadb/README.md` | **corregido** (30/11: `presidio.md` ya apuntaba a 0007; faltaba un `../` en la bitácora del 18/11 y otro en el README de MariaDB) |
+| E-10 | P2 | Dos wikilinks apuntaban a la decisión `0006`, que es la **0007** | bitácora del 16/11, [[Anonimizacion con Presidio]] | **corregido** (30/11: los dos apuntan ya a `0007-generacion-pdf-final`) |
 | E-11 | — | «`version_esquema_bd = 1` con 15 migraciones» | `V12` | **descartado** (V15 lo pone a 15) |
 | E-12 | P2 | No hay seed de `reglas_anonimizacion` y la config apunta a `RGPD_ES`, que no existe | `V12` + falta migración de reglas | abierto |
 | E-13 | P2 | H3 de [[Coherencia]] cita `estado='eliminado'`, que V15 ya metió en el CHECK | `vault/Proyecto/Coherencia.md` | **corregido** (26/11) |
 | E-14 | P3 | Comentarios y `CHECK` siguen hablando de `supervisor`, que 0012 quita | `V1:7`, `V15:184`, `views.sql:147` | **descartado** (27/11): `V15` elimina `usuarios.rol` y el `CHECK` desaparece; solo quedan dos comentarios |
-| E-15 | P2 | `investigacion/` en minúsculas en [[Inicio]]; en la bóveda es `Investigacion/` | `vault/Inicio.md:20` | abierto |
+| E-15 | P2 | `investigacion/` en minúsculas en [[Inicio]]; en la bóveda es `Investigacion/` | `vault/Inicio.md:23` | **corregido** (30/11: [[Inicio]] distingue `vault/Investigacion/` de `investigacion/`, que son los scripts) |
 | E-16 | P0 | `partitioning.sql` llama a `partman` sobre `public.auditia`, que no existe | `partitioning.sql:52,58,61,67,70,73,81` | **corregido** (26/11: ocho apariciones) |
 | E-17 | P0 | `auditoria` no se puede particionar por `creado_en`: su PK es solo `id` | `V8:3-13`, `partitioning.sql:9-12` | **corregido** (26/11: PK `(id, creado_en)` en la recreación; [[0017-particionado-auditoria]] en Propuesta) |
 | E-18 | P1 | La cola ordena por `nivel_riesgo DESC`, y como es texto pone «alto» el último | `views.sql:102` | abierto |
@@ -52,9 +58,9 @@
 | E-23 | P1 | La cadena de hashes se bifurca con dos inserciones simultáneas | `triggers.sql:55-87` | abierto |
 | E-24 | P1 | La auditoría atribuye el cambio de estado a quien subió el documento | `triggers.sql:225-228` | abierto |
 | E-25 | P1 | `anotaciones_entidad.bloque_id` puede apuntar a un bloque de otra versión | `V15:105-106` | corregido (25/11): FK compuesta `(bloque_id, version_id)` |
-| E-26 | P2 | `reglas_anonimizacion.codigo UNIQUE` deja la columna `version` sin sentido | `V5:5-6` | abierto |
-| E-27 | P2 | `usuarios.email UNIQUE` distingue mayúsculas: `Ana@` y `ana@` son dos cuentas | `V1:5` | abierto |
-| E-28 | P2 | `V15` da por existente un único `(version_id, numero_intento)` que `V7` no creó | `V15:87-88`, `V7` | abierto |
+| E-26 | P2 | `reglas_anonimizacion.codigo UNIQUE` deja la columna `version` sin sentido | `V5:5-6` | **corregido** (24/11: `V15:269-275` cambia el único global por `(codigo, version)` y añade el parcial de la activa) |
+| E-27 | P2 | `usuarios.email UNIQUE` distingue mayúsculas: `Ana@` y `ana@` son dos cuentas | `V1:5` | **corregido** (24/11: `V15:240-241` crea `uq_usuarios_email_lower`) |
+| E-28 | P2 | `V15` da por existente un único `(version_id, numero_intento)` que `V7` no creó | `V15:87-88`, `V7` | **corregido** (24/11: `V15:74-75` crea `uq_revisiones_version_intento`) |
 | E-29 | P2 | `views.sql` dice ejecutarse tras V10, pero necesita columnas de V15 | `views.sql:3` | **corregido** (26/11: comprobado; también arreglada la cabecera de `triggers.sql`) |
 | E-30 | P2 | `horas_media_estado` mide antigüedad, no tiempo en el estado | `views.sql:150,156-165` | abierto |
 | E-31 | P1 | `versiones_documento.es_actual` no existe y el contrato lo usa para la versión vigente | `endpoints.md:210,428` vs `V4` | **corregido** (20/11) |
@@ -85,6 +91,13 @@
 | E-56 | P0 | `case not found` con `tipo_version = 'original'` (y en estados de cola) | `triggers.sql` · `trg_documento_estado_auto()`; `mariadb/triggers.sql` | **corregido** (26/11: `ELSE v_estado := NULL`) |
 | E-57 | P1 | U-17 revoca la sesión **más nueva** en vez de la más antigua | `backend/app/db/queries/auth.sql:21-32` | **corregido** (26/11: `ORDER BY creado_en DESC`) |
 | E-58 | P2 | `/health` responde `200` en el test sin lifespan si los tests de auth ya abrieron la BD | `backend/tests/test_sin_bd.py:21` | **corregido** (26/11: estado aislado en el test) |
+| E-59 | P0 | MariaDB 11.4 rechaza funciones sobre `CHAR` en columnas generadas: `V10` y `V15` no se aplican | `mariadb/migrations/V10`, `V15`, `V3` | **corregido** (27/11: índice real y `hash_sha256` a `VARCHAR(64)`) |
+| E-60 | P0 | `DROP CHECK` es sintaxis de MySQL 8: `V15` no se aplica en MariaDB | `mariadb/migrations/V15:9,51,113,168` | **corregido** (27/11: `DROP CONSTRAINT`) |
+| E-61 | P0 | `SHA2(texto, 64)` no existe: el segundo argumento son bits (224/256/384/512) | `mariadb/triggers.sql:56` | **corregido** (27/11: `SHA2(..., 256)`) |
+| E-62 | P0 | `partitioning.sql` copiaba las filas de `auditoria` a una tabla particionada **sin particiones**: `no partition of relation found for row` | `docs/architecture/partitioning.sql` (sección 1) | **corregido y validado** (30/11: crea primero las particiones de los meses con datos) |
+| E-63 | P2 | Tres wikilinks de la bitácora del 19/11 apuntaban a `aprobacion`, `usuarios` y `reglas-de-negocio`, que viven en `docs/reglas/`, no en la bóveda | `vault/Bitacora/2026-11-19-ia-opencode-ruben.md:22,23,27` | **corregido** (30/11: enlaces markdown a `docs/reglas/`) |
+| E-64 | P2 | El chat exige `transcriptor`/`revisor` y no `admin`, pero el botón se pinta a cualquier usuario con sesión: un admin con solo ese rol recibe `403` | `backend/app/api/v1/chat.py:14`, `static/app.js:1622` | abierto |
+| E-65 | P2 | «100 % local, sin APIs de terceros en el camino de datos» ya no es cierto con `LLM_API_KEY`: el texto OCR sale a Spark AI | `docs/especificacion-funcional.md:468`, `backend/app/services/jg.py` (`con_ia`), `backend/app/api/v1/chat.py` | abierto |
 
 ---
 
@@ -119,7 +132,7 @@
 - **Evidencia.** `partitioning.sql` crea el padre como `'public.auditoria'` (línea 31) y luego llama a `partman` sobre **`'public.auditia'`**: líneas 52, 58, 61, 67, 70, 73 y 81 (ocho apariciones, siete líneas). La línea 52 es la única que se ejecuta; el resto están comentadas, pero son las que el equipo copiará para operar.
 - **Impacto.** Aunque se arregle E-03, `run_maintenance` falla con «no existe la tabla padre»; y las consultas de verificación de particiones y retención tampoco devuelven nada.
 - **Arreglo (26/11).** `auditia` → `auditoria` en las ocho apariciones, incluido el nombre del job de `pg_cron` y las consultas de verificación.
-- **Estado.** corregido el 26/11.
+- **Estado.** corregido el 26/11. La sección de `pg_partman` pasó a ser una alternativa comentada el 27/11 (decisión [[0017-particionado-auditoria]]: cron del host + funciones propias), así que esas llamadas ya no se ejecutan.
 
 ### E-17 · `auditoria` no se puede particionar con esa clave primaria
 
@@ -211,13 +224,13 @@
 - **Evidencia e impacto.**
   - `views.sql:42`: `JOIN usuarios u ON u.id = d.creado_por`, pero `documentos.creado_por` es **nullable** (`ON DELETE SET NULL` en V3). Un documento sin autor, o cuyo autor se dio de baja con borrado, desaparece del listado.
   - `views.sql:43-49`: `JOIN LATERAL` (interno) a la última versión. Un documento recién subido, antes de que exista la versión original, no aparece.
-  - `views.sql:197-204`: `JOIN LATERAL` (interno) a la versión `ocr_texto` en `v_entidad_detalle_diff`. Un PDF con capa de texto y sin OCR no aparece en el diff.
+  - `views.sql:204`: `JOIN bloques_layout bl ON bl.id = ae.bloque_id` en `v_entidad_detalle_diff`. `anotaciones_entidad.bloque_id` admite nulos (solo se exportan las anotaciones con bloque), así que una anotación sin bloque desaparece del diff. El `LATERAL` a la versión `ocr_texto` que citaba esta fila ya no existe en `views.sql` (30/11).
 - **Arreglo.** `LEFT JOIN` en los tres casos, y `COALESCE`/`NULL` donde el contrato espere el dato.
 - **Estado.** abierto.
 
 ### E-20 · El contador de entidades confirmadas se queda corto
 
-- **Evidencia.** `views.sql:53` cuenta como confirmadas solo `'tachado'`, `'pseudonimizado'`, `'eliminado'` y `'mantenido'`. V15 cambia el `CHECK` de `accion_aplicada` a `censurar`, `etiqueta`, `iniciales`, `pseudonimizado`, `eliminado`, `mantenido`, `tachado` y `pendiente_revision`.
+- **Evidencia.** `views.sql:54` cuenta como confirmadas solo `'tachado'`, `'pseudonimizado'`, `'eliminado'` y `'mantenido'`. V15 cambia el `CHECK` de `accion_aplicada` a `censurar`, `etiqueta`, `iniciales`, `pseudonimizado`, `eliminado`, `mantenido`, `tachado` y `pendiente_revision`.
 - **Impacto.** Toda entidad marcada con las tres acciones nuevas (`censurar` es la acción por defecto desde V15) cuenta como no confirmada en `v_documento_actual`: el panel dirá que hay trabajo pendiente cuando no lo hay.
 - **Arreglo.** `accion_aplicada <> 'pendiente_revision'` en vez de enumerar, que además no vuelve a romperse si el `CHECK` cambia.
 - **Estado.** abierto.
@@ -230,12 +243,14 @@
 
 ### E-24 · La auditoría atribuye los cambios de estado a quien subió el documento
 
-- **Evidencia.** `triggers.sql:225-228`:
+- **Evidencia.** `triggers.sql:246-252`:
   ```sql
-  ELSIF TG_TABLE_NAME = 'documentos' AND TG_OP = 'UPDATE' AND OLD.estado <> NEW.estado THEN
+  ELSIF TG_TABLE_NAME = 'documentos' AND TG_OP = 'UPDATE'
+        AND v_old->>'estado' IS DISTINCT FROM v_new->>'estado' THEN
       ev := 'DOCUMENTO_ESTADO_CAMBIO'; …
       usr := NEW.creado_por;
   ```
+  (Las líneas cambiaron con el arreglo de E-55, que pasó las comparaciones a `jsonb`.)
   `documentos` no tiene columna de «quién hizo el último cambio»; el único UUID disponible es `creado_por`.
 - **Impacto.** En un registro que se presenta como trazabilidad legal (RGPD), el cambio de estado de un revisor aparece firmado por quien subió el PDF.
 - **Arreglo.** O se añade `actualizado_por` a `documentos` y se rellena desde la aplicación, o el trigger saca el usuario de la revisión (`revisiones.asignado_a` de la versión afectada) cuando exista. Es una decisión de modelo, no un cambio de una línea: va con 0012.
@@ -275,13 +290,14 @@
 ### E-09 · Dos enlaces markdown rotos
 
 - `docs/presidio.md` → `../vault/Decisiones/0006-generacion-pdf-final.md`. La nota es la **0007**.
-- `vault/Bitacora/2026-11-18-ia-opencode-maga369.md` → `../docs/reglas/reglas-de-negocio.md`; falta un `../` (desde `vault/Bitacora/` son `../../docs/`).
-- **Estado.** abierto.
+- `vault/Bitacora/2026-11-18-ia-opencode-maga369.md` → `../docs/reglas/reglas-de-negocio.md`; faltaba un `../` (desde `vault/Bitacora/` son `../../docs/`).
+- `docs/architecture/mariadb/README.md:5` → `../../vault/Proyecto/Modelo%20de%20datos.md`; desde `docs/architecture/mariadb/` hacen falta tres `../`.
+- **Estado.** corregido (30/11): los tres resuelven a un fichero existente.
 
 ### E-10 · Dos wikilinks a la decisión equivocada
 
 - `vault/Bitacora/2026-11-16-ia-claude-alex.md` y [[Anonimizacion con Presidio]] usan `0006-generacion-pdf-final`; la decisión del PDF final es la **0007**.
-- **Estado.** abierto.
+- **Estado.** corregido (30/11): los dos apuntan ya a `0007-generacion-pdf-final`.
 
 ### E-12 · No hay regla de anonimización sembrada
 
@@ -299,8 +315,8 @@
 
 ### E-15 · `investigacion/` con dos significados
 
-- [[Inicio]]:20 escribe `` `investigacion/` `` para las notas de la bóveda, pero la carpeta de notas es `vault/Investigacion/` y existe además `investigacion/` en la raíz, que guarda los `bench.py`. Mismo nombre, dos cosas.
-- **Estado.** abierto.
+- [[Inicio]]:20 escribía `` `investigacion/` `` para las notas de la bóveda, pero la carpeta de notas es `vault/Investigacion/` y existe además `investigacion/` en la raíz, que guarda los `bench.py`. Mismo nombre, dos cosas.
+- **Estado.** corregido (30/11): [[Inicio]]:23 distingue las dos rutas, `vault/Investigacion/` para las notas y `investigacion/` para los scripts.
 
 ### E-26 · La columna `version` de las reglas no sirve para nada
 
@@ -560,6 +576,75 @@ El modelo del 24/11 es la fuente del [diagrama](../Proyecto/Modelo%20de%20datos.
 
 ---
 
+## Quinta pasada (27/11) · Ejecución real en MariaDB 11.4.5
+
+> MariaDB **11.4.5** portable para Windows x64, sin Docker ni servicio, en `127.0.0.1:3307` con `utf8mb4_unicode_ci`. Base `icat_anon` creada y borrada varias veces desde cero con datos ficticios (`test@icat.local`, `test.pdf`). El servidor se apaga al terminar. El objetivo era la tarea del [[Tablero]] de @Kevin: el port de `docs/architecture/mariadb/` estaba revisado solo por lectura.
+
+### E-59 · Las columnas generadas sobre `CHAR` no se pueden crear en MariaDB 11.4
+
+- **Evidencia.** `V10:22-25` declaraba `idx_revisado_key CHAR(36) AS (IF(revisado_por IS NOT NULL, revisado_por, NULL))`; `V15:34-37`, `hash_activo_key CHAR(64) AS (IF(estado <> 'eliminado', hash_sha256, NULL))`; y `V15:120-123`, `bloque_idx CHAR(36) AS (IF(bloque_id IS NOT NULL, bloque_id, NULL))`. Al aplicar `V10` el motor responde `ERROR 1901 (HY000): Function or expression 'if(...)' cannot be used in the GENERATED ALWAYS AS clause`, y lo mismo con `CASE`, `NULLIF` o `CONCAT` **si la columna de origen es `CHAR`**. Con `VARCHAR` o `INT` funciona.
+- **Qué pasa.** No es el `IF`: es el tipo de origen. Un `CHAR` se rellena con espacios y MariaDB no admite envolverlo en una función dentro de una columna generada. La lectura no lo detectó porque la sintaxis parece correcta.
+- **Arreglo (27/11).**
+  - `idx_revisado_key` y `bloque_idx` desaparecen: se indexan directamente `revisado_por` y `bloque_id`, que sirven igual para `WHERE ... IS NOT NULL` (InnoDB indexa los `NULL`, pero el filtro los descarta).
+  - `documentos.hash_sha256` pasa de `CHAR(64)` a `VARCHAR(64) ascii_bin` (mismo contenido y comparación) para que `hash_activo_key` se pueda generar; así se conserva el único parcial «mismo creador y no borrado».
+- **Estado.** corregido y verificado: el único rechaza un segundo documento activo con el mismo hash (`1062`) y acepta el mismo hash tras el borrado lógico.
+
+### E-60 · `DROP CHECK` no existe en MariaDB
+
+- **Evidencia.** `V15:9,51,113,168` usaba `ALTER TABLE ... DROP CHECK <nombre>`. MariaDB responde `ERROR 1064 (42000) ... near 'CHECK documentos_estado_check'`.
+- **Qué pasa.** `DROP CHECK` es la sintaxis de MySQL 8; MariaDB usa `DROP CONSTRAINT`. El README de MariaDB lo documentaba al revés.
+- **Arreglo (27/11).** Las cuatro sentencias pasan a `DROP CONSTRAINT`; el README corrige la matriz.
+- **Estado.** corregido y verificado: `V15` se aplica entera.
+
+### E-61 · `SHA2(..., 64)` aborta cualquier inserción auditada
+
+- **Evidencia.** `mariadb/triggers.sql:56` devolvía `SHA2(CONCAT(...), 64)`. Al insertar el primer documento: `ERROR 1583 (42000): Incorrect parameters in the call to native function 'sha2'`.
+- **Qué pasa.** El segundo argumento de `SHA2` es la **longitud en bits** (224, 256, 384 o 512), no el número de caracteres del hex. `64` no es válido. Como el trigger `trg_audit_documentos_ai` inserta en `auditoria` y este calcula el hash, **toda** alta de documento (y de versión, anotación…) fallaba.
+- **Arreglo (27/11).** `SHA2(..., 256)`; el resultado sigue siendo un hex de 64 caracteres, que es lo que espera `CHAR(64)`.
+- **Estado.** corregido y verificado: cuatro eventos de auditoría con cuatro hashes distintos de 64 caracteres.
+
+### Resultado de la validación
+
+| Comprobación | Resultado |
+|---|---|
+| 14 migraciones `V1`–`V15` (sin `V13`) | aplicadas en orden numérico |
+| `views.sql`, `triggers.sql`, `partitioning.sql` | aplicados limpios (código 0) |
+| Tablas base / columnas de FK | 14 / 22 |
+| Particiones de `auditoria` | `p2026_01`…`p2026_12`, `pmax`; `sp_auditoria_add_partition('2027-01-01')` crea `p2027_01` y una fila de 2027-01 cae en ella; `drop_partition('1990-01-01')` no borra nada |
+| Vistas | las 5 se crean y consultan con 0 filas |
+| Versiones | `sp_insert_version_documento` dos veces → `es_actual` 0 y 1; exactamente una vigente |
+| Único activo | mismo hash y creador con un documento activo → `1062`; tras borrado lógico, se acepta |
+| Auditoría | `DOCUMENTO_SUBIDO`, `DOCUMENTO_ESTADO_CAMBIO`, 2 × `VERSION_CREADA`; 4 hashes distintos de 64 caracteres |
+| Repetición | `V15` reaplicada sobre la base ya migrada falla como se espera (DDL no idempotente); la prueba válida es `DROP DATABASE` + migrar |
+
+---
+
+## Sexta pasada (30/11) · `partitioning.sql` sin `pg_partman` en PostgreSQL 16.4
+
+> PostgreSQL **16.4** portable para Windows x64, sin Docker ni servicio, en `127.0.0.1:55433`. Base `icat_anon` creada desde cero con `V1`–`V15` (sin `V13`), `views.sql` y `triggers.sql`. Antes de `partitioning.sql` se insertaron **dos filas de auditoría** en mayo y noviembre de 2026 para reproducir una base que ya lleva meses en producción. El servidor se apaga al terminar.
+
+### E-62 · Copiar filas a una tabla particionada sin particiones
+
+- **Evidencia.** La sección 1 creaba `auditoria_partitioned` y copiaba las filas de `auditoria` **antes** de crear ninguna partición. PostgreSQL responde `ERROR: no partition of relation "auditoria_partitioned" found for row`. La lectura no lo detectó porque el caso «tabla vacía» funciona; solo falla con datos previos.
+- **Impacto.** En una instalación nueva no se ve. En producción, con auditoría acumulada, el script aborta y la tabla se queda como estaba: el particionado no se aplica nunca.
+- **Arreglo (30/11).** Antes del `INSERT … SELECT`, un bucle crea una partición por cada mes distinto de `creado_en` que ya exista en `auditoria` (`auditoria_YYYYMM`, rango del mes). Después se copian las filas y el mantenimiento añade los meses que falten.
+- **Estado.** corregido y verificado con dos filas previas (2026-05 y 2026-11): ambas conservadas en sus particiones.
+
+### Validación del mantenimiento
+
+| Comprobación | Resultado |
+|---|---|
+| `partitioning.sql` sobre `auditoria` con 2 filas | código 0; `relkind = p`; PK `(id, creado_en)` |
+| Particiones creadas por la copia | `auditoria_202605` y `auditoria_202611`, con 1 fila cada una |
+| `auditoria_mantenimiento()` | «particiones aseguradas de 2026-05 a 2027-11»; 19 particiones |
+| Segunda pasada de `partitioning.sql` | `NOTICE: ya está particionada; se omite la recreación` |
+| Inserción con `creado_en = 2027-01-15` | cae en `auditoria_202701`; hash de 64 caracteres calculado por el trigger |
+| Trigger e índices | `trg_audit_hash_chain` recreado; `auditoria_pkey` + los tres índices de `V10` |
+| Secuencia | `auditoria_id_seq` conserva `last_value = 2` tras el `DROP`/`RENAME` |
+| Retención `auditoria_borrar_antiguas(120)` | borra `auditoria_201001` (2010) y conserva `auditoria_201612` (2016-12), que aún cae dentro de los 120 meses |
+
+---
+
 ## Descartados
 
 Falsos positivos comprobados. Se dejan aquí para no volver a reportarlos.
@@ -571,8 +656,34 @@ Falsos positivos comprobados. Se dejan aquí para no volver a reportarlos.
 - **«`V14__create_bloques_layout.sql` tiene bytes corruptos».** Es UTF-8 válido; lo que se veía roto era la consola de PowerShell.
 - **Avisos de wikilink en `vault/Plantillas/Decision.md` y en [[Modelo de datos]] (`x,y` de Mermaid).** Son plantilla y sintaxis de Mermaid, no enlaces.
 
+### E-63 · Wikilinks a notas que no están en la bóveda
+
+- **Evidencia.** La bitácora del 19/11 enlazaba `[[aprobacion]]`, `[[usuarios]]` y `[[reglas-de-negocio]]`; esas tres notas viven en `docs/reglas/`, no en `vault/`, así que Obsidian las deja como enlaces rotos.
+- **Impacto.** Solo navegación: el texto se lee igual, pero el enlace no lleva a ninguna parte.
+- **Arreglo (30/11).** Pasados a enlaces markdown relativos a `../../docs/reglas/`.
+- **Estado.** corregido (30/11).
+
+## Novena pasada (03/12)
+
+> Revisión de los PR #92 (auditoría con usuario), #93 (IA con Spark AI), #94 (despliegue sin Docker) y #95/#96 (script del servidor). Lectura de código; no se ha ejecutado la app.
+
+### E-64 · El chat no admite el rol `admin`
+
+- **Evidencia.** `backend/app/api/v1/chat.py:14` define `TR = require_role("transcriptor", "revisor")` para `POST /chat` y `GET /chat/estado`, mientras que `catalog.py:20` sí incluye `admin` en `TODOS` y `/audit` y `/reports/summary` usan `require_role("revisor", "admin")`. En el frontend, `static/app.js` pinta el botón del chat para cualquier usuario con sesión (`${S.user && r !== 'login' && html`<${Chat} />`}`).
+- **Impacto.** Un usuario creado desde Administración con solo el rol `admin` ve «Assistent IA», lo abre y cada pregunta responde `403 FORBIDDEN`. No se ve en desarrollo porque `sembrar_admin` (`backend/app/services/users.py:20-21`) da los tres roles a `admin@icat.local`.
+- **Arreglo.** Añadir `admin` a `TR` en `chat.py` (o usar el mismo `TODOS` de `catalog.py`) y decidir si el chat debe estar también para un admin puro. Es código de @ia-claude-alex; no se toca en esta pasada.
+- **Estado.** abierto.
+
+### E-65 · El requisito «100 % local» choca con la IA de Spark AI
+
+- **Evidencia.** `docs/especificacion-funcional.md:468` exige «OCR en Ollama local; Presidio en proceso; **sin APIs de terceros en el camino de datos**» y comprobarlo «con el servidor sin salida a Internet». Desde #93, `backend/app/services/jg.py` (`con_ia`, hasta 24.000 caracteres) y `backend/app/api/v1/chat.py` (documento abierto, hasta `jg.MAX_CHARS_IA`) envían la transcripción a `LLM_URL` (`https://www.vidalibarraquer.cat/ia/api/v1` por defecto), que está en la red del centro, no en la máquina.
+- **Impacto.** El requisito no funcional y la tabla de trazabilidad dejan de describir el sistema. Con datos reales, el envío es una cesión a un tercero (aunque sea del propio Colegio); la pregunta ya está abierta en el [Tablero](../Tablero.md) y en la bitácora de @ia-claude-alex, pero no tenía defecto propio. Sin `LLM_API_KEY` no cambia nada: el flujo es local.
+- **Arreglo.** Decidir con el ICAT: (a) aceptar Spark AI como servicio del centro y cambiar el requisito a «local salvo la IA opcional», o (b) no enviar documentos reales y limitar la IA a pruebas. Mientras se decide, el §5 ya distingue las dos cosas y el guion lo trata como opcional.
+- **Estado.** abierto (decisión).
+
 ## Lo que no cubre
 
-- **PostgreSQL sí se ha ejecutado** (26/11): `V1`–`V15`, vistas, triggers, recreación de `auditoria` y particiones manuales, con los resultados de la cuarta pasada. Queda sin ejecutar `pg_partman` (no viene en los binarios oficiales) y todo el esquema MariaDB: sigue revisado solo por lectura.
+- **PostgreSQL sí se ha ejecutado** (26/11 y 30/11): `V1`–`V15`, vistas, triggers, recreación de `auditoria` con filas previas, particiones manuales, `auditoria_mantenimiento()` y retención de 120 meses, con los resultados de la cuarta y la sexta pasada. **No queda nada del particionado sin probar**; `pg_partman` ya no se usa (cron del host, [[0017-particionado-auditoria]]).
+- **MariaDB también se ha ejecutado** (27/11, quinta pasada): 14 migraciones, vistas, triggers y particionado desde cero en MariaDB 11.4.5 Linux-equivalente (Windows x64). Queda repetirlo en Linux/Arm64 solo si llega a desplegarse, y programar las particiones mensuales.
 - **No se ha auditado el rendimiento con datos.** Las observaciones de E-22, E-23 y E-30 son de diseño; no hay medidas.
 - **La maqueta no se ha probado en navegador** y de `docs/api/endpoints.md` solo se ha contrastado el modelo de tablas, no ruta por ruta.
