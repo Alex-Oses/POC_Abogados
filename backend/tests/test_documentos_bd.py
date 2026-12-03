@@ -92,7 +92,8 @@ def test_flujo_completo(usuario):
         eventos = [json.loads(linea) for linea in r.text.splitlines()]
         assert [e["type"] for e in eventos if e["type"] != "queue"] == ["start"] + ["page"] * 6 + ["done"], eventos[-1]
         doc_id = eventos[-1]["id"]
-        assert eventos[6]["estado"] == "ilegible" and eventos[6]["texto"] == ""
+        paginas = [e for e in eventos if e["type"] == "page"]  # los eventos "queue" varían con la cola
+        assert paginas[5]["estado"] == "ilegible" and paginas[5]["texto"] == ""
 
         paginas = cliente.get(f"/api/v1/documents/{doc_id}/pages", headers=h).json()["items"]
         assert [p["estado"] for p in paginas][-1] == "ilegible"

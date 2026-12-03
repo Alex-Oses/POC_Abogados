@@ -112,6 +112,18 @@ docker inspect -f '{{.Name}} · {{index .Config.Labels "com.docker.compose.proje
 
 Dentro de la red de Docker esos números no cambian: la app siempre habla con `db:5432` y escucha en su `8000`.
 
+## Portátil sin Docker
+
+Para un Windows sin Docker ni permisos de administrador: doble clic en `scripts\arrancar_sin_docker.bat` (o `arrancar_sin_docker.bat mock` para forzar el OCR simulado).
+
+- Solo pide Python 3.12 (`winget install Python.Python.3.12 --scope user` si falta).
+- La primera vez descarga PostgreSQL 16 portátil (zip oficial de EDB, ~370 MB) a `tools\`, crea la base en `pgdata\` (solo escucha en 127.0.0.1) y aplica las migraciones igual que `backend/db/init.sh`. Las dos carpetas están en `.gitignore`.
+- Crea el venv, instala el backend y el modelo de spaCy, y crea `backend\.env` con claves aleatorias si no existe.
+- Sin Ollama (o sin el modelo) arranca con `OCR_MOCK=1` y lo avisa. Si falta `LLM_API_KEY`, avisa pero arranca.
+- Puertos: `set PUERTO=8001` / `set PG_PUERTO=5434` antes del doble clic. Si el 5432 está ocupado usa el 5433 solo para ese proceso, sin tocar `backend\.env`.
+- Imprime URL, usuario y contraseña y abre el navegador. Ctrl+C para la app y PostgreSQL.
+- Empezar de cero: borra `pgdata\` (los datos) o `tools\` (los binarios).
+
 ## Probarlo sin SharePoint (carpeta de entrada local)
 
 SharePoint no hace falta para probar la entrada automática: si `SHAREPOINT_*` está vacío, la app usa `CARPETA_ENTRADA` con el mismo código (`Local` en `services/sharepoint.py`) y el mismo resultado.

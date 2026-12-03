@@ -7,9 +7,13 @@ from app.db.pool import tx
 from app.db.queries import SQL
 
 
-def connection(request: Request):
+def bd_disponible(request: Request) -> None:
     if not getattr(request.app.state, "bd_disponible", False):
         raise AppError("BD_NO_DISPONIBLE", "La base de datos no está disponible", 503)
+
+
+def connection(request: Request):
+    bd_disponible(request)
     with tx() as conexion:
         yield conexion
 

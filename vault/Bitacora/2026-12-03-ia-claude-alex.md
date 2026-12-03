@@ -13,3 +13,14 @@
 
 ## Bloqueos / preguntas
 - Ver Preguntas abiertas: datos que salen al servidor del instituto.
+
+## Hecho (tarde): preparado para la presentación
+- Revisión de código del cambio de IA y arreglos: la llamada a Qwen va fuera de la transacción (no agota el pool), máximo 2 llamadas a la vez (429 si no), la IA solo rellena datos que las regex no encontraron y se marcan con «IA», números en formato español, tipos raros descartados, uso del chat auditado (`IA_CONSULTA`), errores de Spark sin el HTML del servidor, conversación recortada a 16.000 caracteres.
+- Modelo arrancando (409/502/504): mensaje claro «el modelo se está iniciando».
+- `scripts/arrancar_sin_docker.bat`: portátil Windows sin Docker ni admin (PostgreSQL portátil en `tools/`, datos en `pgdata/`, OCR simulado si no hay Ollama). Probado desde cero en una copia del repo.
+- Servidor: `docker-compose.servidor.yml` pasa `LLM_*`; `.env.example` en la raíz con solo `LLM_API_KEY` por rellenar.
+- Test `test_flujo_completo` arreglado: dependía del número de eventos `queue`.
+- Prueba completa en Docker con Playwright: login, subida, OCR, revisión, JG, chat, anonimizar, exportar, archivo e informes OK. Qwen respondió una vez (29 s); el resto, el servidor de Spark AI daba 502/504 y la app lo mostró bien.
+
+## Bloqueos / preguntas (tarde)
+- El servidor Spark AI del centro no es estable hoy: no se puede contar con la IA en la demo; la app funciona igual sin ella.
