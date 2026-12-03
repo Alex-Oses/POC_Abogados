@@ -277,7 +277,8 @@ básicos (solicitante, DNI validado, ingresos, procedimiento, domicilio). Debe l
 
 **Qué debe hacer.** Detectar los datos personales por categoría y sustituirlos con la forma elegida:
 **censurar** (por defecto), borrar, tachar, etiqueta, seudónimo o iniciales. El revisor puede revisar
-cada anotación, añadir un falso negativo y decidir las pendientes. Categorías de menores y salud
+cada anotación, añadir un falso negativo, corregir el motivo de una detección o descartarla, y decidir
+las pendientes. Categorías de menores y salud
 siempre activas; personas jurídicas y matrículas, desactivadas por defecto.
 
 **Reglas.** 0004, 0006, A-03, A-09, I1, I2. Presidio con `es_core_news_md` (decisión del 27/11).
@@ -291,14 +292,18 @@ curl -s -X POST "$BASE/documents/$ID/anonymize" -H "Authorization: Bearer $TOKEN
 
 curl -s "$BASE/documents/$ID/annotations?pendientes=true" -H "Authorization: Bearer $TOKEN"
 curl -s -X PATCH "$BASE/annotations/$ANOT" -H "Authorization: Bearer $TOKEN" \
-     -H 'Content-Type: application/json' -d '{"accion":"aceptar"}'
+     -H 'Content-Type: application/json' \
+     -d '{"decision_revisor":"confirmado","accion_aplicada":"censurar"}'
+# para corregir el motivo, añadir "categoria_id"; para descartarla: DELETE /annotations/$ANOT
 ```
 
 1. El texto anonimizado sustituye DNI/NIE, IBAN, nombre, teléfono, correo y dirección; las palabras de
    la lista de ignorados (`JUSTICIA`, `JUTJAT`, `IBAN`…) no se tapan.
 2. `modo=borrar` deja el texto sin el dato; `tachar` avisa de que **no** anonimiza.
 3. Una anotación pendiente impide aprobar (`422 ANOTACIONES_PENDIENTES`) y exportar.
-4. **No hay tabla de seudónimos** (E-38): el seudónimo es coherente dentro del documento, no entre
+4. `PATCH` con `categoria_id` recalcula la sustitución con el código nuevo, y `DELETE` descarta la
+   anotación; ambos exigen la revisión `en_proceso` (`409` si ya está cerrada) y quedan auditados.
+5. **No hay tabla de seudónimos** (E-38): el seudónimo es coherente dentro del documento, no entre
    documentos. No se promete lo contrario en la demo.
 
 ---
@@ -491,14 +496,18 @@ proveedor, credenciales, límites y qué se registra (destinatario, asunto, hash
 Las pruebas marcadas `bd` necesitan `DATABASE_TEST_URL` con `V1`–`V15` aplicadas; el resto corre sin
 base de datos.
 
-## 7. Guion de comprobación para la demo del 02/12
+## 7. Guion de comprobación de la demo
+
+> Actualizado el 03/12 con lo que dejó #89 (tramos por bloque, corrección y borrado de entidades, cola
+> de OCR). El guion del 02/12 se escribió antes de ese PR: el flujo es el mismo, pero han cambiado el
+> panel de anonimización y la cola.
 
 **Antes de la demo**
 
 1. `git pull` y después `docker compose up -d --build --force-recreate` (o el arranque del servidor, ver
    [`docs/GUIA_SERVIDOR.md`](GUIA_SERVIDOR.md)); esperar a `GET /health` → `{"estado":"ok"}`. Sin
    `--build --force-recreate` se reutiliza la imagen anterior y no entran los cambios de backend
-   (#86, #87, #88).
+   (#86, #87, #88, #89).
 2. **Acceso**: el SSO del ICAT sigue **en pausa** (falta que el ICAT registre la aplicación OIDC), así
    que la demo entra con la cuenta de desarrollo `admin@icat.local` y la contraseña de `backend/.env`
    (`grep -E '^ADMIN' backend/.env`; la imprime `scripts/arrancar_docker.sh` al arrancar). No se promete
@@ -507,7 +516,8 @@ base de datos.
    en `backend/.env` transcribe desde la capa de texto del PDF y deja recorrer el flujo completo. Comprobar
    además que `es_core_news_md` está instalado (si falta, Presidio no ve personas).
 4. `cd backend && pytest -q`: sin BD deben pasar las pruebas que no la necesitan; con `DATABASE_TEST_URL`,
-   las de base. En `main` hoy son 33 en verde y 12 de BD saltadas.
+   las de base. El 02/12 eran 33 en verde con 12 de BD saltadas; #89 añade cuatro pruebas sin BD
+   (`test_anonymize_sin_bd.py`) que no se han vuelto a ejecutar en esta máquina (falta `fastapi`).
 5. Tener a mano los PDF ficticios de [`pruebas/`](../pruebas/README.md), sobre todo el 08 (expediente
    completo), el 10 (página ilegible) y el 17 (no es PDF).
 6. Dejar vacía la carpeta personal: se crea con el nombre del usuario y lo pone el servidor, el nombre que
@@ -519,15 +529,17 @@ base de datos.
 |---|---|---|
 | 1 | Acceso con la cuenta de desarrollo (SSO en pausa) | Entra y ve la bandeja |
 | 2 | Subir el expediente 08 | Contadores y semáforo por página |
-| 3 | Transcripción en directo | Progreso real y página ilegible que no se transcribe |
+| 3 | Transcripción en directo | Progreso real y página ilegible que no se transcribe; la **cola de OCR** de la safata con posición, páginas, tiempo en proceso y restante (#89) |
 | 4 | Revisión | Avisos marcados, imagen y texto sincronizados, validar página; **añadir a mano** un dato que el detector no vio: marcar el tramo, elegir categoría y «Añadir» (#88) |
 | 5 | Justicia gratuita | Lista de documentos, «Orientativo, no vinculante» |
-| 6 | Anonimización | Cambiar de modo, tapar/destapar, ficha del dato |
+| 6 | Anonimización | Un solo modo para todo el documento, tapar/destapar, ficha del dato; pulsar una entidad de la lista la carga para **cambiar el motivo**, guardar o **eliminarla** (#89) |
 | 7 | Exportación | Confirmación obligatoria, PDF sin el escaneo, auditoría |
 | 8 | Archivo | Búsqueda por texto y por DNI |
 
-> El tramo manual de #88 se ha validado de forma estática (`node --check`, `ruff`, 33 pruebas): conviene
-> probarlo en el ensayo antes de enseñarlo, sobre todo que el PDF final aplique la sustitución.
+> El tramo manual (#88) y la corrección/borrado de entidades (#89) se han validado de forma estática
+> (`node --check`, `ruff`, pruebas sin BD): conviene recorrerlos en el ensayo antes de enseñarlos, sobre
+> todo que el PDF final aplique la sustitución del tramo manual. Ya **no** existen el selector de modo por
+> tramo ni el campo «Sustituir por»: el modo es el de arriba y la sustitución la genera el backend.
 
 **Frase que no se debe decir**: que la herramienta decide sobre justicia gratuita, que borra píxeles
 del escaneo (el PDF se reconstruye sin imagen) o que los seudónimos son estables entre documentos.
