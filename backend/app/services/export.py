@@ -13,7 +13,7 @@ from psycopg import Connection
 from app.core import storage
 from app.core.errors import AppError
 from app.db.queries import SQL
-from app.services import audit, richtext
+from app.services import audit, richtext, tablas
 
 AVISO_TACHADO = "Documento NO anonimizado: tachado solo para revisión interna"
 
@@ -56,19 +56,54 @@ def marcar(contenido: str, anotaciones: list[dict]) -> tuple[str, bool]:
     return "".join(salida), tachado
 
 
-def paginas_marcadas(conexion: Connection, version_id, bloques_version_id) -> tuple[list[str], bool]:
-    """Como `anonymize.texto_plano`, pero en marcado con las formas de la maqueta."""
+def _tramo(contenido: str, anotaciones: list[dict], a: int, b: int) -> tuple[str, bool]:
+    """`marcar` de contenido[a:b] con las anotaciones recortadas a ese tramo (nunca se pierde
+    una: la parte que cae dentro se trata igual)."""
+    dentro = [{**x, "inicio_offset": max(x["inicio_offset"], a) - a, "fin_offset": min(x["fin_offset"], b) - a}
+              for x in anotaciones if x["fin_offset"] > a and x["inicio_offset"] < b]
+    return marcar(contenido[a:b], dentro)
+
+
+def _tablas_ocr(conexion: Connection, version_id) -> dict:
+    """Tablas detectadas en el OCR del documento, por página (decisión 0023)."""
+    fila = conexion.execute(
+        "SELECT o.metadatos_proceso->'paginas' AS paginas FROM versiones_documento v "
+        "JOIN versiones_documento o ON o.documento_id = v.documento_id AND o.tipo_version = 'ocr_texto' "
+        "WHERE v.id = %(id)s ORDER BY o.numero_version DESC LIMIT 1", {"id": version_id}).fetchone()
+    return {int(n): p.get("tablas") for n, p in ((fila or {}).get("paginas") or {}).items()}
+
+
+def paginas_marcadas(conexion: Connection, version_id, bloques_version_id) -> tuple[list[list], bool]:
+    """Como `anonymize.texto_plano`, pero en marcado con las formas de la maqueta. Cada página es
+    una lista de elementos: texto marcado (str) o {"tabla": filas de celdas marcadas}."""
     anotaciones = conexion.execute(SQL["anotaciones_para_aplicar"],
                                    {"version_id": version_id}).fetchall()
     bloques = conexion.execute(SQL["bloques_version"], {
         "version_id": bloques_version_id, "pagina": None, "limit": 100000, "offset": 0}).fetchall()
-    paginas: dict[int, list[str]] = {}
+    tablas_de = _tablas_ocr(conexion, bloques_version_id)
+    paginas: dict[int, list] = {}
     hay_tachado = False
     for b in bloques:
-        marcado, tachado = marcar(b["contenido"], [a for a in anotaciones if a["bloque_id"] == b["id"]])
-        hay_tachado |= tachado
-        paginas.setdefault(b["pagina_numero"], []).append(marcado)
-    return ["\n\n".join(v) for _, v in sorted(paginas.items())], hay_tachado
+        contenido, propias = b["contenido"], [a for a in anotaciones if a["bloque_id"] == b["id"]]
+        vigentes = tablas.vigentes(tablas_de.get(b["pagina_numero"]), contenido)
+        if vigentes:  # texto antes · tabla · texto después; fuera de las celdas no se pinta nada
+            t = vigentes[0]
+            ini, fin = t["rango"]["inicio"], t["rango"]["fin"]
+            filas = [["" for _ in range(t["columnas"])] for _ in range(t["filas"])]
+            for celda in t["celdas"]:
+                if celda["inicio"] is not None:
+                    filas[celda["f"]][celda["c"]], tachado = _tramo(contenido, propias, celda["inicio"], celda["fin"])
+                    hay_tachado |= tachado
+            antes, t1 = _tramo(contenido, propias, 0, ini)
+            despues, t2 = _tramo(contenido, propias, fin, len(contenido))
+            hay_tachado |= t1 or t2
+            elementos: list = [antes, {"tabla": filas}, despues]
+        else:
+            marcado, tachado = marcar(contenido, propias)
+            hay_tachado |= tachado
+            elementos = [marcado]
+        paginas.setdefault(b["pagina_numero"], []).extend(elementos)
+    return [v for _, v in sorted(paginas.items())], hay_tachado
 
 
 def _config(conexion: Connection, clave: str, defecto):
@@ -76,14 +111,32 @@ def _config(conexion: Connection, clave: str, defecto):
     return fila["valor"] if fila else defecto
 
 
+def _tabla(filas: list[list[str]], estilo, ancho: float, Paragraph, Table, TableStyle, colors):
+    """Rejilla con cabecera repetida si salta de página. Las celdas ya vienen marcadas."""
+    t = Table([[Paragraph(c or "&nbsp;", estilo) for c in f] for f in filas],
+              colWidths=[ancho / len(filas[0])] * len(filas[0]), repeatRows=1, hAlign="LEFT")
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                           ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEEEEE")),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    return t
+
+
 def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
              tachado: bool = False) -> bytes:
     """`htmls` ({"n": html saneado}) solo sin anonimizar: las sustituciones van sobre offsets del
     texto plano, así que el PDF anonimizado sale sin formato. `paginas` ya viene en marcado
     de ReportLab (`marcar`)."""
+    from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate
+    from reportlab.platypus import (
+        PageBreak,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        Table,
+        TableStyle,
+    )
 
     estilo = getSampleStyleSheet()["BodyText"]
     salida = io.BytesIO()
@@ -102,7 +155,9 @@ def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
     historia = []
     if tachado:
         historia.append(Paragraph(f'<font color="#B00020"><b>{AVISO_TACHADO}</b></font>', estilo))
-    for i, texto in enumerate(paginas or [""]):
+    ancho = A4[0] - 2 * 70.9
+    for i, elementos in enumerate(paginas or [""]):
+        elementos = [elementos] if isinstance(elementos, str) else elementos
         if i:
             historia.append(PageBreak())
         if (htmls or {}).get(str(i + 1)):
@@ -113,9 +168,14 @@ def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
                 continue
             except ValueError:  # marcado que ReportLab no acepta: la página sale en texto plano
                 pass
-        for parrafo in texto.split("\n\n"):
-            # El texto que no cabe pasa a la página siguiente: no se corta.
-            historia.append(Paragraph(parrafo.replace("\n", "<br/>") or "&nbsp;", estilo))
+        for elemento in elementos:
+            if isinstance(elemento, dict):
+                historia += [Spacer(1, 6), _tabla(elemento["tabla"], estilo, ancho, Paragraph, Table, TableStyle, colors), Spacer(1, 6)]
+                continue
+            for parrafo in elemento.split("\n\n"):
+                # El texto que no cabe pasa a la página siguiente: no se corta.
+                if parrafo.strip() or len(elementos) == 1:
+                    historia.append(Paragraph(parrafo.replace("\n", "<br/>") or "&nbsp;", estilo))
     doc.build(historia, onFirstPage=pie, onLaterPages=pie)
     return salida.getvalue()
 
