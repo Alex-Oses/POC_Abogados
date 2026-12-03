@@ -65,3 +65,44 @@ def test_export_pinta_tabla_y_anonimiza_dentro_de_una_celda():
     pdf = export.componer([[antes, {"tabla": filas}, ""]], False)
     texto = "".join(p.get_textpage().get_text_range() for p in pdfium.PdfDocument(pdf))
     assert "[IMPORTE]" in texto and "1.140,00" not in texto and "Deducciones" in texto
+
+
+def _pdf_con_tabla(rejilla: bool) -> bytes:
+    import io
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Table, TableStyle
+    filas = [["Casilla", "Concepto", "Importe"], ["0003", "Rendimientos del trabajo", "16.200,00"],
+             ["0435", "Base imponible general", "14.250,75"]]
+    t = Table(filas)
+    if rejilla:
+        t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.8, (0, 0, 0))]))
+    b = io.BytesIO()
+    SimpleDocTemplate(b, pagesize=A4).build([Paragraph("Declaración IRPF 2025", getSampleStyleSheet()["Normal"]), t])
+    return b.getvalue()
+
+
+def _texto(pdf: bytes) -> str:
+    return pdfium.PdfDocument(pdf)[0].get_textpage().get_text_range().replace("\r\n", "\n")
+
+
+def test_pdf_digital_usa_pdfplumber_sin_llamar_al_modelo():
+    pdf = _pdf_con_tabla(True)
+
+    def leer(*_):
+        raise AssertionError("con capa de texto y tabla no debería llamar al modelo")
+    [t] = tablas.detectar(b"", _texto(pdf), leer, pdf, 1)
+    assert t["origen"] == "pdfplumber" and (t["filas"], t["columnas"]) == (3, 3)
+
+
+def test_pdf_digital_sin_tabla_de_pdfplumber_pasa_al_modelo():
+    pdf = _pdf_con_tabla(False)  # sin líneas: pdfplumber no la ve
+    llamadas = []
+
+    def leer(_png, prompt):
+        llamadas.append(prompt)
+        return 0, "<fcel>Casilla<fcel>Concepto<fcel>Importe<nl><fcel>0003<fcel>Rendimientos del trabajo<fcel>16.200,00<nl>"
+    contenido = _texto(pdf) + "\n0013 Gastos 1.033,20 5,00 %\n0545 Cuota 1.894,32 2,00 %\n0610 Resultado -312,45 1,00 %"
+    [t] = tablas.detectar(b"", contenido, leer, pdf, 1)
+    assert llamadas == [tablas.PROMPT] and t["origen"] == "paddleocr-vl"

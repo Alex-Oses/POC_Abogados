@@ -1,4 +1,7 @@
-"""Tablas en escaneos (decisiones 0022 y 0023): estructura con PaddleOCR-VL, texto del OCR.
+"""Tablas (decisiones 0022 y 0023): estructura con pdfplumber o PaddleOCR-VL, texto del OCR.
+
+PDF con capa de texto: pdfplumber (exacto, 0,1 s). Si no encuentra tabla o no casa con el
+texto, o la página es un escaneo, PaddleOCR-VL.
 
 La pasada «OCR:» aplana las tablas (pierde celdas vacías y columnas). En las páginas que lo
 parecen se hace una segunda pasada «Table Recognition:» que devuelve la rejilla en OTSL. Cada
@@ -78,8 +81,29 @@ def ubicar(contenido: str, filas: list[list[str]]) -> dict | None:
             "celdas": celdas, "hash_contenido": huella(contenido)}
 
 
-def detectar(png: bytes, contenido: str, leer) -> list[dict]:
-    """`leer(png, prompt)` -> (segundos, texto). Solo se llama si la página parece una tabla."""
+def filas_pdfplumber(pdf: bytes, numero: int) -> list[list[str]]:
+    """Tabla más grande de la página según la capa de texto del PDF; [] si no hay."""
+    import io
+
+    import pdfplumber
+
+    with pdfplumber.open(io.BytesIO(pdf)) as documento:
+        candidatas = documento.pages[numero - 1].extract_tables()
+    filas = max(candidatas or [[]], key=len)
+    filas = [[" ".join((c or "").split()) for c in f] for f in filas]
+    return filas if len(filas) >= 2 and len(filas[0]) >= 2 else []
+
+
+def detectar(png: bytes, contenido: str, leer, pdf: bytes | None = None, numero: int = 1) -> list[dict]:
+    """`leer(png, prompt)` -> (segundos, texto). Con `pdf` (página con capa de texto) prueba
+    antes pdfplumber; si no sirve, PaddleOCR-VL solo si la página parece una tabla."""
+    if pdf is not None:
+        try:
+            tabla = ubicar(contenido, filas_pdfplumber(pdf, numero))
+        except Exception:  # noqa: BLE001 - PDF raro: se sigue con el modelo
+            tabla = None
+        if tabla:
+            return [{**tabla, "origen": "pdfplumber"}]
     if not parece_tabla(contenido):
         return []
     _, otsl = leer(png, PROMPT)

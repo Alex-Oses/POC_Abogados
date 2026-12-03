@@ -367,7 +367,8 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
         # tumba la página: se queda como texto.
         try:
             inicio = time.time()
-            tabs = tablas.detectar(pagina["png"], texto, lambda png, p: leer(png, 0, prompt=p))
+            tabs = tablas.detectar(pagina["png"], texto, lambda png, p: leer(png, 0, prompt=p),
+                                   pdf if pagina["capa"].strip() else None, numero)
             t += time.time() - inicio
         except Exception:  # noqa: BLE001
             log.warning("tablas_fallo", extra={"detalle": f"pagina {numero}"})

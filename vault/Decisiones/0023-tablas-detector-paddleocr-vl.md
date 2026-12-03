@@ -19,9 +19,10 @@ Porcentaje de celdas exactas; en todos los casos de PaddleOCR-VL la rejilla (fil
 ## Decisión
 
 - Se mantiene de 0022 el **almacenamiento** (JSON en `metadatos_proceso.paginas[n].tablas`, sin migración), los **offsets dentro del texto de la página**, la **invalidación por hash** y el **export con `reportlab.Table`**.
-- Cambia el **detector**: segunda pasada de PaddleOCR-VL con `Table Recognition:` (OTSL), solo en páginas que lo parecen (3+ líneas seguidas con 2+ importes, porcentajes o códigos). Coste: ~5 s más solo en esas páginas.
+- **Detector en dos pasos**:
+  1. Página con capa de texto (PDF digital): `pdfplumber`, exacto y en ~0,1 s, sin llamar al modelo.
+  2. Si `pdfplumber` no encuentra tabla, no casa con el texto, o la página es un escaneo: segunda pasada de PaddleOCR-VL con `Table Recognition:` (OTSL), solo si la página lo parece (3+ líneas seguidas con 2+ importes, porcentajes o códigos). Coste: ~5 s más solo en esas páginas.
 - **La rejilla da la estructura; el texto sigue siendo el del OCR.** Cada celda se ubica como un tramo del texto de la página. Si una celda no aparece, no hay tabla y la página sale como texto: nunca se pinta nada que no haya pasado por la anonimización.
-- `pdfplumber` queda como mejora de velocidad para PDF digitales (no aporta calidad: la rejilla ya sale bien).
 
 ## Consecuencias
 
