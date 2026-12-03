@@ -122,3 +122,24 @@ def test_visor_recibe_filas_con_el_texto_de_cada_celda():
     v = _tabla_visor(t, OCR)
     assert v["filas"][0] == ["Concepto", "Unidades", "Precio", "Devengos", "Deducciones"]
     assert v["filas"][1][3] == "1.140,00" and v["filas"][1][4] == ""
+
+
+def test_dos_tablas_y_cabecera_combinada():
+    otsl = ("<fcel>Resumen<lcel><lcel><nl>"
+            "<fcel>Concepto<fcel>Importes<lcel><nl><fcel>Base<fcel>100,00<fcel>21,00<nl><fcel>Total<fcel>121,00<ecel><nl>"
+            "<fcel>Firmado en Tarragona<lcel><lcel><nl>"
+            "<fcel>Casilla<fcel>Importe<nl><fcel>0003<fcel>16.200,00<nl>")
+    b = tablas.bloques_otsl(otsl)
+    assert [len(x["filas"]) for x in b] == [3, 2]  # los títulos a todo lo ancho cortan
+    assert b[0]["spans"] == [[0, 1, 2]] and b[0]["filas"][0] == ["Concepto", "Importes", ""]
+    texto = ("Resumen\nConcepto Importes\nBase 100,00 21,00\nTotal 121,00\nFirmado en Tarragona\n"
+             "Casilla Importe\n0003 16.200,00")
+    halladas = tablas.detectar(b"", texto + "\n1,00 2,00\n3,00 4,00", lambda *_: (0, otsl))
+    assert [(t["filas"], t["columnas"]) for t in halladas] == [(3, 3), (2, 2)]
+    assert halladas[1]["rango"]["inicio"] > halladas[0]["rango"]["fin"]
+
+
+def test_export_con_celda_combinada():
+    pdf = export.componer([[{"tabla": [["Concepto", "Importes", ""], ["Base", "100,00", "21,00"]],
+                             "spans": [[0, 1, 2]]}]], False)
+    assert "Importes" in "".join(p.get_textpage().get_text_range() for p in pdfium.PdfDocument(pdf))

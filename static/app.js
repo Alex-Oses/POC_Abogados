@@ -556,12 +556,17 @@ function FmtBar({ d, p, ed }) {
 
 // Tablas detectadas (decisión 0023): solo lectura, así se reconstruyen en el PDF. Si se edita el
 // texto, el backend deja de enviarlas (la huella no casa) y aquí se ocultan ya mientras se edita.
+// [texto, columna, ancho] de cada celda visible: las combinadas (spans [fila, c0, c1]) ocupan su tramo.
+const celdasFila = (tb, f) => tb.filas[f].flatMap((c, j) => {
+    const sp = (tb.spans || []).find(s => s[0] === f && j >= s[1] && j <= s[2]);
+    return sp && j > sp[1] ? [] : [[c, j, sp ? sp[2] - sp[1] + 1 : 1]];
+});
 function Tablas({ p }) {
     if (!p.tablas || !p.tablas.length || p.edit !== undefined || p.html) return null;
     return html`${p.tablas.map((tb, i) => html`<figure key=${i} className="tprev">
         <figcaption className="doc-s">${t('tab_det')} ${tb.filas.length}×${tb.filas[0].length}${tb.origen ? ' · ' + tb.origen : ''} · ${t('tab_ro')}</figcaption>
-        <table><thead><tr>${tb.filas[0].map((c, j) => html`<th key=${j} scope="col">${c}</th>`)}</tr></thead>
-        <tbody>${tb.filas.slice(1).map((f, k) => html`<tr key=${k}>${f.map((c, j) => html`<td key=${j}>${c}</td>`)}</tr>`)}</tbody></table>
+        <table><thead><tr>${celdasFila(tb, 0).map(([c, j, n]) => html`<th key=${j} scope="col" colSpan=${n}>${c}</th>`)}</tr></thead>
+        <tbody>${tb.filas.slice(1).map((_, k) => html`<tr key=${k}>${celdasFila(tb, k + 1).map(([c, j, n]) => html`<td key=${j} colSpan=${n}>${c}</td>`)}</tr>`)}</tbody></table>
     </figure>`)}`;
 }
 

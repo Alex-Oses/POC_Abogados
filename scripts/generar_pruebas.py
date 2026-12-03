@@ -185,6 +185,31 @@ def pdf_con_imagenes(nombre: str, escaneo: bool) -> None:
     hoja.convert("RGB").save(SALIDA / nombre, "PDF", resolution=200)
 
 
+def pdf_dos_tablas(nombre: str) -> None:
+    """Dos tablas en la misma página y una cabecera combinada («Importes» sobre dos columnas), escaneado."""
+    import pypdfium2 as pdfium
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    estilo = getSampleStyleSheet()
+    rejilla = [("GRID", (0, 0), (-1, -1), 0.8, colors.black), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold")]
+    t1 = Table([["Concepto", "Importes", ""], ["", "Base", "Cuota"], ["Alquiler", "650,00", "136,50"],
+                ["Suministros", "120,00", "25,20"], ["Total", "770,00", "161,70"]], hAlign="LEFT")
+    t1.setStyle(TableStyle(rejilla + [("SPAN", (1, 0), (2, 0)), ("FONT", (0, 1), (-1, 1), "Helvetica-Bold")]))
+    t2 = Table([["Casilla", "Concepto", "Importe"], ["0003", "Rendimientos del trabajo", "16.200,00"],
+                ["0435", "Base imponible general", "14.250,75"]], hAlign="LEFT")
+    t2.setStyle(TableStyle(rejilla))
+    buffer = io.BytesIO()
+    SimpleDocTemplate(buffer, pagesize=A4).build([
+        Paragraph("Resumen de gastos del expediente 456/2026", estilo["Title"]), t1, Spacer(1, 18),
+        Paragraph("Datos fiscales de Laura Martín Soler", estilo["Normal"]), Spacer(1, 8), t2])
+    hoja = pdfium.PdfDocument(buffer.getvalue())[0].render(scale=200 / 72).to_pil().convert("L")
+    hoja = Image.blend(hoja.rotate(0.6, fillcolor=255), Image.effect_noise(hoja.size, 40).convert("L"), 0.08)
+    hoja.convert("RGB").save(SALIDA / nombre, "PDF", resolution=200)
+
+
 def main() -> None:
     SALIDA.mkdir(exist_ok=True)
     pdf("01_dni.pdf", [DNI])
@@ -218,6 +243,8 @@ def main() -> None:
     # Imágenes (sello y firma): digital -> pdfplumber; escaneo -> OpenCV sin texto ni rejillas.
     pdf_con_imagenes("24_imagenes_digital.pdf", escaneo=False)
     pdf_con_imagenes("25_imagenes_escaneo.pdf", escaneo=True)
+    # Dos tablas en la misma página y una cabecera combinada.
+    pdf_dos_tablas("26_dos_tablas_combinada_escaneo.pdf")
     print(f"{len(list(SALIDA.iterdir()))} ficheros en {SALIDA}")
 
 

@@ -90,13 +90,13 @@ def paginas_marcadas(conexion: Connection, version_id, bloques_version_id) -> tu
         contenido, propias = b["contenido"], [a for a in anotaciones if a["bloque_id"] == b["id"]]
         n, meta = b["pagina_numero"], meta_de.get(b["pagina_numero"]) or {}
         cortes: list[tuple[int, int, dict]] = []  # (inicio, fin, elemento) sobre el contenido
-        for t in tablas.vigentes(meta.get("tablas"), contenido)[:1]:
+        for t in tablas.vigentes(meta.get("tablas"), contenido):
             filas = [["" for _ in range(t["columnas"])] for _ in range(t["filas"])]
             for celda in t["celdas"]:  # fuera de las celdas no se pinta nada de la tabla
                 if celda["inicio"] is not None:
                     filas[celda["f"]][celda["c"]], tachado = _tramo(contenido, propias, celda["inicio"], celda["fin"])
                     hay_tachado |= tachado
-            cortes.append((t["rango"]["inicio"], t["rango"]["fin"], {"tabla": filas}))
+            cortes.append((t["rango"]["inicio"], t["rango"]["fin"], {"tabla": filas, "spans": t.get("spans") or []}))
         for im in meta.get("imagenes") or []:
             # Texto editado tras el OCR: el offset ya no vale y la imagen va al final de la página.
             sitio = im["offset"] if im.get("hash_contenido") == tablas.huella(contenido) else len(contenido)
@@ -122,13 +122,14 @@ def _config(conexion: Connection, clave: str, defecto):
     return fila["valor"] if fila else defecto
 
 
-def _tabla(filas: list[list[str]], estilo, ancho: float, Paragraph, Table, TableStyle, colors):
+def _tabla(filas: list[list[str]], estilo, ancho: float, Paragraph, Table, TableStyle, colors, spans=None):
     """Rejilla con cabecera repetida si salta de página. Las celdas ya vienen marcadas."""
     t = Table([[Paragraph(c or "&nbsp;", estilo) for c in f] for f in filas],
               colWidths=[ancho / len(filas[0])] * len(filas[0]), repeatRows=1, hAlign="LEFT")
     t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
                            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEEEEE")),
-                           ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+                           ("VALIGN", (0, 0), (-1, -1), "TOP")]
+                          + [("SPAN", (c0, f), (c1, f)) for f, c0, c1 in spans or []]))
     return t
 
 
@@ -194,7 +195,7 @@ def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
                 pass
         for elemento in elementos:
             if isinstance(elemento, dict) and "tabla" in elemento:
-                historia += [Spacer(1, 6), _tabla(elemento["tabla"], estilo, ancho, Paragraph, Table, TableStyle, colors), Spacer(1, 6)]
+                historia += [Spacer(1, 6), _tabla(elemento["tabla"], estilo, ancho, Paragraph, Table, TableStyle, colors, elemento.get("spans")), Spacer(1, 6)]
                 continue
             if isinstance(elemento, dict):  # imagen: recorte solo si quien llama lo da (transcrito)
                 historia += [Spacer(1, 4), _imagen(elemento["imagen"], recorte, estilo, ancho, Paragraph), Spacer(1, 4)]

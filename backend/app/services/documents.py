@@ -339,7 +339,7 @@ def _tabla_visor(t: dict, texto: str) -> dict:
     for c in t["celdas"]:
         if c["inicio"] is not None:
             filas[c["f"]][c["c"]] = texto[c["inicio"]:c["fin"]]
-    return {"origen": t.get("origen"), "filas": filas}
+    return {"origen": t.get("origen"), "filas": filas, "spans": t.get("spans") or []}
 
 
 def _editable(doc: dict) -> None:
