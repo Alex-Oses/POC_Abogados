@@ -16,7 +16,7 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 - [ ] Aplicar los parches SQL ya escritos de E-18, E-19, E-20 y E-30 (vistas) y E-23 y E-24 (trigger y auditoría), cada uno con su comprobación: [`docs/architecture/parches-propuestos.md`](../docs/architecture/parches-propuestos.md) · @Marina @Rubén
 
-- [ ] 02/12: **#80** ya **no integra**: #88 (anonimización manual) reescribió el mismo tramo de `static/app.js`, así que el merge con `main` da conflicto (`git merge-tree`: `CONFLICT (content): static/app.js`). Hay que rebasar la rama sobre `d5a30eb` y resolverlo a mano antes de mergear; el check `vault` sigue en rojo porque el PR todavía no toca `vault/` · @Alex-Oses
+- [ ] 03/12: **#80** sigue **sin integrar** y ahora choca en **tres** ficheros: #88 y #89 reescribieron `static/app.js` y #89 tocó además `static/i18n.js` y `templates/index.html` (`git merge-tree` contra `main` en `451e2a0`: conflicto en los tres). La rama sigue sobre la base vieja `f5ac9b5` (2 commits, 5 ficheros) y GitHub la da `mergeable: false`; el check `vault` sigue en rojo porque el PR no toca `vault/`. Rebasar sobre `451e2a0` y resolver a mano antes de mergear · @Alex-Oses
 
 - [ ] 30/11: **#80** (visor: localizar avisos con búsqueda aproximada y quitar la guía de la demo) está terminado, pero el check `vault` sigue en rojo porque el PR no toca `vault/`: falta un commit del autor con su bitácora o esta línea · @Alex-Oses
 
