@@ -46,3 +46,7 @@
 
 ## Hecho (avisos del visor)
 - PR #80 (del 30/11) actualizado con `main`: queda solo la búsqueda aproximada de avisos (difflib, umbral 0,7) para que las lecturas dudosas tengan recuadro aunque no coincidan letra a letra con RapidOCR. Lo de la guía ya estaba quitado en #102.
+
+## Hecho (pruebas de tablas)
+- `pruebas/18-23`: nómina e IRPF con tabla en digital, escaneo limpio, torcido con ruido y sin líneas; los genera `scripts/generar_pruebas.py`.
+- Las dos pasadas del modelo a veces difieren en una letra («dedicibles»/«deducibles») y la tabla se descartaba. Ahora la celda se busca también por parecido (>= 0,8) cerca de la anterior; el texto que se pinta sigue siendo el del OCR. Los 6 casos salen como tabla.

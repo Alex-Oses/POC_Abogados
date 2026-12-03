@@ -102,6 +102,44 @@ def pdf_escaneado(nombre: str, imagenes: list[Image.Image]) -> None:
     (SALIDA / nombre).write_bytes(buffer.getvalue())
 
 
+TABLA_NOMINA = [["Concepto", "Unidades", "Precio", "Devengos", "Deducciones"],
+                ["Salario base", "30", "38,00", "1.140,00", ""], ["Plus convenio", "30", "5,00", "150,00", ""],
+                ["Plus transporte", "1", "60,00", "60,00", ""], ["Contingencias comunes", "", "4,70 %", "", "63,45"],
+                ["Desempleo", "", "1,55 %", "", "20,93"], ["IRPF", "", "5,79 %", "", "78,22"],
+                ["Total", "", "", "1.350,00", "162,60"]]
+TABLA_IRPF = [["Casilla", "Concepto", "Importe"], ["0003", "Rendimientos del trabajo", "16.200,00"],
+              ["0013", "Gastos deducibles", "1.033,20"], ["0435", "Base imponible general", "14.250,75"],
+              ["0545", "Cuota íntegra", "1.894,32"], ["0610", "Resultado de la declaración", "-312,45"]]
+
+
+def pdf_tabla(nombre: str, titulo: str, filas: list[list[str]], rejilla=True, escaneo=False, ruido=False) -> None:
+    """Tabla (decisión 0023): PDF digital o escaneado, con o sin líneas, torcido y con ruido."""
+    import pypdfium2 as pdfium
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+    estilo = getSampleStyleSheet()
+    tabla = Table(filas, hAlign="LEFT")
+    reglas = [("FONT", (0, 0), (-1, 0), "Helvetica-Bold"), ("ALIGN", (1, 1), (-1, -1), "RIGHT")]
+    if rejilla:
+        reglas.append(("GRID", (0, 0), (-1, -1), 0.8, colors.black))
+    tabla.setStyle(TableStyle(reglas))
+    buffer = io.BytesIO()
+    SimpleDocTemplate(buffer, pagesize=A4).build([
+        Paragraph(titulo, estilo["Title"]), Paragraph("Trabajadora: Laura Martín Soler · DNI 87654321X", estilo["Normal"]),
+        Spacer(1, 14), tabla, Spacer(1, 14), Paragraph("Líquido a percibir: 1.187,40 €", estilo["Normal"])])
+    if not escaneo:
+        (SALIDA / nombre).write_bytes(buffer.getvalue())
+        return
+    hoja = pdfium.PdfDocument(buffer.getvalue())[0].render(scale=200 / 72).to_pil().convert("L")
+    if ruido:
+        hoja = hoja.rotate(1.2, fillcolor=255).filter(ImageFilter.GaussianBlur(0.7))
+        hoja = Image.blend(hoja, Image.effect_noise(hoja.size, 40).convert("L"), 0.12)
+    hoja.convert("RGB").save(SALIDA / nombre, "PDF", resolution=200)
+
+
 def main() -> None:
     SALIDA.mkdir(exist_ok=True)
     pdf("01_dni.pdf", [DNI])
@@ -125,6 +163,13 @@ def main() -> None:
     imagen(PADRON, girar=-1.5, ruido=1).save(SALIDA / "15_padron_foto.jpg", quality=70)
     imagen(DNI).save(SALIDA / "16_dni.png")
     (SALIDA / "17_no_es_pdf.pdf").write_bytes(b"esto no es un PDF")  # debe rechazarse (415)
+    # Tablas (decisión 0023): digital -> pdfplumber; escaneos (también sin líneas) -> PaddleOCR-VL.
+    pdf_tabla("18_tabla_nomina_digital.pdf", "Nómina enero 2026", TABLA_NOMINA)
+    pdf_tabla("19_tabla_nomina_escaneo.pdf", "Nómina enero 2026", TABLA_NOMINA, escaneo=True)
+    pdf_tabla("20_tabla_nomina_escaneo_ruido.pdf", "Nómina enero 2026", TABLA_NOMINA, escaneo=True, ruido=True)
+    pdf_tabla("21_tabla_irpf_digital.pdf", "Declaración IRPF 2025", TABLA_IRPF)
+    pdf_tabla("22_tabla_irpf_escaneo_ruido.pdf", "Declaración IRPF 2025", TABLA_IRPF, escaneo=True, ruido=True)
+    pdf_tabla("23_tabla_irpf_sin_lineas_escaneo.pdf", "Declaración IRPF 2025", TABLA_IRPF, rejilla=False, escaneo=True)
     print(f"{len(list(SALIDA.iterdir()))} ficheros en {SALIDA}")
 
 
