@@ -200,7 +200,7 @@ Sube el documento, guarda el fichero **cifrado** y ejecuta OCR y layout con Padd
 
 **Aquí no se anonimiza** (decisión 0004): el original cifrado se conserva para la revisión y la anonimización se aplica al construir la versión que va a revisión y al exportar.
 
-**Petición** (`multipart/form-data`): `file` (PDF, JPG, PNG; máx. 20 MB).
+**Petición** (`multipart/form-data`): `file` (PDF, JPG, PNG; máx. 50 MB).
 
 `201` → `{ "id": "uuid", "num_paginas": 3, "estado": "ocr_completado" }`.
 
@@ -570,7 +570,7 @@ Solo lectura. `200` → `{ "items": [ { "id", "evento", "entidad_tipo", "entidad
 ### `PUT /config/{clave}`
 
 ```json
-{ "valor": { "max_upload_mb": 20 }, "descripcion": "Límite de subida" }
+{ "valor": { "max_upload_mb": 50 }, "descripcion": "Límite de subida" }
 ```
 
 `200`. Crea o actualiza y audita el cambio.

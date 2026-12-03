@@ -50,3 +50,8 @@
 ## Hecho (pruebas de tablas)
 - `pruebas/18-23`: nómina e IRPF con tabla en digital, escaneo limpio, torcido con ruido y sin líneas; los genera `scripts/generar_pruebas.py`.
 - Las dos pasadas del modelo a veces difieren en una letra («dedicibles»/«deducibles») y la tabla se descartaba. Ahora la celda se busca también por parecido (>= 0,8) cerca de la anterior; el texto que se pinta sigue siendo el del OCR. Los 6 casos salen como tabla.
+
+## Hecho (imágenes y límite de subida)
+- Imágenes de la página (fotos, firmas, sellos): `services/imagenes.py`. PDF digital: `pdfplumber` (exacto). Escaneo: OpenCV sobre la tinta que no es texto (cajas de RapidOCR que aparecen en la transcripción), sin rejillas ni bordes. Se colocan detrás de la línea que tienen encima.
+- PDF anonimizado y vista previa: rótulo «[Imagen]», ningún píxel del original. PDF transcrito: el recorte. Probado con OCR real (`pruebas/24`, `25`): sello y firma en su sitio; sin falsos positivos en las pruebas de tablas y escaneos.
+- Límite de subida de 20 a 50 MB: config, `.env.example`, frontend (`MAX_MB`), textos y Caddy (55 MB).
