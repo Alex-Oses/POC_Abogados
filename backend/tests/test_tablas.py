@@ -114,3 +114,11 @@ def test_ubicar_tolera_una_letra_distinta_entre_pasadas():
                               ["0435", "Base imponible", "14.250,75"]])
     celda = next(c for c in t["celdas"] if (c["f"], c["c"]) == (1, 1))
     assert texto[celda["inicio"]:celda["fin"]].strip() == "Gastos deducibles"  # se pinta el texto del OCR
+
+
+def test_visor_recibe_filas_con_el_texto_de_cada_celda():
+    from app.services.documents import _tabla_visor
+    t = tablas.ubicar(OCR, tablas.filas_otsl(OTSL))
+    v = _tabla_visor(t, OCR)
+    assert v["filas"][0] == ["Concepto", "Unidades", "Precio", "Devengos", "Deducciones"]
+    assert v["filas"][1][3] == "1.140,00" and v["filas"][1][4] == ""

@@ -55,3 +55,6 @@
 - Imágenes de la página (fotos, firmas, sellos): `services/imagenes.py`. PDF digital: `pdfplumber` (exacto). Escaneo: OpenCV sobre la tinta que no es texto (cajas de RapidOCR que aparecen en la transcripción), sin rejillas ni bordes. Se colocan detrás de la línea que tienen encima.
 - PDF anonimizado y vista previa: rótulo «[Imagen]», ningún píxel del original. PDF transcrito: el recorte. Probado con OCR real (`pruebas/24`, `25`): sello y firma en su sitio; sin falsos positivos en las pruebas de tablas y escaneos.
 - Límite de subida de 20 a 50 MB: config, `.env.example`, frontend (`MAX_MB`), textos y Caddy (55 MB).
+
+## Hecho (tablas en el visor)
+- Fase 3 del plan de tablas: debajo del texto de la página, bloque de solo lectura «Tabla detectada 8×5 · origen» con la tabla tal como sale en el PDF. Las celdas salen del mismo texto; si se edita, deja de mostrarse (huella). `GET /pages` y los eventos de la subida llevan `tablas`. Probado en el navegador con OCR real (`pruebas/20`).

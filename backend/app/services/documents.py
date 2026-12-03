@@ -10,7 +10,7 @@ from app.core.errors import AppError
 from app.core.logging import log
 from app.db.pool import tx
 from app.db.queries import SQL
-from app.services import audit, ocr, richtext
+from app.services import audit, ocr, richtext, tablas
 
 MIMES = {b"%PDF": "application/pdf", b"\x89PNG": "image/png", b"\xff\xd8\xff": "image/jpeg"}
 
@@ -147,7 +147,8 @@ def _evento_pagina(fila: dict) -> dict:
     return {"type": "page", "numero": fila["numero"], "contraste": fila["contraste_bruto"],
             "estado": fila["estado"], "leida_ocr": fila["leida_ocr"], "texto": fila["texto"] or "",
             "diferencias": fila["diferencias"], "avisos": fila["avisos"],
-            "tiempo": fila["tiempo"], "ancho": fila["ancho"], "alto": fila["alto"]}
+            "tiempo": fila["tiempo"], "ancho": fila["ancho"], "alto": fila["alto"],
+            "tablas": fila.get("tablas") or []}
 
 
 def seguir_ocr(documento_id, usuario: dict):
@@ -314,7 +315,14 @@ def paginas(conexion: Connection, doc: dict) -> list[dict]:
     por_pagina = meta.get("paginas", {})
     filas = conexion.execute(SQL["paginas_listar"],
                              {"documento_id": doc["id"], "version_id": doc["v_id"]}).fetchall()
+    # Las tablas se detectan en la versión OCR; valen mientras el texto no se haya editado (hash).
+    ocr_meta = conexion.execute(
+        "SELECT metadatos_proceso->'paginas' AS p FROM versiones_documento WHERE documento_id = %(d)s "
+        "AND tipo_version = 'ocr_texto' ORDER BY numero_version DESC LIMIT 1", {"d": doc["id"]}).fetchone()
+    ocr_paginas = (ocr_meta or {}).get("p") or {}
     for fila in filas:
+        fila["tablas"] = [_tabla_visor(t, fila["texto"] or "") for t in tablas.vigentes(
+            (ocr_paginas.get(str(fila["numero"])) or {}).get("tablas"), fila["texto"] or "")]
         extra = por_pagina.get(str(fila["numero"]), {})
         fila["validada"] = fila["numero"] in validadas
         fila["html"] = meta.get("paginas_html", {}).get(str(fila["numero"]))
@@ -323,6 +331,15 @@ def paginas(conexion: Connection, doc: dict) -> list[dict]:
         fila["tiempo"] = extra.get("tiempo")
         fila["ancho"], fila["alto"] = extra.get("ancho"), extra.get("alto")
     return filas
+
+
+def _tabla_visor(t: dict, texto: str) -> dict:
+    """Filas con el texto de cada celda (solo lectura en el visor)."""
+    filas = [["" for _ in range(t["columnas"])] for _ in range(t["filas"])]
+    for c in t["celdas"]:
+        if c["inicio"] is not None:
+            filas[c["f"]][c["c"]] = texto[c["inicio"]:c["fin"]]
+    return {"origen": t.get("origen"), "filas": filas}
 
 
 def _editable(doc: dict) -> None:
