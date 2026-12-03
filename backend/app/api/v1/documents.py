@@ -7,7 +7,7 @@ from fastapi.responses import Response, StreamingResponse
 from psycopg import Connection
 from pydantic import BaseModel, Field
 
-from app.api.deps import connection, require_role
+from app.api.deps import bd_disponible, connection, require_role
 from app.core.errors import AppError
 from app.db.queries import SQL
 from app.services import anonymize, audit, cola, jg, sharepoint
@@ -252,9 +252,9 @@ def bloques(documento_id: UUID, numero: int, page: int = Query(1, ge=1),
 # --- Justicia gratuita (fuera del contrato) -------------------------------------------------
 
 @router.post("/documents/{documento_id}/justicia-gratuita")
-def comprobar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
-                 conexion: Connection = Depends(connection)):
-    return jg.comprobar(conexion, service.obtener(conexion, documento_id, usuario), usuario, request)
+def comprobar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR)):
+    bd_disponible(request)
+    return jg.comprobar(documento_id, usuario, request)  # abre sus transacciones: la IA va fuera
 
 
 @router.post("/documents/{documento_id}/justicia-gratuita/send")

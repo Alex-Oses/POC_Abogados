@@ -12,8 +12,10 @@ from psycopg import Connection
 
 from app.core import storage
 from app.core.errors import AppError
+from app.db.pool import tx
 from app.db.queries import SQL
 from app.services import audit, llm, ocr
+from app.services import documents as service
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]
@@ -119,8 +121,9 @@ def textos_de(conexion: Connection, doc: dict) -> dict[int, str]:
 
 
 def con_ia(textos: dict[int, str], datos: dict) -> tuple[str | None, dict, str | None]:
-    """Resumen y datos con Qwen. Los datos de la IA completan o corrigen los de las expresiones
-    regulares; si la IA falla, se quedan los de siempre y se devuelve el error para mostrarlo."""
+    """Resumen y datos con Qwen. La IA solo rellena los datos que las expresiones regulares no
+    encontraron (así un texto inyectado en el PDF no pisa lo extraído) y se marca cuáles son.
+    Si la IA falla, se quedan los de siempre y se devuelve el error para mostrarlo."""
     if not llm.activo():
         return None, datos, None
     texto = "\n\n".join(f"--- Página {n} ---{t}" for n, t in sorted(textos.items()))[:MAX_CHARS_IA]
@@ -129,21 +132,56 @@ def con_ia(textos: dict[int, str], datos: dict) -> tuple[str | None, dict, str |
                                    {"role": "user", "content": texto}], temperatura=0))
     except (AppError, ValueError) as e:
         return None, datos, getattr(e, "message", None) or str(e)
-    mezcla = dict(datos)
+    mezcla, de_ia = dict(datos), []
     for campo in CAMPOS:
-        if ia.get(campo) not in (None, ""):
-            mezcla[campo] = ia[campo]
+        valor = _valor_ia(campo, ia.get(campo))
+        if mezcla.get(campo) is None and valor is not None:
+            mezcla[campo] = valor
+            de_ia.append(campo)
+    if "dni" in de_ia:
+        dni = DNI_RX.search(mezcla["dni"].upper())
+        mezcla["dni_valido"] = dni_valido(*dni.groups()) if dni else None
+    mezcla["campos_ia"] = de_ia
+    resumen = ia.get("resumen")
+    return (resumen.strip() or None) if isinstance(resumen, str) else None, mezcla, None
+
+
+def _valor_ia(campo: str, valor):
+    """Normaliza lo que devuelve el modelo; None si el tipo no cuadra (p. ej. un objeto)."""
+    if valor is None or isinstance(valor, bool):
+        return None
     try:
-        mezcla["ingresos_anuales"] = (None if mezcla["ingresos_anuales"] is None
-                                      else float(str(mezcla["ingresos_anuales"]).replace(",", ".")))
+        if campo == "ingresos_anuales":
+            # Formato español: 12.000,50 -> 12000.50
+            return float(valor) if isinstance(valor, (int, float)) else _importe(str(valor).replace("€", "").strip())
+        if campo == "miembros_unidad_familiar":
+            return int(valor)
     except ValueError:
-        mezcla["ingresos_anuales"] = datos["ingresos_anuales"]
-    dni = DNI_RX.search(str(mezcla["dni"] or "").upper())
-    mezcla["dni_valido"] = dni_valido(*dni.groups()) if dni else None
-    return (str(ia.get("resumen") or "").strip() or None), mezcla, None
+        return None
+    if isinstance(valor, str):
+        return valor.strip() or None
+    return str(valor) if isinstance(valor, (int, float)) else None
 
 
-def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
+def comprobar(documento_id, usuario: dict, request) -> dict:
+    """Lee en una transacción, llama a la IA sin conexión tomada (puede tardar minutos con el
+    modelo en frío) y guarda en otra, para no agotar el pool."""
+    with tx() as conexion:
+        doc = service.obtener(conexion, documento_id, usuario)
+        resultado, textos, faltan = _analizar(conexion, doc)
+    resumen, resultado["datos"], ia_error = con_ia(textos, resultado["datos"])
+    resultado.update(resumen=resumen, ia_error=ia_error)
+    with tx() as conexion:
+        conexion.execute(SQL["doc_meta_set"], {"id": doc["id"], "ruta": ["justicia_gratuita"],
+                                               "valor": json.dumps(resultado, ensure_ascii=False)})
+        audit.registrar(conexion, "JG_COMPROBADO", request=request, usuario_id=usuario["usuario_id"],
+                        entidad_tipo="documento", entidad_id=doc["id"],
+                        detalle={"completo": resultado["completo"], "faltan": faltan,
+                                 "ia": resumen is not None})
+    return resultado
+
+
+def _analizar(conexion: Connection, doc: dict) -> tuple[dict, dict[int, str], list[str]]:
     textos = textos_de(conexion, doc)
     estados = {p["numero"]: p["estado"] for p in conexion.execute(
         "SELECT numero, estado FROM paginas_documento WHERE documento_id = %(d)s", {"d": doc["id"]})}
@@ -177,7 +215,6 @@ def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
                 entrada["detalle"] = f"{len(meses)} de 12 meses"
         if entrada["requerido"] or paginas:
             documentos.append(entrada)
-    resumen, datos, ia_error = con_ia(textos, extraer(textos, tipos))
     faltan = [d["nombre"] for d in documentos
               if d["requerido"] and d["estado"] in ("falta", "ilegible", "incompleto")]
     resultado = {
@@ -186,20 +223,13 @@ def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
         "documentos": documentos,
         "paginas_sin_clasificar": sorted(n for n in textos if n not in tipos and textos[n].strip()),
         "paginas_ilegibles": sorted(n for n, e in estados.items() if e == "ilegible"),
-        "datos": datos,
-        "resumen": resumen,
-        "ia_error": ia_error,
+        "datos": extraer(textos, tipos),
         "completo": not faltan,
         "requerimiento": None if not faltan else (
             "Para continuar con la solicitud de asistencia jurídica gratuita, le rogamos que aporte "
             "la siguiente documentación: " + "; ".join(faltan) + "."),
     }
-    conexion.execute(SQL["doc_meta_set"], {"id": doc["id"], "ruta": ["justicia_gratuita"],
-                                           "valor": json.dumps(resultado, ensure_ascii=False)})
-    audit.registrar(conexion, "JG_COMPROBADO", request=request, usuario_id=usuario["usuario_id"],
-                    entidad_tipo="documento", entidad_id=doc["id"],
-                    detalle={"completo": resultado["completo"], "faltan": faltan})
-    return resultado
+    return resultado, textos, faltan
 
 
 def enviar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
