@@ -32,3 +32,14 @@
 - `arrancar_sin_docker.bat` probado de verdad en el portátil de Alex, con OCR real (Ollama). Fallaba al descomprimir PostgreSQL: con Git for Windows en el PATH, `tar.exe` era el GNU tar de Git. Ahora usa `System32\tar.exe` y `curl.exe`, y no vuelve a descargar el zip si la extracción falla. Segundo arranque en 13 s.
 - Causa de los fallos de Qwen en el resumen de JG: el proxy de Spark AI corta a los 60 s sin datos (504). La llamada va ahora en streaming: resumen correcto en 92 s.
 - Si Spark AI falla (timeout, 409, 5xx), la app avisa de que el problema es del servidor de IA del instituto y no de la aplicación: aviso dentro del chat (sin toast de error) y en la tarjeta de JG, en catalán y castellano.
+## Hecho (tablas)
+- Comparado el plan de tablas de Rubén (#100, decisión 0022) con PaddleOCR-VL `Table Recognition:` en 6 casos con tabla conocida. En escaneos torcidos o sin líneas, las vías ligeras dan 0 % y PaddleOCR-VL 89-100 %. Decisión 0023 en **Propuesta**: detector PaddleOCR-VL, resto del plan de 0022 igual.
+- Implementado: `services/tablas.py`, segunda pasada solo en páginas con pinta de tabla (~5 s más), celdas como tramos del texto del OCR, export con `reportlab.Table` y anonimización por celda. Probado con OCR real: nómina 8×5 y IRPF sin líneas 6×3 perfectas en el PDF.
+
+- Con capa de texto se usa primero `pdfplumber` (0,02-0,28 s, sin modelo); si no sirve, PaddleOCR-VL. Dependencia nueva: `pdfplumber>=0.11`.
+
+## Siguiente (tablas)
+- @Rubén: revisar la 0023 frente a tu 0022. Pendiente: dibujar la tabla en el visor (fase 3) y celdas combinadas.
+
+## Hecho (interfaz)
+- Quitado el botón flotante «Guia de la demo» (componente `Guide`, su CSS y los textos ca/es), a petición de Alex.

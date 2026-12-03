@@ -29,7 +29,7 @@ const RE_ID = /\b(?:\d{8}|[XYZ]\d{7})[A-Z]\b|\bES\d{2}(?: ?\d{4}){5}\b/g;
 // ---------- estado ----------
 const S = {
     user: null, booting: true, docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
-    hl: null, pop: null, modal: null, toast: '', guideOpen: false,
+    hl: null, pop: null, modal: null, toast: '',
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
     anNota: null,
     exp: null, audit: [], auditUser: '', auditUsers: [], summary: null, arxiu: [],
@@ -1542,13 +1542,6 @@ function Modal() {
     }
     return html`<div className="modal-bg"><div className="modal" role="dialog" aria-modal="true" ref=${ref}>${body}</div></div>`;
 }
-const STEPS = [['login', 'Login'], ['safata', 'Safata → Nou document'], ['processant', 'OCR + semàfor'], ['revisio', 'Revisió i avisos'], ['jg', 'Justícia gratuïta'], ['anonimitzar', 'Anonimització'], ['exportat', 'Exportació'], ['arxiu', 'Arxiu'], ['informes', 'Informes']];
-function Guide({ r }) {
-    return html`<div className="guide">
-        ${S.guideOpen && html`<ol>${STEPS.map(([k, l]) => html`<li key=${k} className=${k === r ? 'on' : ''}><a href=${'#' + k}>${l}</a></li>`)}</ol>`}
-        <button type="button" className="btn" aria-expanded=${S.guideOpen} onClick=${() => { S.guideOpen = !S.guideOpen; up(); }}>${S.guideOpen ? '✕' : '☰ ' + t('guia')}</button>
-    </div>`;
-}
 
 // ---------- router ----------
 const VIEWS = { login: Login, safata: Safata, processant: Processant, revisio: Revisio, jg: JG, anonimitzar: Anonimitzar, exportat: Exportat, arxiu: Arxiu, informes: Informes };
@@ -1623,7 +1616,6 @@ function App() {
     document.documentElement.lang = lang;
     return html`<${Frag}>
         <${VIEWS[r]} key=${r} />
-        <${Guide} r=${r} />
         ${S.user && r !== 'login' && html`<${Chat} />`}
         ${S.pop && html`<${Pop} />`}
         ${S.modal && html`<${Modal} key=${S.modal.type} />`}
