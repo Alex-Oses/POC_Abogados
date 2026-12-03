@@ -1,4 +1,4 @@
-# Tablero
+﻿# Tablero
 
 Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en tu PR.
 
