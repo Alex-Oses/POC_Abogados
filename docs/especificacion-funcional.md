@@ -465,7 +465,7 @@ proveedor, credenciales, límites y qué se registra (destinatario, asunto, hash
 
 | Requisito | Cómo se cumple | Cómo se comprueba |
 |---|---|---|
-| **100 % local** | OCR en Ollama local; Presidio en proceso; sin APIs de terceros en el camino de datos | Con el servidor sin salida a Internet, el flujo completo funciona |
+| **100 % local** | OCR en Ollama local; Presidio en proceso. La IA generativa (chat y resumen de justicia gratuita, #93) es **opcional**: sin `LLM_API_KEY` no hay ninguna salida a la red y el flujo completo es local; con clave, el texto se envía a Spark AI, en la red del centro | Con el servidor sin salida a Internet y sin `LLM_API_KEY`, el flujo completo funciona; con clave, comprobar que solo se usan documentos de prueba (E-65) |
 | **RGPD** | Original cifrado; export reconstruido sin metadatos; auditoría; sin datos reales en el repo | `docs/architecture/rgpd-considerations.md` y revisión del PDF exportado |
 | **Licencias** | Sin AGPL: PyMuPDF retirado el 27/11; `pypdfium2` (Apache/BSD), ReportLab, Presidio | `backend/pyproject.toml`; `grep -ri pymupdf` sin resultados |
 | **Rendimiento** | OCR ~1,3 s/página con RTX 3050; cola de 1 worker por defecto | Medición en [[Rendimiento OCR]]; `OCR_WORKERS` configurable |
@@ -498,9 +498,10 @@ base de datos.
 
 ## 7. Guion de comprobación de la demo
 
-> Actualizado el 03/12 con lo que dejó #89 (tramos por bloque, corrección y borrado de entidades, cola
-> de OCR). El guion del 02/12 se escribió antes de ese PR: el flujo es el mismo, pero han cambiado el
-> panel de anonimización y la cola.
+> Actualizado el 03/12 con lo que dejaron #89 (tramos por bloque, corrección y borrado de entidades,
+> cola de OCR), #92 (auditoría con usuario) y #93 (chat y resumen con Spark AI). El guion del 02/12 se
+> escribió antes de esos PR: el flujo es el mismo, pero han cambiado el panel de anonimización, la cola,
+> el registro de auditoría y hay un chat nuevo.
 
 **Antes de la demo**
 
@@ -517,7 +518,8 @@ base de datos.
    además que `es_core_news_md` está instalado (si falta, Presidio no ve personas).
 4. `cd backend && pytest -q`: sin BD deben pasar las pruebas que no la necesitan; con `DATABASE_TEST_URL`,
    las de base. El 02/12 eran 33 en verde con 12 de BD saltadas; #89 añade cuatro pruebas sin BD
-   (`test_anonymize_sin_bd.py`) que no se han vuelto a ejecutar en esta máquina (falta `fastapi`).
+   (`test_anonymize_sin_bd.py`) y #93 dos de justicia gratuita con el LLM simulado (`test_jg.py`), que
+   no se han vuelto a ejecutar en esta máquina (falta `fastapi`).
 5. Tener a mano los PDF ficticios de [`pruebas/`](../pruebas/README.md), sobre todo el 08 (expediente
    completo), el 10 (página ilegible) y el 17 (no es PDF).
 6. Dejar vacía la carpeta personal: se crea con el nombre del usuario y lo pone el servidor, el nombre que
@@ -531,15 +533,19 @@ base de datos.
 | 2 | Subir el expediente 08 | Contadores y semáforo por página |
 | 3 | Transcripción en directo | Progreso real y página ilegible que no se transcribe; la **cola de OCR** de la safata con posición, páginas, tiempo en proceso y restante (#89) |
 | 4 | Revisión | Avisos marcados, imagen y texto sincronizados, validar página; **añadir a mano** un dato que el detector no vio: marcar el tramo, elegir categoría y «Añadir» (#88) |
-| 5 | Justicia gratuita | Lista de documentos, «Orientativo, no vinculante» |
+| 5 | Justicia gratuita | Lista de documentos, «Orientativo, no vinculante»; si hay `LLM_API_KEY`, el **resumen de Qwen** y los datos que completa la IA van marcados con el chip «IA» (#93); si Spark AI no responde se ve el aviso y siguen los datos de las expresiones regulares |
 | 6 | Anonimización | Un solo modo para todo el documento, tapar/destapar, ficha del dato; pulsar una entidad de la lista la carga para **cambiar el motivo**, guardar o **eliminarla** (#89) |
-| 7 | Exportación | Confirmación obligatoria, PDF sin el escaneo, auditoría |
+| 7 | Exportación | Confirmación obligatoria, PDF sin el escaneo, auditoría; en **Informes**, el registro muestra quién hizo cada acción y al pulsar una fila se abre el detalle (navegador, entidad, JSON); solo el admin ve la IP y tiene filtro por usuario (#92) |
 | 8 | Archivo | Búsqueda por texto y por DNI |
+| 9 | Chat IA (opcional) | El botón «Assistent IA» de la esquina inferior izquierda; con un documento abierto, la casilla «Preguntar sobre el document obert» pasa su texto (queda `IA_CONSULTA` en auditoría). Sin clave o con Spark AI inestable, decirlo y no enseñarlo |
 
 > El tramo manual (#88) y la corrección/borrado de entidades (#89) se han validado de forma estática
 > (`node --check`, `ruff`, pruebas sin BD): conviene recorrerlos en el ensayo antes de enseñarlos, sobre
 > todo que el PDF final aplique la sustitución del tramo manual. Ya **no** existen el selector de modo por
 > tramo ni el campo «Sustituir por»: el modo es el de arriba y la sustitución la genera el backend.
+>
+> El 03/12 el servidor Spark AI del centro dio 502/504 casi todo el rato: la app lo muestra bien, pero no
+> se puede contar con la IA en directo. El chat y el resumen se enseñan, si acaso, como opcionales.
 
 **Frase que no se debe decir**: que la herramienta decide sobre justicia gratuita, que borra píxeles
 del escaneo (el PDF se reconstruye sin imagen) o que los seudónimos son estables entre documentos.

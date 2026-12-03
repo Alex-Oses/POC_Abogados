@@ -667,3 +667,11 @@ Auth: además del Bearer, el login deja la cookie `icat_token` (HttpOnly, SameSi
 - **Nuevo `POST /documents/{id}/export/transcrito`**: PDF de la última transcripción, sin anonimizar y con formato, como `<nombre>_trans.pdf`. `409 ESTADO_INVALIDO` mientras se transcribe; `422 SIN_TEXTO` si no hay transcripción. No se guarda; queda en auditoría (`PDF_TRANSCRITO_EXPORTADO`). El anonimizado sigue en `POST /documents/{id}/export` como `<nombre>_anon.pdf`.
 - `Content-Disposition` lleva `filename*=UTF-8''…` para nombres con tildes.
 - SharePoint (`SHAREPOINT_*` en `.env`): ver [[0019-entrada-por-sharepoint]]. La carpeta se resuelve por nombre: si coincide con dos usuarios activos, no se sube nada y se registra `sharepoint_nombre_ambiguo`; si no coincide con ninguno, queda a nombre del admin. En `auditoria`, el evento `DOCUMENTO_SUBIDO` de SharePoint va sin `usuario_id` (actor sistema) y la carpeta/propietario en `detalle`: la persona de la carpeta no firma la subida.
+
+### Añadido 03/12: chat con IA (Spark AI)
+
+Fuera del contrato y opcional: sin `LLM_API_KEY` las dos rutas dan `503 IA_DESACTIVADA` y el resto de la app funciona igual.
+
+- **`POST /api/v1/chat`** — `{ "mensajes": [{ "role": "user"|"assistant", "content": str }], "documento_id"?: uuid }`: 1 a 30 mensajes, 8.000 caracteres cada uno y 16.000 en total (se descartan los más antiguos). Roles `transcriptor` y `revisor`. Con `documento_id` comprueba permisos con `obtener` y añade al sistema el texto de la última transcripción (hasta 24.000 caracteres); deja `IA_CONSULTA` en auditoría con el id del documento y el número de mensajes. Devuelve `{ "respuesta" }`. Errores: `503 IA_DESACTIVADA` (sin clave), `429 IA_OCUPADA` (ya hay dos llamadas en curso), `503 IA_ARRANCANDO` (el modelo está cargando: 409/502/503/504 del servidor), `502 IA_CLAVE` / `IA_ERROR` / `IA_SIN_RESPUESTA`.
+- **`GET /api/v1/chat/estado`** — `{ "activo": bool }` según haya `LLM_API_KEY`.
+- La llamada al modelo va **fuera** de la transacción: no retiene conexión del pool mientras Qwen arranca (hasta `LLM_TIMEOUT_SEG`, 300 s por defecto). El texto sale de la red local hacia el servidor Spark AI del centro (ver E-65).
