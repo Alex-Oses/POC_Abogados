@@ -68,3 +68,4 @@
 ## Hecho (servidor en Docker en el portátil)
 - Probado `docker-compose.servidor.yml` en el portátil de Alex: un PDF de 40+ páginas se quedaba en «pendiente» en la página 3 porque Ollama devolvió 500 (`cancel task` a mitad de generación). `_generar` reintenta hasta 2 veces con 5xx; 404 y demás siguen fallando a la primera.
 - RapidOCR no cargaba dentro de la imagen (`libxcb.so.1`): el Dockerfile instala `libxcb1 libgl1 libglib2.0-0`. Sin él no había recuadros de avisos ni detección de imágenes en escaneos dentro de Docker.
+- Seguía fallando la página 3 del pliego: Ollama devuelve `prediction aborted, token repeat limit reached` (el modelo se repite con filas de puntos y texto del reverso transparentado). Ahora ese error no gasta reintentos: se relee una vez con `repeat_penalty` 1.3 (la página sale bien en 11 s) y, si aun así falla, la página queda en «Revisar» con aviso `ocr_bucle` y el documento sigue.
