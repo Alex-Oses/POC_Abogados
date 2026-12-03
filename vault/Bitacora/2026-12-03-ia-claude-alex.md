@@ -27,3 +27,8 @@
 
 ## Hecho (servidor)
 - PR #95: `scripts/arrancar_servidor.sh` crea el `.env` de la raíz la primera vez y guarda ahí `LLM_API_KEY` (de la variable de entorno, de `backend/.env` o preguntando). Después arranca `docker-compose.servidor.yml`. Se mergeó sin entrada en la bóveda y el check `vault` falló; esta entrada lo corrige.
+
+## Hecho (prueba en portátil sin Docker)
+- `arrancar_sin_docker.bat` probado de verdad en el portátil de Alex, con OCR real (Ollama). Fallaba al descomprimir PostgreSQL: con Git for Windows en el PATH, `tar.exe` era el GNU tar de Git. Ahora usa `System32\tar.exe` y `curl.exe`, y no vuelve a descargar el zip si la extracción falla. Segundo arranque en 13 s.
+- Causa de los fallos de Qwen en el resumen de JG: el proxy de Spark AI corta a los 60 s sin datos (504). La llamada va ahora en streaming: resumen correcto en 92 s.
+- Si Spark AI falla (timeout, 409, 5xx), la app avisa de que el problema es del servidor de IA del instituto y no de la aplicación: aviso dentro del chat (sin toast de error) y en la tarjeta de JG, en catalán y castellano.
