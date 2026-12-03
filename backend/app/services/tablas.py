@@ -10,6 +10,7 @@ doble lectura siguen trabajando sobre el mismo texto. Si una celda no se encuent
 no se guarda y la página se exporta como texto: nunca se pinta nada fuera de esos tramos.
 """
 
+import difflib
 import hashlib
 import re
 import unicodedata
@@ -18,6 +19,7 @@ PROMPT = "Table Recognition:"
 _NUMERO = re.compile(r"\d[\d.]*,\d+|\d+(?:,\d+)?\s?%|\b\d{3,}\b")
 _CELDA = re.compile(r"<(fcel|ecel|lcel|ucel|xcel)>([^<]*)")
 MAX_SALTO = 200  # caracteres máximos entre una celda y la siguiente en el texto
+PARECIDO = 0.8  # las dos pasadas del modelo difieren a veces en una letra («dedicibles»)
 
 
 def huella(contenido: str) -> str:
@@ -57,6 +59,21 @@ def _plano(texto: str) -> str:
     return "".join((unicodedata.normalize("NFKD", c)[:1] or c).lower()[:1] or c for c in texto)
 
 
+def _buscar(plano: str, celda: str, pos: int) -> tuple[int, int]:
+    """Tramo [i, j) de la celda desde `pos`: exacto o, si no, el más parecido cerca (>= PARECIDO).
+    Los offsets siempre son del texto del OCR, que es lo que se pinta y se anonimiza."""
+    i = plano.find(celda, pos)
+    if i >= 0:
+        return i, i + len(celda)
+    mejor, tramo = 0.0, (-1, -1)
+    for inicio in range(pos, min(pos + MAX_SALTO, len(plano))):
+        for largo in (len(celda) - 1, len(celda), len(celda) + 1):
+            r = difflib.SequenceMatcher(None, plano[inicio:inicio + largo], celda).ratio()
+            if r > mejor:
+                mejor, tramo = r, (inicio, inicio + largo)
+    return tramo if mejor >= PARECIDO else (-1, -1)
+
+
 def ubicar(contenido: str, filas: list[list[str]]) -> dict | None:
     """Cada celda como tramo [inicio, fin) del contenido, en orden de lectura. None si falta una."""
     plano, pos = _plano(contenido), 0
@@ -66,11 +83,11 @@ def ubicar(contenido: str, filas: list[list[str]]) -> dict | None:
             if not texto:
                 celdas.append({"f": f, "c": c, "inicio": None, "fin": None})
                 continue
-            i = plano.find(_plano(texto), pos)
+            i, fin = _buscar(plano, _plano(texto), pos)
             if i < 0 or (celdas and i - pos > MAX_SALTO):
                 return None
-            pos = i + len(texto)
-            celdas.append({"f": f, "c": c, "inicio": i, "fin": pos})
+            pos = fin
+            celdas.append({"f": f, "c": c, "inicio": i, "fin": fin})
     llenas = [x for x in celdas if x["inicio"] is not None]
     if not llenas:
         return None
