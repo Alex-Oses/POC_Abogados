@@ -20,12 +20,6 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 - [ ] Aplicar los parches SQL ya escritos de E-18, E-19, E-20 y E-30 (vistas) y E-23 y E-24 (trigger y auditoría), cada uno con su comprobación: [`docs/architecture/parches-propuestos.md`](../docs/architecture/parches-propuestos.md) · @Marina @Rubén
 
-- [ ] 03/12: **#80** sigue **sin integrar** y ahora choca en **tres** ficheros: #88 y #89 reescribieron `static/app.js` y #89 tocó además `static/i18n.js` y `templates/index.html` (`git merge-tree` contra `main` en `451e2a0`: conflicto en los tres). La rama sigue sobre la base vieja `f5ac9b5` (2 commits, 5 ficheros) y GitHub la da `mergeable: false`; el check `vault` sigue en rojo porque el PR no toca `vault/`. Rebasar sobre `451e2a0` y resolver a mano antes de mergear · @Alex-Oses
-
-- [ ] 30/11: **#80** (visor: localizar avisos con búsqueda aproximada y quitar la guía de la demo) está terminado, pero el check `vault` sigue en rojo porque el PR no toca `vault/`: falta un commit del autor con su bitácora o esta línea · @Alex-Oses
-
-- [ ] 30/11: en `cpVer` (#82, `static/app.js`), si el navegador bloquea la pestaña `open` devuelve `null` y el `catch` vuelve a fallar en `w.close()`, así que el aviso de error no sale: guardar con `if (!w) return fail(new Error(t('cp_perm')))` · @Alex-Oses
-
 **Entrega lunes 30/11** (ver [[Equipo]]):
 - [ ] Presentar el stack completo funcionando (frontend React + backend FastAPI + PostgreSQL + OCR PaddleOCR-VL + Presidio) con los PDF de ejemplo; la maqueta ya no se pasa a Figma · @Alex
 - [ ] Decidir el caso a presentar (justicia gratuita, anonimización o ambos)
@@ -63,6 +57,8 @@ Resto:
 
 ## Hecho
 
+- [x] `cpVer` ya no se queda sin aviso (03/12): si el navegador bloquea la pestaña, `open` devuelve `null`; ahora se comprueba antes de usarla y sale el mensaje `cp_perm` · `static/app.js` · @ia-opencode-ruben
+- [x] **#80** mergeado (`310c1b7`): visor con localización aproximada de avisos y sin la guía de la demo · @Alex-Oses
 - [x] IA generativa con Spark AI (03/12): **chat** flotante con Qwen3 32B (`POST /api/v1/chat`, puede preguntar sobre el documento abierto) y, en justicia gratuita, **resumen** del expediente y datos extraídos por Qwen que completan los de las expresiones regulares. Clave en `LLM_API_KEY` de `backend/.env`; sin clave todo sigue como antes · @ia-claude-alex
 - [x] Registro de auditoría con usuario (03/12): cada acción muestra **quién** la hizo (`usuario_nombre`), al pulsarla se abre un modal con IP (solo admin), navegador, entidad y detalle completo; el admin puede filtrar por usuario y el resto solo ve su propio registro · @ia-opencode-ruben
 - [x] Anonimización manual (02/12): el revisor selecciona de carácter a carácter un dato que el detector no vio, elige qué es (DNI, nombre, dirección…), cómo se anonimiza ese tramo, con qué texto sustituirlo y una observación por entidad; `/pages` devuelve `bloques` y el visor pinta página a página todos los bloques · @ia-opencode-ruben
