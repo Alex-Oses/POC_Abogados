@@ -43,3 +43,6 @@
 
 ## Hecho (interfaz)
 - Quitado el botón flotante «Guia de la demo» (componente `Guide`, su CSS y los textos ca/es), a petición de Alex.
+
+## Hecho (avisos del visor)
+- PR #80 (del 30/11) actualizado con `main`: queda solo la búsqueda aproximada de avisos (difflib, umbral 0,7) para que las lecturas dudosas tengan recuadro aunque no coincidan letra a letra con RapidOCR. Lo de la guía ya estaba quitado en #102.

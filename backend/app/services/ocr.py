@@ -263,7 +263,26 @@ def localizar(png: bytes, pdf: bytes | None, numero: int, texto: str) -> dict | 
             a, b = i / len(n), (i + len(buscado)) / len(n)
             return {"x": round(x0 + (x1 - x0) * a, 1), "y": round(min(ys), 1),
                     "ancho": round((x1 - x0) * (b - a), 1), "alto": round(max(ys) - min(ys), 1)}
-    return None
+    # Los avisos son justo lo que el modelo leyó dudoso: rara vez coinciden letra a letra con
+    # RapidOCR, así que se busca el tramo de línea más parecido (umbral 0,7).
+    buscado, largo = norm(texto), len(norm(texto))
+    if largo < 3:
+        return None
+    mejor = (0.7, None)
+    for puntos, linea, _conf in lineas:
+        n = norm(linea)
+        for i in range(max(1, len(n) - largo + 1)):
+            r = difflib.SequenceMatcher(None, n[i:i + largo], buscado).ratio()
+            if r > mejor[0]:
+                mejor = (r, (puntos, i, len(n)))
+    if not mejor[1]:
+        return None
+    puntos, i, total = mejor[1]
+    xs, ys = [p[0] for p in puntos], [p[1] for p in puntos]
+    x0, x1 = min(xs), max(xs)
+    a, b = i / total, min(i + largo, total) / total
+    return {"x": round(x0 + (x1 - x0) * a, 1), "y": round(min(ys), 1),
+            "ancho": round((x1 - x0) * (b - a), 1), "alto": round(max(ys) - min(ys), 1)}
 
 
 def diferencias(a: str, b: str) -> list[dict]:

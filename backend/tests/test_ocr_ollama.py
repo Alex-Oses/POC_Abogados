@@ -95,6 +95,25 @@ def test_sin_proc_net_route_no_hay_pasarela(monkeypatch):
     assert ocr._pasarela() is None
 
 
+PUNTOS = [[0, 0], [100, 0], [100, 10], [0, 10]]
+
+
+def test_localizar_aviso_con_lectura_parecida(monkeypatch):
+    # El aviso rara vez coincide letra a letra: se acepta el tramo de línea más parecido.
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [(PUNTOS, "Peres", 0.9)])
+    assert ocr.localizar(b"png", None, 1, "Perez") == {"x": 0.0, "y": 0, "ancho": 100.0, "alto": 10.0}
+
+
+def test_localizar_sin_parecido_suficiente(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [(PUNTOS, "Otra cosa", 0.9)])
+    assert ocr.localizar(b"png", None, 1, "Pérez") is None
+
+
+def test_localizar_texto_muy_corto_no_busca(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [(PUNTOS, "zz", 0.9)])
+    assert ocr.localizar(b"png", None, 1, "ab") is None
+
+
 def test_url_configurada_con_barra_final(monkeypatch):
     monkeypatch.setattr(settings, "ollama_url", "http://ollama:11434/")
     vistas = []
