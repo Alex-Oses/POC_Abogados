@@ -7,6 +7,7 @@
 - Un usuario sin rol `admin` solo ve sus propios eventos: el `usuario_id` que pida se ignora y se fuerza el suyo.
 - Frontend: el «Registre d'auditoria» muestra quién hizo cada acción; al pulsar una fila se abre un modal con evento, usuario, fecha, entidad, IP, navegador y el `detalle` completo en JSON.
 - En Informes, si eres admin aparece un filtro por usuario; si no, solo se lista tu registro.
+- La IP se sigue guardando para detectar accesos anómalos, pero `GET /audit` solo la devuelve al admin; el resto no la ve.
 - Añadidas las 4 claves de texto CA/ES y un pequeño estilo `.audit-row`.
 - Prueba de BD ampliada: comprueba `usuario_nombre`, `user_agent` y que un revisor no puede consultar el historial de otro usuario.
 

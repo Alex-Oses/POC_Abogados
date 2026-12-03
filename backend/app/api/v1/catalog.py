@@ -200,8 +200,9 @@ def auditoria(entidad_tipo: str | None = None, entidad_id: UUID | None = None,
               limit: int = Query(50, ge=1, le=200),
               usuario: dict = Depends(require_role("revisor", "admin")),
               conexion: Connection = Depends(connection)):
+    es_admin = "admin" in usuario["roles"]
     # Quien no es admin solo ve sus propios eventos, aunque pida el historial de otro.
-    if "admin" not in usuario["roles"]:
+    if not es_admin:
         usuario_id = usuario["usuario_id"]
     filas = conexion.execute(SQL["auditoria_listar"], {
         "entidad_tipo": entidad_tipo, "entidad_id": entidad_id, "usuario_id": usuario_id,
@@ -209,6 +210,8 @@ def auditoria(entidad_tipo: str | None = None, entidad_id: UUID | None = None,
     total = filas[0]["total"] if filas else 0
     for fila in filas:
         fila.pop("total")
+        if not es_admin:
+            fila.pop("ip_origen", None)
     return {"items": filas, "page": page, "limit": limit, "total": total}
 
 

@@ -1523,7 +1523,7 @@ function Modal() {
                 ${fila(t('audit_u'), a.usuario_nombre || a.usuario_id || t('sistema'))}
                 ${fila(t('audit_data'), hhmm(a.creado_en))}
                 ${fila(t('audit_ent'), [a.entidad_tipo, a.entidad_id].filter(Boolean).join(' · ') || '—')}
-                ${fila(t('audit_ip'), a.ip_origen || '—')}${fila(t('audit_ua'), a.user_agent || '—')}
+                ${a.ip_origen && fila(t('audit_ip'), a.ip_origen)}${fila(t('audit_ua'), a.user_agent || '—')}
             </div>
             <div className="box-h" style=${{ padding: '10px 0 4px' }}>${t('audit_det')}</div>
             <pre style=${{ maxHeight: '40vh', overflow: 'auto', background: 'var(--bg)', padding: '10px', borderRadius: '6px', fontSize: '12px' }}>${a.detalle ? JSON.stringify(a.detalle, null, 2) : '—'}</pre>

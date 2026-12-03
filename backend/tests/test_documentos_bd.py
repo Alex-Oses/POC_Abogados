@@ -194,6 +194,8 @@ def test_flujo_completo(usuario):
         # Quién lo hizo: nombre visible y user-agent en el detalle.
         assert aud and all(a["usuario_id"] == aud[0]["usuario_id"] for a in aud)
         assert aud[0]["usuario_nombre"] == "Flujo" and "user_agent" in aud[0]
+        # La IP solo la ve el admin.
+        assert "ip_origen" not in aud[0]
         # Un revisor no admin no puede espiar a otro: el filtro usuario_id se fuerza al suyo.
         otro = cliente.get("/api/v1/audit", headers=h, params={"usuario_id": str(uuid4())}).json()["items"]
         assert otro and all(a["usuario_id"] == aud[0]["usuario_id"] for a in otro)

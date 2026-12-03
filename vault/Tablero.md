@@ -59,7 +59,7 @@ Resto:
 
 ## Hecho
 
-- [x] Registro de auditoría con usuario (03/12): cada acción muestra **quién** la hizo (`usuario_nombre`), al pulsarla se abre un modal con IP, navegador, entidad y detalle completo; el admin puede filtrar por usuario y el resto solo ve su propio registro · @ia-opencode-ruben
+- [x] Registro de auditoría con usuario (03/12): cada acción muestra **quién** la hizo (`usuario_nombre`), al pulsarla se abre un modal con IP (solo admin), navegador, entidad y detalle completo; el admin puede filtrar por usuario y el resto solo ve su propio registro · @ia-opencode-ruben
 - [x] Anonimización manual (02/12): el revisor selecciona de carácter a carácter un dato que el detector no vio, elige qué es (DNI, nombre, dirección…), cómo se anonimiza ese tramo, con qué texto sustituirlo y una observación por entidad; `/pages` devuelve `bloques` y el visor pinta página a página todos los bloques · @ia-opencode-ruben
 - [x] Anonimización, correcciones (02/12): pulsar una entidad la carga en el formulario para **cambiar el motivo** (`categoria_id` en el `PATCH`) o **borrarla** (`DELETE /annotations/{id}`); arreglado el campo «Sustituir por»; **cola de OCR** visible en la safata con posición y progreso · @ia-opencode-ruben
 - [x] Anonimización, ajustes de interfaz (02/12): fuera el selector de modo por tramo y el campo «Sustituir por» (todo usa el modo de arriba); panel derecho en **desplegables**; al pasar por la lista ya **no salta** la página, solo cambia de página si hace falta y resalta el dato · @ia-opencode-ruben
