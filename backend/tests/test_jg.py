@@ -55,7 +55,38 @@ def test_llm_modelo_arrancando_da_mensaje_claro(monkeypatch):
     from app.core.errors import AppError
     from app.services import llm
     monkeypatch.setattr(llm.settings, "llm_api_key", "x")
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(504, text="Gateway Time-out"))
+    monkeypatch.setattr(httpx, "stream", lambda *a, **k: _Resp(504, ["Gateway Time-out"]))
     with pytest.raises(AppError) as e:
         llm.chat([{"role": "user", "content": "hola"}])
-    assert e.value.code == "IA_ARRANCANDO" and e.value.status == 503
+    assert e.value.code == "IA_SERVIDOR" and e.value.status == 503
+    assert "no es un fallo de la aplicación" in e.value.message.lower()
+
+
+class _Resp:
+    """Respuesta de httpx.stream simulada (context manager con iter_lines)."""
+
+    def __init__(self, status, lineas):
+        self.status_code, self._lineas = status, lineas
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return "".join(self._lineas).encode()
+
+    def iter_lines(self):
+        return iter(self._lineas)
+
+
+def test_llm_lee_streaming_y_quita_think(monkeypatch):
+    import httpx
+
+    from app.services import llm
+    monkeypatch.setattr(llm.settings, "llm_api_key", "x")
+    sse = ['data: {"choices":[{"delta":{"content":"<think>pienso</think>Ho"}}]}', "",
+           'data: {"choices":[{"delta":{"content":"la"}}]}', 'data: {"choices":[{"delta":{}}]}', "data: [DONE]"]
+    monkeypatch.setattr(httpx, "stream", lambda *a, **k: _Resp(200, sse))
+    assert llm.chat([{"role": "user", "content": "hola"}]) == "Hola"

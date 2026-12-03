@@ -37,10 +37,14 @@ if (-not $Py) {
 if (-not (Test-Path "$PgBin\pg_ctl.exe")) {
     New-Item -ItemType Directory -Force $Tools | Out-Null
     $zip = Join-Path $Tools "pgsql.zip"
-    Write-Host "Descargando PostgreSQL $PgVer (unos 370 MB, solo la primera vez)..."
-    & curl.exe -fL -o $zip "https://get.enterprisedb.com/postgresql/postgresql-$PgVer-windows-x64-binaries.zip"
-    if ($LASTEXITCODE) { Salir "No se pudo descargar PostgreSQL (¿proxy o sin internet?)" }
-    Run tar.exe -xf $zip -C $Tools --exclude "pgsql/pgAdmin 4" --exclude "pgsql/symbols" --exclude "pgsql/doc"
+    if (-not (Test-Path $zip)) {  # si una extracción anterior falló, no se vuelve a bajar
+        Write-Host "Descargando PostgreSQL $PgVer (unos 370 MB, solo la primera vez)..."
+        & "$env:SystemRoot\System32\curl.exe" -fL -o "$zip.part" "https://get.enterprisedb.com/postgresql/postgresql-$PgVer-windows-x64-binaries.zip"
+        if ($LASTEXITCODE) { Remove-Item "$zip.part" -ErrorAction SilentlyContinue; Salir "No se pudo descargar PostgreSQL (¿proxy o sin internet?)" }
+        Move-Item "$zip.part" $zip
+    }
+    # Ruta completa: con Git for Windows en el PATH, "tar.exe" puede ser el GNU tar de Git, que toma "C:" por un host remoto.
+    Run "$env:SystemRoot\System32\tar.exe" -xf $zip -C $Tools --exclude "pgsql/pgAdmin 4" --exclude "pgsql/symbols" --exclude "pgsql/doc"
     Remove-Item $zip
 }
 $env:PGPASSWORD = "postgres"
