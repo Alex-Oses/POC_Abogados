@@ -131,7 +131,7 @@ def con_ia(textos: dict[int, str], datos: dict) -> tuple[str | None, dict, str |
         ia = llm.json_de(llm.chat([{"role": "system", "content": PROMPT_IA},
                                    {"role": "user", "content": texto}], temperatura=0))
     except (AppError, ValueError) as e:
-        return None, datos, getattr(e, "message", None) or str(e)
+        return None, datos, getattr(e, "code", None) or "IA_FORMATO"  # el frontend lo traduce
     mezcla, de_ia = dict(datos), []
     for campo in CAMPOS:
         valor = _valor_ia(campo, ia.get(campo))

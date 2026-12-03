@@ -1,4 +1,4 @@
-# Tablero
+﻿# Tablero
 
 Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en tu PR.
 
@@ -8,7 +8,9 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 ## Pendiente
 
-- [ ] 03/12: decidir e implementar el agente de IA con consultas de solo lectura (catálogo cerrado, permisos de sesión y auditoría `IA_CONSULTA`); la propuesta está en [`docs/agente-ia.md`](../docs/agente-ia.md) · @Rubén
+- [ ] 03/12: probar en la VM el **agente IA con consultas de solo lectura y contexto persistente** (`chat_agente.py`, `POST /chat`): verificar con Spark AI real, los seis endpoints y los permisos de transcriptor/revisor · @Rubén
+
+- [ ] 03/12: decidir e implementar las **tablas en la reconstrucción del PDF** (detectar en la ingesta, guardar en `metadatos_proceso->'tablas'`, pintar celdas anonimizadas); el plan está en [`docs/export/tablas.md`](../docs/export/tablas.md) y [[0022-tablas-pdf]] · @Rubén
 
 - [ ] 27/11: instalar y probar en el servidor de **Azure** (el DGX Spark se descarta) con `docker-compose.servidor.yml` (sin scripts: BD, Ollama, app y Caddy HTTPS en el puerto 8443) · `docs/GUIA_SERVIDOR.md` · @Alex-Oses
 

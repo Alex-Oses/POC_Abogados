@@ -15,5 +15,8 @@ Todos ficticios (nunca datos reales: AGENTS.md). Se regeneran con
 | 12–14 | Escaneos sin capa de texto: limpio, torcido con ruido y degradado |
 | 15_padron_foto.jpg, 16_dni.png | Subida de imágenes |
 | 17_no_es_pdf | Debe rechazarse (415) |
+| 18, 21 | Tablas en PDF digital (sale por `pdfplumber`) |
+| 19, 20, 22 | Tablas escaneadas: limpia, torcida con ruido (sale por PaddleOCR-VL) |
+| 23_tabla_irpf_sin_lineas_escaneo | Tabla sin líneas escaneada (PaddleOCR-VL) |
 
 Para volver a subir uno ya subido (la app avisa de duplicado), haz una copia con otro contenido o súbelo con otro usuario.

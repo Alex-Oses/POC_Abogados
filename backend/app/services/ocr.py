@@ -15,6 +15,7 @@ import urllib.request
 
 from app.core.config import settings
 from app.core.logging import log
+from app.services import tablas
 
 DPI = 150
 _MOCK = ("Don Juan Pérez García, con DNI 12345678Z y domicilio en Barcelona, "
@@ -179,7 +180,7 @@ def _generar(cuerpo: dict, timeout: int = 300) -> dict:
     raise ultimo or RuntimeError("Ollama no responde en ninguna base")
 
 
-def leer(png: bytes, temperatura: float = 0, capa: str = "") -> tuple[float, str]:
+def leer(png: bytes, temperatura: float = 0, capa: str = "", prompt: str = "OCR:") -> tuple[float, str]:
     if settings.ocr_mock:
         time.sleep(settings.ocr_mock_delay)  # simula la lentitud del modelo en pruebas
         # Sin modelo: se usa la capa de texto del PDF si existe, para probar con contenido real.
@@ -189,7 +190,7 @@ def leer(png: bytes, temperatura: float = 0, capa: str = "") -> tuple[float, str
         return 0.05, texto
     cuerpo = {
         "model": settings.ocr_model,
-        "prompt": "OCR:",
+        "prompt": prompt,
         "images": [base64.b64encode(png).decode()],
         "stream": False,
         "options": {"temperature": temperatura, "num_ctx": 4096, "repeat_penalty": 1.05,
@@ -262,7 +263,26 @@ def localizar(png: bytes, pdf: bytes | None, numero: int, texto: str) -> dict | 
             a, b = i / len(n), (i + len(buscado)) / len(n)
             return {"x": round(x0 + (x1 - x0) * a, 1), "y": round(min(ys), 1),
                     "ancho": round((x1 - x0) * (b - a), 1), "alto": round(max(ys) - min(ys), 1)}
-    return None
+    # Los avisos son justo lo que el modelo leyó dudoso: rara vez coinciden letra a letra con
+    # RapidOCR, así que se busca el tramo de línea más parecido (umbral 0,7).
+    buscado, largo = norm(texto), len(norm(texto))
+    if largo < 3:
+        return None
+    mejor = (0.7, None)
+    for puntos, linea, _conf in lineas:
+        n = norm(linea)
+        for i in range(max(1, len(n) - largo + 1)):
+            r = difflib.SequenceMatcher(None, n[i:i + largo], buscado).ratio()
+            if r > mejor[0]:
+                mejor = (r, (puntos, i, len(n)))
+    if not mejor[1]:
+        return None
+    puntos, i, total = mejor[1]
+    xs, ys = [p[0] for p in puntos], [p[1] for p in puntos]
+    x0, x1 = min(xs), max(xs)
+    a, b = i / total, min(i + largo, total) / total
+    return {"x": round(x0 + (x1 - x0) * a, 1), "y": round(min(ys), 1),
+            "ancho": round((x1 - x0) * (b - a), 1), "alto": round(max(ys) - min(ys), 1)}
 
 
 def diferencias(a: str, b: str) -> list[dict]:
@@ -360,7 +380,18 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
     else:
         avisos.append({"tipo": "contraste_bajo",
                        "mensaje": f"Contraste {c} < {settings.contraste_minimo}: volver a escanear"})
+    tabs: list[dict] = []
+    if legible and texto and not settings.ocr_mock:
+        # Segunda pasada solo si la página parece una tabla (decisión 0023). Un fallo aquí no
+        # tumba la página: se queda como texto.
+        try:
+            inicio = time.time()
+            tabs = tablas.detectar(pagina["png"], texto, lambda png, p: leer(png, 0, prompt=p),
+                                   pdf if pagina["capa"].strip() else None, numero)
+            t += time.time() - inicio
+        except Exception:  # noqa: BLE001
+            log.warning("tablas_fallo", extra={"detalle": f"pagina {numero}"})
     estado = "ilegible" if not legible else ("revisar" if avisos else "ok")
-    return {"numero": numero, "contraste": c, "estado": estado, "leida_ocr": legible,
+    return {"numero": numero, "contraste": c, "estado": estado, "leida_ocr": legible, "tablas": tabs,
             "texto": texto, "diferencias": diff, "avisos": avisos, "tiempo": round(t, 2),
             "ancho": pagina["ancho"], "alto": pagina["alto"]}
