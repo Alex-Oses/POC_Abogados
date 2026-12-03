@@ -32,7 +32,7 @@ const S = {
     hl: null, pop: null, modal: null, toast: '', guideOpen: false,
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
     anNota: null,
-    exp: null, audit: [], summary: null, arxiu: [],
+    exp: null, audit: [], auditUser: '', auditUsers: [], summary: null, arxiu: [],
 };
 let rerender = () => {};
 const up = () => rerender();
@@ -1398,7 +1398,10 @@ function Anonimitzar() {
 const evName = ev => (t('ev_' + ev) === 'ev_' + ev ? ev.toLowerCase().replace(/_/g, ' ') : t('ev_' + ev));
 function AuditCard({ style }) {
     return html`<div className="card" style=${style}><div className="box-h">${t('registre')}</div>
-        <div className="audit">${S.audit.length ? S.audit.map(a => html`<div key=${a.id}>${hhmm(a.creado_en)}  ${evName(a.evento)} ${a.detalle && a.detalle.pagina ? t('pag') + ' ' + a.detalle.pagina : ''}</div>`) : t('cap')}</div></div>`;
+        <div className="audit">${S.audit.length ? S.audit.map(a => html`<button type="button" key=${a.id} className="audit-row" title=${t('audit_veure')}
+            onClick=${() => { S.modal = { type: 'audit', a }; up(); }}>
+            <span>${hhmm(a.creado_en)}</span><b>${a.usuario_nombre || t('sistema')}</b><span>${evName(a.evento)}</span>
+            <span>${a.detalle && a.detalle.pagina ? t('pag') + ' ' + a.detalle.pagina : ''}</span></button>`) : t('cap')}</div></div>`;
 }
 function Exportat() {
     const E = S.exp;
@@ -1415,10 +1418,16 @@ function Exportat() {
     <//>`;
 }
 function Informes() {
+    const admin = !!(S.user && S.user.roles.includes('admin'));
     useEffect(() => {
-        Promise.all([getJ('/reports/summary'), getJ('/audit?limit=50')])
-            .then(([s, a]) => { S.summary = s; S.audit = a.items; up(); }).catch(fail);
+        Promise.all([getJ('/reports/summary'), getJ('/audit?limit=200'),
+            admin ? getJ('/admin/users?limit=100') : Promise.resolve(null)])
+            .then(([s, a, u]) => { S.summary = s; S.audit = a.items; S.auditUsers = u ? u.items : []; S.auditUser = ''; up(); }).catch(fail);
     }, []);
+    const filtrar = async v => {
+        S.auditUser = v;
+        try { S.audit = (await getJ('/audit?limit=200' + (v ? '&usuario_id=' + v : ''))).items; up(); } catch (e) { fail(e); }
+    };
     const s = S.summary;
     return html`<${Shell} active="informes">
         <h1>${t('inf_t')}</h1><p className="sub">${t('inf_s2')}</p>
@@ -1432,6 +1441,11 @@ function Informes() {
         </div>
         <div className="card row wrap" style=${{ padding: '12px 18px', marginBottom: '16px' }}>${Object.entries(s.documentos_por_estado || {}).map(([k, v]) => html`<span key=${k}>${chip((EST[k] || ['n'])[0], `${t((EST[k] || [0, k])[1])}: ${v}`)}</span>`)}</div>
         <//>`}
+        ${admin && html`<div className="row wrap" style=${{ marginBottom: '12px' }}>
+            <select className="search fsel" aria-label=${t('audit_filtre')} value=${S.auditUser} onChange=${e => filtrar(e.target.value)}>
+                <option value="">${t('audit_filtre')}: ${t('tots')}</option>
+                ${S.auditUsers.map(u => html`<option key=${u.id} value=${u.id}>${`${u.nombre} ${u.apellidos}`.trim() || u.email}</option>`)}
+            </select></div>`}
         <${AuditCard} />
     <//>`;
 }
@@ -1502,6 +1516,18 @@ function Modal() {
         body = html`<h2>${t('msg_t')}</h2><textarea aria-label=${t('msg_t')} style=${{ width: '100%', height: '190px', font: '14px/1.5 Roboto', border: '1px solid var(--line)', borderRadius: '6px', padding: '10px' }} value=${txt} onChange=${e => setTxt(e.target.value)}></textarea>
             <div className="row" style=${{ marginTop: '14px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>
                 <button type="button" className="btn pri" onClick=${() => { close(); navigator.clipboard.writeText(txt).then(() => toast('✓ ' + t('req_copiat')), () => toast(t('req_nocopia'))); }}>${t('copiar')}</button></div>`;
+    } else if (M.type === 'audit') {
+        const a = M.a, fila = (l, v) => html`<span>${l}</span><b style=${{ wordBreak: 'break-word' }}>${v}</b>`;
+        body = html`<h2>${evName(a.evento)}</h2>
+            <div className="kv" style=${{ padding: 0 }}>
+                ${fila(t('audit_u'), a.usuario_nombre || a.usuario_id || t('sistema'))}
+                ${fila(t('audit_data'), hhmm(a.creado_en))}
+                ${fila(t('audit_ent'), [a.entidad_tipo, a.entidad_id].filter(Boolean).join(' · ') || '—')}
+                ${fila(t('audit_ip'), a.ip_origen || '—')}${fila(t('audit_ua'), a.user_agent || '—')}
+            </div>
+            <div className="box-h" style=${{ padding: '10px 0 4px' }}>${t('audit_det')}</div>
+            <pre style=${{ maxHeight: '40vh', overflow: 'auto', background: 'var(--bg)', padding: '10px', borderRadius: '6px', fontSize: '12px' }}>${a.detalle ? JSON.stringify(a.detalle, null, 2) : '—'}</pre>
+            <div className="row" style=${{ marginTop: '14px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('tancar')}</button></div>`;
     } else {
         const pend = S.an ? S.an.anns.filter(a => !a.decision_revisor).length : 0;
         body = html`<h2>${t('conf_t')}</h2><p>${t('conf_1')}</p>
