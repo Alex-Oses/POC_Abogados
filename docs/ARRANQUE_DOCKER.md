@@ -53,10 +53,11 @@ Si no contesta, el culpable es el bind de Ollama (`127.0.0.1` = solo la propia m
 
 ```bash
 cd ~/POC_Abogados
-docker compose -f docker-compose.servidor.yml up -d --build
+bash scripts/arrancar_servidor.sh   # crea .env la primera vez (pide la clave de Spark AI) y arranca
 docker compose -f docker-compose.servidor.yml logs aviso   # imprime la URL y la contraseña del admin
 ```
 
+- IA (chat y resumen de justicia gratuita): `LLM_API_KEY` en el `.env` de la raíz. Sin ella la app funciona igual, sin IA. Tras cambiarla: `docker compose -f docker-compose.servidor.yml up -d app`.
 - Publica **un solo puerto**, `${PUERTO:-8443}`. Para usar otro, un `.env` junto al compose con `PUERTO=9443` (el 8443 tiene que estar abierto en el NSG de Azure o en el firewall de la red).
 - La primera vez, el servicio `secretos` genera las contraseñas, la `storage_key` y un certificado propio. Después ese volumen manda: cambiar el `.env` no rota nada.
 - Certificado propio → el navegador avisa la primera vez: *Avanzado → Continuar*.
