@@ -36,22 +36,44 @@ def parece_tabla(texto: str) -> bool:
     return False
 
 
-def filas_otsl(otsl: str) -> list[list[str]]:
-    """Bloque de filas de tabla más largo: filas sin celdas combinadas, 2+ celdas y mismo ancho.
-    Las filas con combinadas (títulos y párrafos que el modelo mete como filas) lo cortan."""
-    mejor: list[list[str]] = []
-    actual: list[list[str]] = []
+def bloques_otsl(otsl: str) -> list[dict]:
+    """Tablas de la salida OTSL, en orden: {"filas", "spans"}. Una fila que es una sola celda a
+    todo lo ancho (título o párrafo que el modelo mete como fila) corta la tabla. Las combinadas
+    parciales se quedan: la celda «lcel» va vacía y se apunta el tramo (fila, col_ini, col_fin)."""
+    bloques: list[dict] = []
+    actual: dict = {"filas": [], "spans": []}
+
+    def cerrar():
+        if len(actual["filas"]) >= 2:
+            bloques.append(actual)
+
     for linea in otsl.split("<nl>"):
         celdas = _CELDA.findall(linea)
-        combinada = any(k in ("lcel", "ucel", "xcel") for k, _ in celdas)
-        fila = [t.strip() if k == "fcel" else "" for k, t in celdas]
-        if combinada or len(fila) < 2 or (actual and len(fila) != len(actual[0])):
-            actual = [] if combinada or len(fila) < 2 else [fila]
-        else:
-            actual.append(fila)
-        if len(actual) > len(mejor):
-            mejor = list(actual)
-    return mejor if len(mejor) >= 2 else []
+        llenas = [k for k, _ in celdas if k in ("fcel", "ecel")]
+        if len(celdas) < 2 or len(llenas) < 2 and all(k == "lcel" for k, _ in celdas[1:]):
+            cerrar()
+            actual = {"filas": [], "spans": []}
+            continue
+        if actual["filas"] and len(celdas) != len(actual["filas"][0]):
+            cerrar()
+            actual = {"filas": [], "spans": []}
+        f = len(actual["filas"])
+        fila = []
+        for c, (k, t) in enumerate(celdas):
+            fila.append(t.strip() if k == "fcel" else "")
+            if k == "lcel" and c:  # se une a la celda de la izquierda
+                if actual["spans"] and actual["spans"][-1][0] == f and actual["spans"][-1][2] == c - 1:
+                    actual["spans"][-1][2] = c
+                else:
+                    actual["spans"].append([f, c - 1, c])
+        actual["filas"].append(fila)
+    cerrar()
+    return bloques
+
+
+def filas_otsl(otsl: str) -> list[list[str]]:
+    """Filas del bloque de tabla más largo (compatibilidad)."""
+    return max(bloques_otsl(otsl), key=lambda b: len(b["filas"]), default={"filas": []})["filas"]
 
 
 def _plano(texto: str) -> str:
@@ -74,9 +96,12 @@ def _buscar(plano: str, celda: str, pos: int) -> tuple[int, int]:
     return tramo if mejor >= PARECIDO else (-1, -1)
 
 
-def ubicar(contenido: str, filas: list[list[str]]) -> dict | None:
-    """Cada celda como tramo [inicio, fin) del contenido, en orden de lectura. None si falta una."""
-    plano, pos = _plano(contenido), 0
+def ubicar(contenido: str, filas: list[list[str]], desde: int = 0) -> dict | None:
+    """Cada celda como tramo [inicio, fin) del contenido, en orden de lectura desde `desde`.
+    None si falta una."""
+    if not filas:
+        return None
+    plano, pos = _plano(contenido), desde
     celdas = []
     for f, fila in enumerate(filas):
         for c, texto in enumerate(fila):
@@ -98,17 +123,31 @@ def ubicar(contenido: str, filas: list[list[str]]) -> dict | None:
             "celdas": celdas, "hash_contenido": huella(contenido)}
 
 
-def filas_pdfplumber(pdf: bytes, numero: int) -> list[list[str]]:
-    """Tabla más grande de la página según la capa de texto del PDF; [] si no hay."""
+def tablas_pdfplumber(pdf: bytes, numero: int) -> list[list[list[str]]]:
+    """Tablas de la página según la capa de texto del PDF, de arriba abajo."""
     import io
 
     import pdfplumber
 
     with pdfplumber.open(io.BytesIO(pdf)) as documento:
         candidatas = documento.pages[numero - 1].extract_tables()
-    filas = max(candidatas or [[]], key=len)
-    filas = [[" ".join((c or "").split()) for c in f] for f in filas]
-    return filas if len(filas) >= 2 and len(filas[0]) >= 2 else []
+    salida = []
+    for filas in candidatas or []:
+        filas = [[" ".join((c or "").split()) for c in f] for f in filas]
+        if len(filas) >= 2 and len(filas[0]) >= 2:
+            salida.append(filas)
+    return salida
+
+
+def _encadenar(contenido: str, bloques: list[dict], origen: str) -> list[dict]:
+    """Ubica cada tabla detrás de la anterior; la que no casa se descarta (sale como texto)."""
+    salida, pos = [], 0
+    for b in bloques:
+        t = ubicar(contenido, b["filas"], pos)
+        if t:
+            salida.append({**t, "origen": origen, "spans": b.get("spans", [])})
+            pos = t["rango"]["fin"]
+    return salida
 
 
 def detectar(png: bytes, contenido: str, leer, pdf: bytes | None = None, numero: int = 1) -> list[dict]:
@@ -116,16 +155,15 @@ def detectar(png: bytes, contenido: str, leer, pdf: bytes | None = None, numero:
     antes pdfplumber; si no sirve, PaddleOCR-VL solo si la página parece una tabla."""
     if pdf is not None:
         try:
-            tabla = ubicar(contenido, filas_pdfplumber(pdf, numero))
+            halladas = _encadenar(contenido, [{"filas": f} for f in tablas_pdfplumber(pdf, numero)], "pdfplumber")
         except Exception:  # noqa: BLE001 - PDF raro: se sigue con el modelo
-            tabla = None
-        if tabla:
-            return [{**tabla, "origen": "pdfplumber"}]
+            halladas = []
+        if halladas:
+            return halladas
     if not parece_tabla(contenido):
         return []
     _, otsl = leer(png, PROMPT)
-    tabla = ubicar(contenido, filas_otsl(otsl))
-    return [tabla] if tabla else []
+    return _encadenar(contenido, bloques_otsl(otsl), "paddleocr-vl")
 
 
 def vigentes(tablas: list[dict] | None, contenido: str) -> list[dict]:
