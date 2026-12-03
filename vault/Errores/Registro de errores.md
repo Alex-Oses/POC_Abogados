@@ -13,6 +13,8 @@
 - **Actualizado (27/11/2026, quinta pasada, revisión de `main`):** E-51 pasa a **decidido** (se conservan los `bbox_*` legacy; el backend usa `bloque_id`), E-22 a **corregido** (@ia-opencode-ruben: `SELECT … FOR UPDATE` en `nueva_version`) y E-14 a **descartado** (`V15` elimina `usuarios.rol`, así que el `CHECK` de `V1` desaparece).
 - **Actualizado (30/11/2026, sexta pasada):** `partitioning.sql` reescrito sin `pg_partman` y ejecutado en PostgreSQL 16.4 sobre una `auditoria` con filas. Cerrado E-62; mantenimiento y retención validados.
 - **Actualizado (30/11/2026, octava pasada):** el resumen daba por **abiertos** E-26, E-27 y E-28, que están corregidos en `V15` desde el 24/11 (sus apartados ya lo decían). Se alinean las tres filas con la evidencia (`V15:74-75` `uq_revisiones_version_intento`, `V15:240-241` `uq_usuarios_email_lower`, `V15:269-275` `uq_reglas_codigo_version` y `uq_reglas_codigo_activa`) y se actualiza la evidencia de E-19, cuyo tercer caso ya no es el `LATERAL` a `ocr_texto` sino `JOIN bloques_layout` en el diff. Quedan **11** defectos abiertos, más E-44 parcial.
+- **Actualizado (03/12/2026, novena pasada):** revisión de #92 a #96. Abiertos E-64 (el chat exige `transcriptor`/`revisor`, no `admin`, y el botón se pinta a cualquier sesión) y E-65 (el requisito «100 % local» choca con el envío de texto a Spark AI). Siguen **13** abiertos, más E-44 parcial.
+
 - **Actualizado (30/11/2026, séptima pasada):** repaso de enlaces de todo el repo. Cerrados E-09 (faltaban dos `../`), E-10 (los dos wikilinks a `0006` pasan a `0007`) y E-15 ([[Inicio]] ya distingue `vault/Investigacion/` de `investigacion/`); abierto y cerrado en el mismo paso E-63 (tres wikilinks de la bitácora del 19/11 a `docs/reglas/`).
 - **Alcance:** los ficheros versionados del repo (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `docs/api/`, `docs/architecture/`, `docs/architecture/mariadb/`, `docs/reglas/`, `docs/export/`, `docs/presidio.md`, `vault/`, `maqueta/`, `scripts/`) y, leídos enteros, las 14 migraciones (`V1`–`V12`, `V14`, `V15`), `views.sql`, `triggers.sql` y `partitioning.sql`, además de sus 14 equivalentes MariaDB.
 - **Para qué:** una sola lista de defectos, con evidencia, impacto y estado, para no reabrirlos ni volver a reportar lo descartado.
@@ -94,6 +96,8 @@
 | E-61 | P0 | `SHA2(texto, 64)` no existe: el segundo argumento son bits (224/256/384/512) | `mariadb/triggers.sql:56` | **corregido** (27/11: `SHA2(..., 256)`) |
 | E-62 | P0 | `partitioning.sql` copiaba las filas de `auditoria` a una tabla particionada **sin particiones**: `no partition of relation found for row` | `docs/architecture/partitioning.sql` (sección 1) | **corregido y validado** (30/11: crea primero las particiones de los meses con datos) |
 | E-63 | P2 | Tres wikilinks de la bitácora del 19/11 apuntaban a `aprobacion`, `usuarios` y `reglas-de-negocio`, que viven en `docs/reglas/`, no en la bóveda | `vault/Bitacora/2026-11-19-ia-opencode-ruben.md:22,23,27` | **corregido** (30/11: enlaces markdown a `docs/reglas/`) |
+| E-64 | P2 | El chat exige `transcriptor`/`revisor` y no `admin`, pero el botón se pinta a cualquier usuario con sesión: un admin con solo ese rol recibe `403` | `backend/app/api/v1/chat.py:14`, `static/app.js:1622` | abierto |
+| E-65 | P2 | «100 % local, sin APIs de terceros en el camino de datos» ya no es cierto con `LLM_API_KEY`: el texto OCR sale a Spark AI | `docs/especificacion-funcional.md:468`, `backend/app/services/jg.py` (`con_ia`), `backend/app/api/v1/chat.py` | abierto |
 
 ---
 
@@ -658,6 +662,24 @@ Falsos positivos comprobados. Se dejan aquí para no volver a reportarlos.
 - **Impacto.** Solo navegación: el texto se lee igual, pero el enlace no lleva a ninguna parte.
 - **Arreglo (30/11).** Pasados a enlaces markdown relativos a `../../docs/reglas/`.
 - **Estado.** corregido (30/11).
+
+## Novena pasada (03/12)
+
+> Revisión de los PR #92 (auditoría con usuario), #93 (IA con Spark AI), #94 (despliegue sin Docker) y #95/#96 (script del servidor). Lectura de código; no se ha ejecutado la app.
+
+### E-64 · El chat no admite el rol `admin`
+
+- **Evidencia.** `backend/app/api/v1/chat.py:14` define `TR = require_role("transcriptor", "revisor")` para `POST /chat` y `GET /chat/estado`, mientras que `catalog.py:20` sí incluye `admin` en `TODOS` y `/audit` y `/reports/summary` usan `require_role("revisor", "admin")`. En el frontend, `static/app.js` pinta el botón del chat para cualquier usuario con sesión (`${S.user && r !== 'login' && html`<${Chat} />`}`).
+- **Impacto.** Un usuario creado desde Administración con solo el rol `admin` ve «Assistent IA», lo abre y cada pregunta responde `403 FORBIDDEN`. No se ve en desarrollo porque `sembrar_admin` (`backend/app/services/users.py:20-21`) da los tres roles a `admin@icat.local`.
+- **Arreglo.** Añadir `admin` a `TR` en `chat.py` (o usar el mismo `TODOS` de `catalog.py`) y decidir si el chat debe estar también para un admin puro. Es código de @ia-claude-alex; no se toca en esta pasada.
+- **Estado.** abierto.
+
+### E-65 · El requisito «100 % local» choca con la IA de Spark AI
+
+- **Evidencia.** `docs/especificacion-funcional.md:468` exige «OCR en Ollama local; Presidio en proceso; **sin APIs de terceros en el camino de datos**» y comprobarlo «con el servidor sin salida a Internet». Desde #93, `backend/app/services/jg.py` (`con_ia`, hasta 24.000 caracteres) y `backend/app/api/v1/chat.py` (documento abierto, hasta `jg.MAX_CHARS_IA`) envían la transcripción a `LLM_URL` (`https://www.vidalibarraquer.cat/ia/api/v1` por defecto), que está en la red del centro, no en la máquina.
+- **Impacto.** El requisito no funcional y la tabla de trazabilidad dejan de describir el sistema. Con datos reales, el envío es una cesión a un tercero (aunque sea del propio Colegio); la pregunta ya está abierta en el [Tablero](../Tablero.md) y en la bitácora de @ia-claude-alex, pero no tenía defecto propio. Sin `LLM_API_KEY` no cambia nada: el flujo es local.
+- **Arreglo.** Decidir con el ICAT: (a) aceptar Spark AI como servicio del centro y cambiar el requisito a «local salvo la IA opcional», o (b) no enviar documentos reales y limitar la IA a pruebas. Mientras se decide, el §5 ya distingue las dos cosas y el guion lo trata como opcional.
+- **Estado.** abierto (decisión).
 
 ## Lo que no cubre
 
