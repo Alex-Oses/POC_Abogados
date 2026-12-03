@@ -8,6 +8,7 @@ let lang = 'ca';
 const t = k => (L[lang][k] ?? L.ca[k] ?? k);
 const range = n => Array.from({ length: n }, (_, k) => k + 1);
 const API = '/api/v1';
+const MAX_MB = 50; // igual que MAX_UPLOAD_MB del backend
 
 // ---------- validadores (DNI/NIE e IBAN ES) ----------
 const DNI_L = 'TRWAGMYFPDXBNJZSQVHLCKE';
@@ -242,7 +243,7 @@ async function queueUploads(files) {
     for (const file of files) {
         // Los rechazados quedan en un aviso fijo: un toast se pisaría con el siguiente fichero.
         if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) { S.rej.push(file.name + ': ' + t('err_pdf')); continue; }
-        if (file.size > 20 * 1024 * 1024) { S.rej.push(file.name + ': ' + t('err_size')); continue; }
+        if (file.size > MAX_MB * 1024 * 1024) { S.rej.push(file.name + ': ' + t('err_size')); continue; }
         const fd = new FormData();
         fd.append('file', file); fd.append('modo', S.mode === 'double' ? 'doble' : 'simple');
         try { await api('/transform/document', { method: 'POST', body: fd }); toast('✓ ' + file.name + ' · ' + t('q_added')); } catch (e) { S.rej.push(file.name + ': ' + (e.code === 'DOCUMENTO_DUPLICADO' ? t('dup') : e.message)); up(); }
@@ -252,7 +253,7 @@ async function queueUploads(files) {
 function startUpload(file) {
     if (!file) return;
     if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) return toast(t('err_pdf'));
-    if (file.size > 20 * 1024 * 1024) return toast(t('err_size'));
+    if (file.size > MAX_MB * 1024 * 1024) return toast(t('err_size'));
     const doc = { id: null, name: file.name, mode: S.mode, estado: 'ocr_procesando', total: 0, pages: {}, stats: null, error: '', done: false };
     S.curDoc = doc; S.cur = 1;
     go('#processant'); up();
@@ -683,7 +684,7 @@ async function cpTick() {
         for (const name of nuevos) {
             const file = await (await d.getFileHandle(name)).getFile();
             if (Date.now() - file.lastModified < 5000) continue; // aún se está copiando
-            if (!/\.(pdf|png|jpe?g)$/i.test(name) || file.size > 20 * 1024 * 1024) { await cpMove(d, name, sub.rechazados); continue; }
+            if (!/\.(pdf|png|jpe?g)$/i.test(name) || file.size > MAX_MB * 1024 * 1024) { await cpMove(d, name, sub.rechazados); continue; }
             const fd = new FormData();
             fd.append('file', file); fd.append('modo', S.mode === 'double' ? 'doble' : 'simple');
             try {

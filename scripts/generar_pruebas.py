@@ -140,6 +140,51 @@ def pdf_tabla(nombre: str, titulo: str, filas: list[list[str]], rejilla=True, es
     hoja.convert("RGB").save(SALIDA / nombre, "PDF", resolution=200)
 
 
+def _sello_y_firma() -> tuple[Image.Image, Image.Image]:
+    """Sello redondo con texto y firma a mano alzada, inventados."""
+    from PIL import ImageDraw
+
+    sello = Image.new("RGB", (260, 260), "white")
+    d = ImageDraw.Draw(sello)
+    d.ellipse((10, 10, 250, 250), outline=(30, 60, 160), width=8)
+    d.ellipse((45, 45, 215, 215), outline=(30, 60, 160), width=4)
+    d.text((70, 120), "JUZGADO N.3", fill=(30, 60, 160))
+    firma = Image.new("RGB", (360, 140), "white")
+    d = ImageDraw.Draw(firma)
+    rnd = random.Random(7)
+    puntos = [(20 + i * 8, 70 + rnd.randint(-45, 45)) for i in range(42)]
+    d.line(puntos, fill=(20, 20, 20), width=4, joint="curve")
+    return sello, firma
+
+
+def pdf_con_imagenes(nombre: str, escaneo: bool) -> None:
+    """Notificación con sello y firma: rótulo «[Imagen]» al anonimizar, recorte al transcribir."""
+    import pypdfium2 as pdfium
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+
+    sello, firma = _sello_y_firma()
+    buffer = io.BytesIO()
+    lienzo = canvas.Canvas(buffer, pagesize=A4)
+    alto = A4[1]
+    for i, linea in enumerate(JUZGADO.splitlines()):
+        lienzo.drawString(72, alto - 90 - i * 18, linea)
+    lienzo.drawImage(ImageReader(sello), 72, alto - 330, 150, 150)
+    lienzo.drawString(72, alto - 360, "Lo que se notifica a los efectos oportunos. Tarragona, 2 de diciembre de 2026.")
+    lienzo.drawImage(ImageReader(firma), 72, alto - 470, 216, 84)
+    lienzo.drawString(72, alto - 490, "Firmado: la letrada de la Administración de Justicia")
+    lienzo.showPage()
+    lienzo.save()
+    if not escaneo:
+        (SALIDA / nombre).write_bytes(buffer.getvalue())
+        return
+    hoja = pdfium.PdfDocument(buffer.getvalue())[0].render(scale=200 / 72).to_pil().convert("L")
+    hoja = hoja.rotate(0.8, fillcolor=255).filter(ImageFilter.GaussianBlur(0.6))
+    hoja = Image.blend(hoja, Image.effect_noise(hoja.size, 40).convert("L"), 0.1)
+    hoja.convert("RGB").save(SALIDA / nombre, "PDF", resolution=200)
+
+
 def main() -> None:
     SALIDA.mkdir(exist_ok=True)
     pdf("01_dni.pdf", [DNI])
@@ -170,6 +215,9 @@ def main() -> None:
     pdf_tabla("21_tabla_irpf_digital.pdf", "Declaración IRPF 2025", TABLA_IRPF)
     pdf_tabla("22_tabla_irpf_escaneo_ruido.pdf", "Declaración IRPF 2025", TABLA_IRPF, escaneo=True, ruido=True)
     pdf_tabla("23_tabla_irpf_sin_lineas_escaneo.pdf", "Declaración IRPF 2025", TABLA_IRPF, rejilla=False, escaneo=True)
+    # Imágenes (sello y firma): digital -> pdfplumber; escaneo -> OpenCV sin texto ni rejillas.
+    pdf_con_imagenes("24_imagenes_digital.pdf", escaneo=False)
+    pdf_con_imagenes("25_imagenes_escaneo.pdf", escaneo=True)
     print(f"{len(list(SALIDA.iterdir()))} ficheros en {SALIDA}")
 
 

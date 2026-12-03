@@ -12,8 +12,10 @@ from psycopg import Connection
 
 from app.core import storage
 from app.core.errors import AppError
+from app.core.logging import log
 from app.db.queries import SQL
-from app.services import audit, richtext, tablas
+from app.services import audit, imagenes, richtext, tablas
+from app.services.documents import imagen_pagina
 
 AVISO_TACHADO = "Documento NO anonimizado: tachado solo para revisión interna"
 
@@ -65,43 +67,52 @@ def _tramo(contenido: str, anotaciones: list[dict], a: int, b: int) -> tuple[str
 
 
 def _tablas_ocr(conexion: Connection, version_id) -> dict:
-    """Tablas detectadas en el OCR del documento, por página (decisión 0023)."""
+    """Metadatos del OCR por página: tablas (decisión 0023) e imágenes detectadas."""
     fila = conexion.execute(
         "SELECT o.metadatos_proceso->'paginas' AS paginas FROM versiones_documento v "
         "JOIN versiones_documento o ON o.documento_id = v.documento_id AND o.tipo_version = 'ocr_texto' "
         "WHERE v.id = %(id)s ORDER BY o.numero_version DESC LIMIT 1", {"id": version_id}).fetchone()
-    return {int(n): p.get("tablas") for n, p in ((fila or {}).get("paginas") or {}).items()}
+    return {int(n): p for n, p in ((fila or {}).get("paginas") or {}).items()}
 
 
 def paginas_marcadas(conexion: Connection, version_id, bloques_version_id) -> tuple[list[list], bool]:
     """Como `anonymize.texto_plano`, pero en marcado con las formas de la maqueta. Cada página es
-    una lista de elementos: texto marcado (str) o {"tabla": filas de celdas marcadas}."""
+    una lista de elementos: texto marcado (str), {"tabla": filas de celdas marcadas} o
+    {"imagen": {"pagina", "bbox"}} (rótulo o recorte, lo decide `componer`)."""
     anotaciones = conexion.execute(SQL["anotaciones_para_aplicar"],
                                    {"version_id": version_id}).fetchall()
     bloques = conexion.execute(SQL["bloques_version"], {
         "version_id": bloques_version_id, "pagina": None, "limit": 100000, "offset": 0}).fetchall()
-    tablas_de = _tablas_ocr(conexion, bloques_version_id)
+    meta_de = _tablas_ocr(conexion, bloques_version_id)
     paginas: dict[int, list] = {}
     hay_tachado = False
     for b in bloques:
         contenido, propias = b["contenido"], [a for a in anotaciones if a["bloque_id"] == b["id"]]
-        vigentes = tablas.vigentes(tablas_de.get(b["pagina_numero"]), contenido)
-        if vigentes:  # texto antes · tabla · texto después; fuera de las celdas no se pinta nada
-            t = vigentes[0]
-            ini, fin = t["rango"]["inicio"], t["rango"]["fin"]
+        n, meta = b["pagina_numero"], meta_de.get(b["pagina_numero"]) or {}
+        cortes: list[tuple[int, int, dict]] = []  # (inicio, fin, elemento) sobre el contenido
+        for t in tablas.vigentes(meta.get("tablas"), contenido)[:1]:
             filas = [["" for _ in range(t["columnas"])] for _ in range(t["filas"])]
-            for celda in t["celdas"]:
+            for celda in t["celdas"]:  # fuera de las celdas no se pinta nada de la tabla
                 if celda["inicio"] is not None:
                     filas[celda["f"]][celda["c"]], tachado = _tramo(contenido, propias, celda["inicio"], celda["fin"])
                     hay_tachado |= tachado
-            antes, t1 = _tramo(contenido, propias, 0, ini)
-            despues, t2 = _tramo(contenido, propias, fin, len(contenido))
-            hay_tachado |= t1 or t2
-            elementos: list = [antes, {"tabla": filas}, despues]
-        else:
-            marcado, tachado = marcar(contenido, propias)
+            cortes.append((t["rango"]["inicio"], t["rango"]["fin"], {"tabla": filas}))
+        for im in meta.get("imagenes") or []:
+            # Texto editado tras el OCR: el offset ya no vale y la imagen va al final de la página.
+            sitio = im["offset"] if im.get("hash_contenido") == tablas.huella(contenido) else len(contenido)
+            sitio = min(sitio, len(contenido))
+            cortes.append((sitio, sitio, {"imagen": {"pagina": n, "bbox": im["bbox"]}}))
+        elementos: list = []
+        pos = 0
+        for inicio, fin, elemento in sorted(cortes, key=lambda c: c[0]):
+            inicio = max(inicio, pos)  # una imagen dentro de una tabla va detrás de la tabla
+            texto, tachado = _tramo(contenido, propias, pos, inicio)
             hay_tachado |= tachado
-            elementos = [marcado]
+            elementos += [texto, elemento]
+            pos = max(pos, fin, inicio)
+        texto, tachado = _tramo(contenido, propias, pos, len(contenido))
+        hay_tachado |= tachado
+        elementos.append(texto)
         paginas.setdefault(b["pagina_numero"], []).extend(elementos)
     return [v for _, v in sorted(paginas.items())], hay_tachado
 
@@ -121,8 +132,21 @@ def _tabla(filas: list[list[str]], estilo, ancho: float, Paragraph, Table, Table
     return t
 
 
+def _imagen(im: dict, recorte, estilo, ancho: float, Paragraph):
+    """Recorte de la imagen (PDF transcrito) o el rótulo «[Imagen]» (anonimizado: ningún píxel)."""
+    if recorte:
+        from reportlab.platypus import Image
+        try:
+            png = recorte(im["pagina"], im["bbox"])
+            escala = min(ancho / im["bbox"]["ancho"], 220 / im["bbox"]["alto"], 72 / 150)
+            return Image(io.BytesIO(png), im["bbox"]["ancho"] * escala, im["bbox"]["alto"] * escala, hAlign="LEFT")
+        except Exception:  # noqa: BLE001 - sin recorte, el rótulo
+            log.warning("export_recorte_fallido", extra={"detalle": f"pagina {im['pagina']}"})
+    return Paragraph('<font color="#666666" backColor="#EEEEEE">&nbsp;[Imagen]&nbsp;</font>', estilo)
+
+
 def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
-             tachado: bool = False) -> bytes:
+             tachado: bool = False, recorte=None) -> bytes:
     """`htmls` ({"n": html saneado}) solo sin anonimizar: las sustituciones van sobre offsets del
     texto plano, así que el PDF anonimizado sale sin formato. `paginas` ya viene en marcado
     de ReportLab (`marcar`)."""
@@ -169,8 +193,11 @@ def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
             except ValueError:  # marcado que ReportLab no acepta: la página sale en texto plano
                 pass
         for elemento in elementos:
-            if isinstance(elemento, dict):
+            if isinstance(elemento, dict) and "tabla" in elemento:
                 historia += [Spacer(1, 6), _tabla(elemento["tabla"], estilo, ancho, Paragraph, Table, TableStyle, colors), Spacer(1, 6)]
+                continue
+            if isinstance(elemento, dict):  # imagen: recorte solo si quien llama lo da (transcrito)
+                historia += [Spacer(1, 4), _imagen(elemento["imagen"], recorte, estilo, ancho, Paragraph), Spacer(1, 4)]
                 continue
             for parrafo in elemento.split("\n\n"):
                 # El texto que no cabe pasa a la página siguiente: no se corta.
@@ -243,7 +270,10 @@ def transcrito(conexion: Connection, doc: dict, usuario: dict, request) -> tuple
         raise AppError("SIN_TEXTO", "No hay transcripción", 422)
     # Sin anotaciones: la versión OCR no tiene; paginas_marcadas solo escapa el texto.
     paginas, _ = paginas_marcadas(conexion, ocr["id"], ocr["id"])
-    pdf = componer(paginas, False, (ocr["metadatos_proceso"] or {}).get("paginas_html"))
+    def recorte(numero: int, bbox: dict) -> bytes:
+        return imagenes.recorte(imagen_pagina(doc, numero), bbox)
+
+    pdf = componer(paginas, False, (ocr["metadatos_proceso"] or {}).get("paginas_html"), recorte=recorte)
     audit.registrar(conexion, "PDF_TRANSCRITO_EXPORTADO", request=request,
                     usuario_id=usuario["usuario_id"], entidad_tipo="documento",
                     entidad_id=doc["id"], detalle={"version_id": str(ocr["id"]), "bytes": len(pdf)})

@@ -18,5 +18,6 @@ Todos ficticios (nunca datos reales: AGENTS.md). Se regeneran con
 | 18, 21 | Tablas en PDF digital (sale por `pdfplumber`) |
 | 19, 20, 22 | Tablas escaneadas: limpia, torcida con ruido (sale por PaddleOCR-VL) |
 | 23_tabla_irpf_sin_lineas_escaneo | Tabla sin líneas escaneada (PaddleOCR-VL) |
+| 24_imagenes_digital, 25_imagenes_escaneo | Sello y firma: «[Imagen]» en el PDF anonimizado, recorte en el transcrito |
 
 Para volver a subir uno ya subido (la app avisa de duplicado), haz una copia con otro contenido o súbelo con otro usuario.

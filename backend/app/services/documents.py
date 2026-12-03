@@ -127,6 +127,8 @@ def _meta_pagina(r: dict) -> dict:
             "tiempo": r["tiempo"], "ancho": r["ancho"], "alto": r["alto"]}
     if r.get("tablas"):
         meta["tablas"] = r["tablas"]
+    if r.get("imagenes"):
+        meta["imagenes"] = r["imagenes"]
     return meta
 
 

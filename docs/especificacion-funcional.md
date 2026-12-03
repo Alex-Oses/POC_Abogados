@@ -469,7 +469,7 @@ proveedor, credenciales, límites y qué se registra (destinatario, asunto, hash
 | **RGPD** | Original cifrado; export reconstruido sin metadatos; auditoría; sin datos reales en el repo | `docs/architecture/rgpd-considerations.md` y revisión del PDF exportado |
 | **Licencias** | Sin AGPL: PyMuPDF retirado el 27/11; `pypdfium2` (Apache/BSD), ReportLab, Presidio | `backend/pyproject.toml`; `grep -ri pymupdf` sin resultados |
 | **Rendimiento** | OCR ~1,3 s/página con RTX 3050; cola de 1 worker por defecto | Medición en [[Rendimiento OCR]]; `OCR_WORKERS` configurable |
-| **Tamaño de subida** | `max_upload_mb = 20` | PDF mayor → `413` |
+| **Tamaño de subida** | `max_upload_mb = 50` | PDF mayor → `413` |
 | **Concurrencia** | Cierre con `If-Match`; cola con `FOR UPDATE SKIP LOCKED`; versiones con bloqueo de fila | Pruebas de dos cierres y dos tomas simultáneas |
 | **Recuperación** | Al arrancar, `ocr_procesando` vuelve a la cola y sigue desde la última página | Parar y arrancar el backend a mitad de OCR |
 

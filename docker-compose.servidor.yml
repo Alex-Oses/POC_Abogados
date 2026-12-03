@@ -123,7 +123,7 @@ services:
         		-Server
         	}
         	request_body {
-        		max_size 25MB
+        		max_size 55MB
         	}
         	reverse_proxy app:8000
         }

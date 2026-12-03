@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     # Documentos: original cifrado con Fernet (0004). Sin clave no se admite subida.
     storage_dir: str = "storage"
     storage_key: str = ""
-    max_upload_mb: int = 20
+    max_upload_mb: int = 50
 
     # OCR (0001): PaddleOCR-VL por Ollama. OCR_MOCK=1 prueba sin modelo.
     ocr_mock: bool = False

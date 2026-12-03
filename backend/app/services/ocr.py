@@ -15,7 +15,7 @@ import urllib.request
 
 from app.core.config import settings
 from app.core.logging import log
-from app.services import tablas
+from app.services import imagenes, tablas
 
 DPI = 150
 _MOCK = ("Don Juan Pérez García, con DNI 12345678Z y domicilio en Barcelona, "
@@ -391,7 +391,17 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
             t += time.time() - inicio
         except Exception:  # noqa: BLE001
             log.warning("tablas_fallo", extra={"detalle": f"pagina {numero}"})
+    imgs: list[dict] = []
+    if legible and texto:
+        # Fotos, firmas, sellos: rótulo en el PDF anonimizado y recorte en el transcrito.
+        try:
+            rapid = (lambda: _lineas(pagina["png"])) if escaneo and not settings.ocr_mock else None
+            imgs = [{**i, "hash_contenido": tablas.huella(texto)} for i in imagenes.detectar(
+                pagina["png"], texto, pdf if pagina["capa"].strip() else None, numero, DPI / 72, rapid)]
+        except Exception:  # noqa: BLE001
+            log.warning("imagenes_fallo", extra={"detalle": f"pagina {numero}"})
     estado = "ilegible" if not legible else ("revisar" if avisos else "ok")
     return {"numero": numero, "contraste": c, "estado": estado, "leida_ocr": legible, "tablas": tabs,
+            "imagenes": imgs,
             "texto": texto, "diferencias": diff, "avisos": avisos, "tiempo": round(t, 2),
             "ancho": pagina["ancho"], "alto": pagina["alto"]}
