@@ -10,8 +10,12 @@
 - La IP se sigue guardando para detectar accesos anómalos, pero `GET /audit` solo la devuelve al admin; el resto no la ve.
 - Añadidas las 4 claves de texto CA/ES y un pequeño estilo `.audit-row`.
 - Prueba de BD ampliada: comprueba `usuario_nombre`, `user_agent` y que un revisor no puede consultar el historial de otro usuario.
+- Documentada la propuesta del agente de IA (`docs/agente-ia.md`) y la decisión [[0021-agente-ia-consultas-solo-lectura]] en estado **Propuesta**: catálogo cerrado de consultas de solo lectura, permisos de la sesión y auditoría. Sin cambios de código.
 
 ## Siguiente
+
+- Decidir si el texto de los documentos se puede enviar a Spark AI.
+- Si se aprueba, implementar las consultas del agente y su auditoría.
 
 - Probar en la VM con PostgreSQL y sesión real: filtro de admin, modal y registro propio de un revisor.
 - Ejecutar `pytest` con `DATABASE_TEST_URL` (aquí no hay BD).
