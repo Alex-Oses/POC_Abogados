@@ -148,7 +148,8 @@ def _evento_pagina(fila: dict) -> dict:
             "estado": fila["estado"], "leida_ocr": fila["leida_ocr"], "texto": fila["texto"] or "",
             "diferencias": fila["diferencias"], "avisos": fila["avisos"],
             "tiempo": fila["tiempo"], "ancho": fila["ancho"], "alto": fila["alto"],
-            "tablas": fila.get("tablas") or []}
+            "tablas": fila.get("tablas") or [], "tablas_caducadas": fila.get("tablas_caducadas", 0),
+            "imagenes": [{"bbox": i["bbox"]} for i in fila.get("imagenes") or []]}
 
 
 def seguir_ocr(documento_id, usuario: dict):
@@ -321,8 +322,13 @@ def paginas(conexion: Connection, doc: dict) -> list[dict]:
         "AND tipo_version = 'ocr_texto' ORDER BY numero_version DESC LIMIT 1", {"d": doc["id"]}).fetchone()
     ocr_paginas = (ocr_meta or {}).get("p") or {}
     for fila in filas:
-        fila["tablas"] = [_tabla_visor(t, fila["texto"] or "") for t in tablas.vigentes(
-            (ocr_paginas.get(str(fila["numero"])) or {}).get("tablas"), fila["texto"] or "")]
+        ocr_pag = ocr_paginas.get(str(fila["numero"])) or {}
+        todas = ocr_pag.get("tablas") or []
+        vigentes = tablas.vigentes(todas, fila["texto"] or "")
+        fila["tablas"] = [_tabla_visor(t, fila["texto"] or "") for t in vigentes]
+        fila["tablas_caducadas"] = len(todas) - len(vigentes)
+        # Solo la caja: el visor recorta la imagen de la página (misma escala, px a 150 ppp).
+        fila["imagenes"] = [{"bbox": i["bbox"]} for i in ocr_pag.get("imagenes") or []]
         extra = por_pagina.get(str(fila["numero"]), {})
         fila["validada"] = fila["numero"] in validadas
         fila["html"] = meta.get("paginas_html", {}).get(str(fila["numero"]))

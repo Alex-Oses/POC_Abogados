@@ -84,7 +84,7 @@ function setPageData(p, ev) {
     Object.assign(p, {
         status: 'done', text: txt, diff, time: ev.tiempo, contrast: ev.contraste_bruto ?? ev.contraste,
         quality: ev.estado === 'ilegible' ? 'bad' : 'ok', fixes: {}, edit: undefined,
-        validated: !!ev.validada, esc: false, tablas: ev.tablas || [], _segs: null, _loc: null, img: Date.now(), html: ev.html || null, fmt: !!ev.html,
+        validated: !!ev.validada, esc: false, tablas: ev.tablas || [], tcad: ev.tablas_caducadas || 0, imgs: ev.imagenes || [], ancho: ev.ancho, alto: ev.alto, _segs: null, _loc: null, img: Date.now(), html: ev.html || null, fmt: !!ev.html,
     });
     p.ver++;
 }
@@ -562,11 +562,25 @@ const celdasFila = (tb, f) => tb.filas[f].flatMap((c, j) => {
     return sp && j > sp[1] ? [] : [[c, j, sp ? sp[2] - sp[1] + 1 : 1]];
 });
 function Tablas({ p }) {
-    if (!p.tablas || !p.tablas.length || p.edit !== undefined || p.html) return null;
+    if (p.edit !== undefined) return null;
+    if ((!p.tablas || !p.tablas.length) && p.tcad) return html`<p className="doc-s tprev">${t('tab_cad')}</p>`;
+    if (!p.tablas || !p.tablas.length) return null;
     return html`${p.tablas.map((tb, i) => html`<figure key=${i} className="tprev">
         <figcaption className="doc-s">${t('tab_det')} ${tb.filas.length}×${tb.filas[0].length}${tb.origen ? ' · ' + tb.origen : ''} · ${t('tab_ro')}</figcaption>
         <table><thead><tr>${celdasFila(tb, 0).map(([c, j, n]) => html`<th key=${j} scope="col" colSpan=${n}>${c}</th>`)}</tr></thead>
         <tbody>${tb.filas.slice(1).map((_, k) => html`<tr key=${k}>${celdasFila(tb, k + 1).map(([c, j, n]) => html`<td key=${j} colSpan=${n}>${c}</td>`)}</tr>`)}</tbody></table>
+    </figure>`)}`;
+}
+
+// Fotos, firmas y sellos detectados: recorte de la imagen de la página (bbox en px de esa imagen).
+function Imagenes({ d, n, p }) {
+    if (!d.id || !p.imgs || !p.imgs.length || !p.ancho) return null;
+    const src = `${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`;
+    return html`${p.imgs.map(({ bbox: b }, i) => html`<figure key=${'i' + i} className="tprev">
+        <figcaption className="doc-s">${t('img_det')} · ${t('img_anon')}</figcaption>
+        <svg viewBox=${`${b.x} ${b.y} ${b.ancho} ${b.alto}`} role="img" aria-label=${t('img_det')}
+            style=${{ width: Math.min(b.ancho, 480) + 'px', maxWidth: '100%', display: 'block' }}>
+            <image href=${src} width=${p.ancho} height=${p.alto} /></svg>
     </figure>`)}`;
 }
 
@@ -1050,7 +1064,7 @@ function Revisio() {
                 ${!done ? html`<div style=${{ padding: '20px' }} className="doc-s">${p.status === 'run' ? html`<span className="spin" aria-hidden="true"></span> ${t('pend_pag')}` : t('en_cua')}</div>`
                 : st === 'bad' || (p.quality === 'bad' && p.esc) ? html`<div style=${{ padding: '20px' }}><div className="banner bad"><b>✕ ${t('il_t')}</b> (${t('contrast').toLowerCase()} ${p.contrast + ' < 80'})<br />${t('il_s2')}</div>
                     ${p.esc && html`<div className="banner w">${t('marcar_esc')} ✓</div>`}</div>`
-                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><//>`}
+                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><${Imagenes} d=${d} n=${n} p=${p} /><//>`}
                 ${hl === 'none' && html`<div className="tool foot doc-s">${t('no_capa')}</div>`}
             </div>
         </div>
