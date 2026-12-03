@@ -27,3 +27,12 @@
 
 ## Hecho (servidor)
 - PR #95: `scripts/arrancar_servidor.sh` crea el `.env` de la raíz la primera vez y guarda ahí `LLM_API_KEY` (de la variable de entorno, de `backend/.env` o preguntando). Después arranca `docker-compose.servidor.yml`. Se mergeó sin entrada en la bóveda y el check `vault` falló; esta entrada lo corrige.
+
+## Hecho (tablas)
+- Comparado el plan de tablas de Rubén (#100, decisión 0022) con PaddleOCR-VL `Table Recognition:` en 6 casos con tabla conocida. En escaneos torcidos o sin líneas, las vías ligeras dan 0 % y PaddleOCR-VL 89-100 %. Decisión 0023 en **Propuesta**: detector PaddleOCR-VL, resto del plan de 0022 igual.
+- Implementado: `services/tablas.py`, segunda pasada solo en páginas con pinta de tabla (~5 s más), celdas como tramos del texto del OCR, export con `reportlab.Table` y anonimización por celda. Probado con OCR real: nómina 8×5 y IRPF sin líneas 6×3 perfectas en el PDF.
+
+- Con capa de texto se usa primero `pdfplumber` (0,02-0,28 s, sin modelo); si no sirve, PaddleOCR-VL. Dependencia nueva: `pdfplumber>=0.11`.
+
+## Siguiente (tablas)
+- @Rubén: revisar la 0023 frente a tu 0022. Pendiente: dibujar la tabla en el visor (fase 3) y celdas combinadas.
