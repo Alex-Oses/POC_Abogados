@@ -561,7 +561,7 @@ Activa o desactiva, o cambia nombre y configuración. `200`.
 
 ### `GET /audit?entidad_tipo=&entidad_id=&usuario_id=&desde=&hasta=&page=`
 
-Solo lectura. `200` → `{ "items": [ { "id", "evento", "entidad_tipo", "entidad_id", "usuario_id", "ip_origen", "creado_en", "detalle" } ] }`.
+Solo lectura. `200` → `{ "items": [ { "id", "evento", "entidad_tipo", "entidad_id", "usuario_id", "usuario_nombre", "ip_origen", "user_agent", "creado_en", "detalle" } ] }`. `usuario_nombre` es el nombre completo (o el email) de quien hizo la acción; `null` si la hizo el sistema. **`ip_origen` solo se devuelve al `admin`**; al resto se le omite. Un usuario sin rol `admin` solo ve sus propios eventos: el filtro `usuario_id` se ignora y se fuerza el suyo. El `admin` puede filtrar por cualquier `usuario_id`.
 
 ### `GET /config`
 
