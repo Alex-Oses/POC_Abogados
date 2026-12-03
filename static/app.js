@@ -1087,6 +1087,9 @@ function JG() {
                 ${j.paginas_sin_clasificar.length > 0 && html`<div className="check doc-s">${t('sense_classif')}: ${t('pag')} ${j.paginas_sin_clasificar.join(', ')}</div>`}
             </div>
             <div className="card"><div className="box-h">${t('dades')}</div>
+                ${j.resumen && html`<div style=${{ padding: '4px 18px 10px' }}><div className="doc-s"><b>${t('ia_resum')}</b> · ${t('ia_rev')}</div>
+                    <p style=${{ margin: '6px 0 0', fontSize: '14px', lineHeight: 1.5 }}>${j.resumen}</p></div>`}
+                ${j.ia_error && html`<div style=${{ padding: '0 18px' }}><div className="banner w">${t('ia_err')}: ${j.ia_error}</div></div>`}
                 <div className="kv"><span>${t('sol')}</span><b>${da.solicitante || '—'}</b>
                     <span>DNI</span><b>${da.dni || '—'} ${da.dni && html`<span style=${{ color: da.dni_valido ? 'var(--ok)' : 'var(--p)' }}>${da.dni_valido ? '✓' : '✕'}</span>`}</b>
                     <span>${t('ingressos')}</span><b>${eur(da.ingresos_anuales)}</b><span>${t('membres')}</span><b>${da.miembros_unidad_familiar ?? '—'}</b>
@@ -1533,6 +1536,42 @@ function onKey(ev) {
 function onDocClick(ev) {
     if (S.pop && !ev.target.closest('.pop,[data-wid],.ent')) { S.pop = null; up(); }
 }
+// ---------- chat con Qwen (Spark AI) ----------
+// Flotante en todas las pantallas con sesión. Si hay un documento abierto se puede preguntar sobre él.
+function Chat() {
+    const [open, setOpen] = useState(false), [txt, setTxt] = useState(''), [busy, setBusy] = useState(false);
+    const [msgs, setMsgs] = useState([]), [useDoc, setUseDoc] = useState(true), fin = useRef(null);
+    const docId = (S.curDoc && S.curDoc.id) || (S.jg && S.jg.id) || null;
+    useEffect(() => { if (fin.current) fin.current.scrollIntoView({ block: 'end' }); }, [msgs, busy, open]);
+    async function send(e) {
+        e.preventDefault();
+        const q = txt.trim(); if (!q || busy) return;
+        const next = [...msgs, { role: 'user', content: q }];
+        setMsgs(next); setTxt(''); setBusy(true);
+        try {
+            const r = await sendJ('/chat', 'POST', { mensajes: next.slice(-20), documento_id: useDoc ? docId : null });
+            setMsgs([...next, { role: 'assistant', content: r.respuesta }]);
+        } catch (err) { fail(err); setMsgs(msgs); setTxt(q); }
+        setBusy(false);
+    }
+    if (!open) return html`<button type="button" className="btn pri chat-fab" onClick=${() => setOpen(true)}>${t('ia_chat')}</button>`;
+    return html`<section className="card chat" aria-label=${t('ia_chat')}>
+        <div className="box-h row">${t('ia_chat')} · Qwen3 32B<span className="sp"></span>
+            <button type="button" className="btn" aria-label=${t('tancar')} onClick=${() => setOpen(false)}>✕</button></div>
+        <div className="chat-log" aria-live="polite">
+            ${!msgs.length && html`<p className="doc-s">${t('ia_hola')}</p>`}
+            ${msgs.map((m, i) => html`<div key=${i} className=${'msg ' + m.role}>${m.content}</div>`)}
+            ${busy && html`<div className="msg assistant"><span className="spin" aria-hidden="true"></span> ${t('ia_pensa')}</div>`}
+            <div ref=${fin}></div>
+        </div>
+        ${docId && html`<label className="doc-s chat-doc"><input type="checkbox" checked=${useDoc} onChange=${e => setUseDoc(e.target.checked)} /> ${t('ia_doc')}</label>`}
+        <form className="row chat-in" onSubmit=${send}>
+            <input className="search" aria-label=${t('ia_preg')} placeholder=${t('ia_preg')} value=${txt} onInput=${e => setTxt(e.target.value)} />
+            <button type="submit" className="btn pri" disabled=${busy || !txt.trim()}>${t('enviar')}</button>
+        </form>
+    </section>`;
+}
+
 function App() {
     const [, setTick] = useState(0);
     rerender = () => setTick(x => x + 1);
@@ -1553,6 +1592,7 @@ function App() {
     return html`<${Frag}>
         <${VIEWS[r]} key=${r} />
         <${Guide} r=${r} />
+        ${S.user && r !== 'login' && html`<${Chat} />`}
         ${S.pop && html`<${Pop} />`}
         ${S.modal && html`<${Modal} key=${S.modal.type} />`}
         ${S.toast && html`<div className="toast" role="status">${S.toast}</div>`}
