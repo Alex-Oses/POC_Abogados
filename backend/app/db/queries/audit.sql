@@ -16,13 +16,16 @@ SELECT %(evento)s, %(entidad_tipo)s, %(entidad_id)s, %(usuario_id)s,
 RETURNING id;
 
 -- name: auditoria_listar
-SELECT id, evento, entidad_tipo, entidad_id, usuario_id, host(ip_origen) AS ip_origen,
-       creado_en, detalle, COUNT(*) OVER () AS total
-  FROM auditoria
- WHERE (%(entidad_tipo)s::text IS NULL OR entidad_tipo = %(entidad_tipo)s)
-   AND (%(entidad_id)s::uuid IS NULL OR entidad_id = %(entidad_id)s)
-   AND (%(usuario_id)s::uuid IS NULL OR usuario_id = %(usuario_id)s)
-   AND (%(desde)s::timestamptz IS NULL OR creado_en >= %(desde)s)
-   AND (%(hasta)s::timestamptz IS NULL OR creado_en < %(hasta)s)
- ORDER BY id DESC
+SELECT a.id, a.evento, a.entidad_tipo, a.entidad_id, a.usuario_id,
+       COALESCE(NULLIF(TRIM(concat_ws(' ', u.nombre, u.apellidos)), ''), u.email) AS usuario_nombre,
+       host(a.ip_origen) AS ip_origen, a.user_agent, a.creado_en, a.detalle,
+       COUNT(*) OVER () AS total
+  FROM auditoria a
+  LEFT JOIN usuarios u ON u.id = a.usuario_id
+ WHERE (%(entidad_tipo)s::text IS NULL OR a.entidad_tipo = %(entidad_tipo)s)
+   AND (%(entidad_id)s::uuid IS NULL OR a.entidad_id = %(entidad_id)s)
+   AND (%(usuario_id)s::uuid IS NULL OR a.usuario_id = %(usuario_id)s)
+   AND (%(desde)s::timestamptz IS NULL OR a.creado_en >= %(desde)s)
+   AND (%(hasta)s::timestamptz IS NULL OR a.creado_en < %(hasta)s)
+ ORDER BY a.id DESC
  LIMIT %(limit)s OFFSET %(offset)s;
