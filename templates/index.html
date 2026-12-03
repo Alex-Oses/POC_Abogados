@@ -156,6 +156,15 @@ details[open] summary{margin-bottom:6px}
 .text{white-space:pre-wrap;flex:1;outline:none;min-height:0}
 .text:focus{box-shadow:inset 0 0 0 2px var(--p-bg)}
 .tool.foot{border-bottom:0;border-top:1px solid var(--line)}
+.hoja-wrap{flex:1;min-height:0;overflow:auto;background:#e9ecef;padding:20px 16px}
+.hoja{background:#fff;max-width:760px;min-height:100%;margin:0 auto;padding:44px 52px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 18px rgba(0,0,0,.07);border-radius:2px}
+.hoja .text{overflow:visible;flex:none;padding:0;min-height:120px;color:#1b1b1b}
+.hoja .text:focus{box-shadow:none;outline:none}
+.hoja .tprev{margin:18px 0 0}
+.timg{display:inline-block;margin-right:12px!important;vertical-align:top}
+.timg figcaption{max-width:260px}
+.timg svg{background:#fafafa;border:1px solid var(--line)}
+@media (max-width:900px){.hoja{padding:24px 20px}}
 .pimg.wait{animation:hlwait 1s ease-in-out infinite alternate}
 @keyframes hlwait{from{outline:2px dashed transparent;outline-offset:3px}to{outline:2px dashed var(--p);outline-offset:3px}}
 @media (prefers-reduced-motion:reduce){.pimg.wait{animation:none;outline:2px dashed var(--p);outline-offset:3px}}

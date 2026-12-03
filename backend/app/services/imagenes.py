@@ -17,6 +17,7 @@ import unicodedata
 MIN_LADO = 60  # px a 150 ppp: unos 1 cm; menos es ruido, viñetas o iconos
 MIN_AREA = 0.012  # fracción de la página
 MAX_AREA = 0.6  # más que esto es la página entera (fondo, sombra del escáner)
+MAX_PROPORCION = 6  # más alargado es una tira de texto girado en el margen, no foto/firma/sello
 
 
 def _caja(x0, y0, x1, y1) -> dict:
@@ -73,7 +74,7 @@ def _escaneo(png: bytes, rapid: list, contenido: str) -> tuple[list[dict], list[
     n, _, stats, _ = cv2.connectedComponentsWithStats(manchas)
     cajas = []
     for x, y, w, h, _ in stats[1:n]:
-        if min(w, h) < MIN_LADO or not MIN_AREA <= w * h / (ancho * alto) <= MAX_AREA:
+        if min(w, h) < MIN_LADO or not MIN_AREA <= w * h / (ancho * alto) <= MAX_AREA                 or max(w, h) > MAX_PROPORCION * min(w, h):
             continue
         if x <= 5 or y <= 5 or x + w >= ancho - 5 or y + h >= alto - 5:  # borde o sombra del escáner
             continue
