@@ -155,6 +155,11 @@ def _bases() -> list[str]:
     return [vista] + [b for b in _BASES_DEL_HOST if b != vista]
 
 
+class BucleOcr(RuntimeError):
+    """Ollama cortó la lectura porque el modelo repetía el mismo token (filas de puntos, texto
+    del reverso transparentado...). Con los mismos parámetros falla siempre igual."""
+
+
 def _generar(cuerpo: dict, timeout: int = 300, intentos: int = 3) -> dict:
     """POST /api/generate con reintentos si Ollama da 5xx: a veces cancela una generación a
     medias («cancel task», 500) y un fallo suelto tumbaba el documento entero."""
@@ -162,6 +167,9 @@ def _generar(cuerpo: dict, timeout: int = 300, intentos: int = 3) -> dict:
         try:
             return _generar_una(cuerpo, timeout)
         except urllib.error.HTTPError as error:
+            detalle = error.read().decode("utf-8", "ignore") if error.fp else ""
+            if "repeat" in detalle:  # determinista: reintentar igual no sirve
+                raise BucleOcr(detalle) from error
             if error.code < 500 or intento == intentos - 1:
                 raise
             log.warning("ocr_ollama_reintento", extra={"detalle": f"HTTP {error.code}, intento {intento + 2}"})
@@ -211,7 +219,13 @@ def leer(png: bytes, temperatura: float = 0, capa: str = "", prompt: str = "OCR:
                     "num_predict": 1500},
     }
     inicio = time.time()
-    respuesta = _generar(cuerpo)
+    try:
+        respuesta = _generar(cuerpo)
+    except BucleOcr:
+        # Una sola vez con más penalización: las páginas normales siguen con 1.05 (mejor CER).
+        log.warning("ocr_bucle_reintento", extra={"detalle": f"repeat_penalty 1.3, prompt {prompt}"})
+        cuerpo["options"] = {**cuerpo["options"], "repeat_penalty": 1.3}
+        respuesta = _generar(cuerpo)
     return time.time() - inicio, respuesta.get("response", "").strip()
 
 
@@ -369,12 +383,21 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
     if escaneo:
         calentar(pagina["png"])  # en paralelo con el modelo: no frena el flujo
     if legible:  # página mala: el modelo inventaría texto, así que no se lee
-        t, texto = leer(pagina["png"], 0, pagina["capa"])
-        if doble:
+        try:
+            t, texto = leer(pagina["png"], 0, pagina["capa"])
+        except BucleOcr:  # una página así no tumba el documento: queda para revisar
+            avisos.append({"tipo": "ocr_bucle", "mensaje": "El modelo no pudo leer esta página (se "
+                           "repetía en bucle): transcríbela a mano o vuelve a escanearla"})
+        texto2 = None
+        if doble and texto:
             # A-24: la segunda lectura es independiente: otra imagen (más resolución, gris y
             # contraste estirado). Con la misma imagen el modelo repite la lectura palabra a palabra.
-            t2, texto2 = leer(variante(pagina["png"]), 0.3, pagina["capa"])
-            t += t2
+            try:
+                t2, texto2 = leer(variante(pagina["png"]), 0.3, pagina["capa"])
+                t += t2
+            except BucleOcr:
+                log.warning("ocr_bucle_segunda_lectura", extra={"detalle": f"pagina {numero}"})
+        if texto2 is not None:
             diff = diferencias(texto, texto2)
             dudas = [s for s in diff if s["diff"]]
             rects = cajas(pdf, numero, [s["t"].split() + s["other"].split() for s in dudas],

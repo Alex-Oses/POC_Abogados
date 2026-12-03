@@ -155,3 +155,38 @@ def test_generar_no_reintenta_404(monkeypatch):
     monkeypatch.setattr(ocr, "_generar_una", una)
     with pytest.raises(urllib.error.HTTPError):
         ocr._generar({})
+
+
+def _error_bucle():
+    import io
+    import urllib.error
+    cuerpo = b'{"error":"prediction aborted, token repeat limit reached"}'
+    return urllib.error.HTTPError("http://x", 500, "Internal Server Error", {}, io.BytesIO(cuerpo))
+
+
+def test_bucle_no_gasta_reintentos_y_leer_sube_la_penalizacion(monkeypatch):
+    from app.services import ocr
+    vistos = []
+
+    def una(cuerpo, timeout):
+        vistos.append(cuerpo["options"]["repeat_penalty"])
+        if cuerpo["options"]["repeat_penalty"] < 1.3:
+            raise _error_bucle()
+        return {"response": "texto"}
+    monkeypatch.setattr(ocr.settings, "ocr_mock", False)
+    monkeypatch.setattr(ocr, "_generar_una", una)
+    assert ocr.leer(b"png")[1] == "texto"
+    assert vistos == [1.05, 1.3]  # un intento normal y uno con más penalización, sin reintentos genéricos
+
+
+def test_pagina_en_bucle_queda_para_revisar_y_no_tumba_el_documento(monkeypatch):
+    from app.services import ocr
+
+    def una(cuerpo, timeout):
+        raise _error_bucle()
+    monkeypatch.setattr(ocr.settings, "ocr_mock", False)
+    monkeypatch.setattr(ocr, "_generar_una", una)
+    monkeypatch.setattr(ocr, "contraste", lambda png: 200)
+    monkeypatch.setattr(ocr, "calentar", lambda png: None)
+    r = ocr.procesar_pagina({"png": b"x", "capa": "", "ancho": 10, "alto": 10}, 3, True, None)
+    assert r["estado"] == "revisar" and r["texto"] == "" and r["avisos"][0]["tipo"] == "ocr_bucle"
