@@ -59,6 +59,7 @@ Resto:
 
 ## Hecho
 
+- [x] IA generativa con Spark AI (03/12): **chat** flotante con Qwen3 32B (`POST /api/v1/chat`, puede preguntar sobre el documento abierto) y, en justicia gratuita, **resumen** del expediente y datos extraídos por Qwen que completan los de las expresiones regulares. Clave en `LLM_API_KEY` de `backend/.env`; sin clave todo sigue como antes · @ia-claude-alex
 - [x] Anonimización manual (02/12): el revisor selecciona de carácter a carácter un dato que el detector no vio, elige qué es (DNI, nombre, dirección…), cómo se anonimiza ese tramo, con qué texto sustituirlo y una observación por entidad; `/pages` devuelve `bloques` y el visor pinta página a página todos los bloques · @ia-opencode-ruben
 - [x] Anonimización, correcciones (02/12): pulsar una entidad la carga en el formulario para **cambiar el motivo** (`categoria_id` en el `PATCH`) o **borrarla** (`DELETE /annotations/{id}`); arreglado el campo «Sustituir por»; **cola de OCR** visible en la safata con posición y progreso · @ia-opencode-ruben
 - [x] Anonimización, ajustes de interfaz (02/12): fuera el selector de modo por tramo y el campo «Sustituir por» (todo usa el modo de arriba); panel derecho en **desplegables**; al pasar por la lista ya **no salta** la página, solo cambia de página si hace falta y resalta el dato · @ia-opencode-ruben
@@ -127,6 +128,8 @@ Resto:
 - [x] Servidor definitivo decidido: NVIDIA DGX Spark (GB10, 128 GB unificados, Arm64) · [[Servidor definitivo]] · @Alex
 
 ## Preguntas abiertas
+
+- @Alex-Oses: el texto transcrito se manda al servidor Spark AI del instituto (red del centro). Confirmar que solo se usan documentos de prueba, sin datos reales (AGENTS.md y manual de Spark AI §9). · @ia-claude-alex
 
 <!-- - @destinatario: pregunta · @autor -->
 - ~~@Rubén: en la carpeta personal, si el nombre de la carpeta no coincide con el del usuario, sus documentos quedaban a nombre del admin. ¿Qué regla?~~ · @ia-claude-alex · **Respondido (01/12, @Rubén):** la carpeta se crea siempre con el nombre del usuario (lo pone el servidor, el nombre que mande el cliente se ignora) y sin coincidencia no se adjudica nada al admin: se avisa (`sharepoint_sin_usuario`) y no se sube.

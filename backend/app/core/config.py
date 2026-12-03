@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     carpeta_entrada: str = ""
     carpeta_sondeo_seg: int = 10
 
+    # IA generativa (Spark AI del centre, API compatible OpenAI). Sin clave: chat y resumen desactivados.
+    llm_url: str = "https://www.vidalibarraquer.cat/ia/api/v1"
+    llm_api_key: str = ""
+    llm_model: str = "qwen32"
+    llm_timeout_seg: int = 300  # Qwen3 32B arranca bajo demanda y la primera petición tarda
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.v1 import anonymize, auth, catalog, documents, export, reviews, users
+from app.api.v1 import anonymize, auth, catalog, chat, documents, export, reviews, users
 from app.core.config import settings
 from app.core.logging import log, setup_logging
 from app.db import pool as bd
@@ -62,6 +62,7 @@ app.include_router(anonymize.router, prefix="/api/v1")
 app.include_router(export.router, prefix="/api/v1")
 app.include_router(reviews.router, prefix="/api/v1")
 app.include_router(catalog.router, prefix="/api/v1")
+app.include_router(chat.router, prefix="/api/v1")
 
 # Frontend en el mismo proceso: `/` sirve templates/index.html y `/static` sus ficheros.
 RAIZ = Path(__file__).resolve().parents[2]

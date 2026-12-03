@@ -13,7 +13,7 @@ from psycopg import Connection
 from app.core import storage
 from app.core.errors import AppError
 from app.db.queries import SQL
-from app.services import audit, ocr
+from app.services import audit, llm, ocr
 
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre"]
@@ -29,6 +29,15 @@ TIPOS = [
 ]
 REQUERIDOS = ["dni", "empadronamiento", "nomina", "irpf", "certificado_bienes", "notificacion_juzgado"]
 LETRAS = "TRWAGMYFPDXBNJZSQVHLCKE"
+MAX_CHARS_IA = 24000  # shortcut: se recorta el texto largo; si hay expedientes enormes, resumir por trozos
+CAMPOS = ["solicitante", "dni", "ingresos_anuales", "miembros_unidad_familiar", "procedimiento", "domicilio"]
+PROMPT_IA = (
+    "Eres un asistente del servicio de justicia gratuita. Te paso la transcripción OCR (puede tener errores) "
+    "de la documentación de una solicitud. Devuelve SOLO un JSON con estas claves:\n"
+    '{"resumen": "5-8 frases en español: qué documentos hay, situación económica y familiar y objeto del '
+    'procedimiento", "solicitante": str|null, "dni": str|null, "ingresos_anuales": número|null, '
+    '"miembros_unidad_familiar": entero|null, "procedimiento": str|null, "domicilio": str|null}\n'
+    "Usa null si un dato no aparece. No inventes nada. No decidas si se concede: solo describe.")
 DNI_RX = re.compile(r"\b([XYZ]?)[\s.]?(\d{1,2}\.?\d{3}\.?\d{3})[\s-]?([A-Z])\b")
 
 
@@ -94,7 +103,8 @@ def extraer(textos: dict[int, str], tipos: dict[int, str | None]) -> dict:
     return datos
 
 
-def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
+def textos_de(conexion: Connection, doc: dict) -> dict[int, str]:
+    """Texto de la última transcripción, por página."""
     origen = conexion.execute(
         "SELECT id FROM versiones_documento WHERE documento_id = %(d)s AND tipo_version = 'ocr_texto' "
         "ORDER BY numero_version DESC LIMIT 1", {"d": doc["id"]}).fetchone()
@@ -102,11 +112,41 @@ def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
         raise AppError("SIN_TEXTO", "El documento no tiene transcripción", 422)
     bloques = conexion.execute(SQL["bloques_version"], {"version_id": origen["id"], "pagina": None,
                                                         "limit": 100000, "offset": 0}).fetchall()
-    estados = {p["numero"]: p["estado"] for p in conexion.execute(
-        "SELECT numero, estado FROM paginas_documento WHERE documento_id = %(d)s", {"d": doc["id"]})}
     textos: dict[int, str] = {}
     for b in bloques:
         textos[b["pagina_numero"]] = textos.get(b["pagina_numero"], "") + "\n" + b["contenido"]
+    return textos
+
+
+def con_ia(textos: dict[int, str], datos: dict) -> tuple[str | None, dict, str | None]:
+    """Resumen y datos con Qwen. Los datos de la IA completan o corrigen los de las expresiones
+    regulares; si la IA falla, se quedan los de siempre y se devuelve el error para mostrarlo."""
+    if not llm.activo():
+        return None, datos, None
+    texto = "\n\n".join(f"--- Página {n} ---{t}" for n, t in sorted(textos.items()))[:MAX_CHARS_IA]
+    try:
+        ia = llm.json_de(llm.chat([{"role": "system", "content": PROMPT_IA},
+                                   {"role": "user", "content": texto}], temperatura=0))
+    except (AppError, ValueError) as e:
+        return None, datos, getattr(e, "message", None) or str(e)
+    mezcla = dict(datos)
+    for campo in CAMPOS:
+        if ia.get(campo) not in (None, ""):
+            mezcla[campo] = ia[campo]
+    try:
+        mezcla["ingresos_anuales"] = (None if mezcla["ingresos_anuales"] is None
+                                      else float(str(mezcla["ingresos_anuales"]).replace(",", ".")))
+    except ValueError:
+        mezcla["ingresos_anuales"] = datos["ingresos_anuales"]
+    dni = DNI_RX.search(str(mezcla["dni"] or "").upper())
+    mezcla["dni_valido"] = dni_valido(*dni.groups()) if dni else None
+    return (str(ia.get("resumen") or "").strip() or None), mezcla, None
+
+
+def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
+    textos = textos_de(conexion, doc)
+    estados = {p["numero"]: p["estado"] for p in conexion.execute(
+        "SELECT numero, estado FROM paginas_documento WHERE documento_id = %(d)s", {"d": doc["id"]})}
 
     # Página ilegible: no se transcribió, pero la capa de texto del PDF puede decir qué es.
     capas: dict[int, str] = {}
@@ -137,6 +177,7 @@ def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
                 entrada["detalle"] = f"{len(meses)} de 12 meses"
         if entrada["requerido"] or paginas:
             documentos.append(entrada)
+    resumen, datos, ia_error = con_ia(textos, extraer(textos, tipos))
     faltan = [d["nombre"] for d in documentos
               if d["requerido"] and d["estado"] in ("falta", "ilegible", "incompleto")]
     resultado = {
@@ -145,7 +186,9 @@ def comprobar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:
         "documentos": documentos,
         "paginas_sin_clasificar": sorted(n for n in textos if n not in tipos and textos[n].strip()),
         "paginas_ilegibles": sorted(n for n, e in estados.items() if e == "ilegible"),
-        "datos": extraer(textos, tipos),
+        "datos": datos,
+        "resumen": resumen,
+        "ia_error": ia_error,
         "completo": not faltan,
         "requerimiento": None if not faltan else (
             "Para continuar con la solicitud de asistencia jurídica gratuita, le rogamos que aporte "
