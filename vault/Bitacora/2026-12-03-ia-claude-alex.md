@@ -64,3 +64,7 @@
 - Varias tablas por página (pdfplumber y PaddleOCR-VL), cada una ubicada detrás de la anterior; el export ya no usa solo la primera.
 - Celdas combinadas en horizontal (OTSL `lcel`): se guardan como `spans` y se pintan con `SPAN` en el PDF y `colSpan` en el visor. Las filas de una sola celda a todo lo ancho (títulos) siguen cortando la tabla. Combinadas en vertical: celda vacía.
 - `pruebas/26`: dos tablas y cabecera combinada. Con el modelo real: 5×3 con «Importes» sobre dos columnas y 3×3.
+
+## Hecho (servidor en Docker en el portátil)
+- Probado `docker-compose.servidor.yml` en el portátil de Alex: un PDF de 40+ páginas se quedaba en «pendiente» en la página 3 porque Ollama devolvió 500 (`cancel task` a mitad de generación). `_generar` reintenta hasta 2 veces con 5xx; 404 y demás siguen fallando a la primera.
+- RapidOCR no cargaba dentro de la imagen (`libxcb.so.1`): el Dockerfile instala `libxcb1 libgl1 libglib2.0-0`. Sin él no había recuadros de avisos ni detección de imágenes en escaneos dentro de Docker.

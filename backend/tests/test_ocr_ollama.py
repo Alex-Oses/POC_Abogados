@@ -125,3 +125,33 @@ def test_url_configurada_con_barra_final(monkeypatch):
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     assert ocr.leer(b"png")[1] == "ok"
     assert vistas == ["http://ollama:11434/api/generate"]
+
+
+def test_generar_reintenta_si_ollama_da_500(monkeypatch):
+    import urllib.error
+
+    from app.services import ocr
+    llamadas = []
+
+    def una(cuerpo, timeout):
+        llamadas.append(1)
+        if len(llamadas) < 3:
+            raise urllib.error.HTTPError("http://x", 500, "Internal Server Error", {}, None)
+        return {"response": "ok"}
+    monkeypatch.setattr(ocr, "_generar_una", una)
+    monkeypatch.setattr(ocr.time, "sleep", lambda s: None)
+    assert ocr._generar({}) == {"response": "ok"} and len(llamadas) == 3
+
+
+def test_generar_no_reintenta_404(monkeypatch):
+    import urllib.error
+
+    import pytest
+
+    from app.services import ocr
+
+    def una(cuerpo, timeout):
+        raise urllib.error.HTTPError("http://x", 404, "modelo no encontrado", {}, None)
+    monkeypatch.setattr(ocr, "_generar_una", una)
+    with pytest.raises(urllib.error.HTTPError):
+        ocr._generar({})
