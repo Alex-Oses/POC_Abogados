@@ -576,12 +576,13 @@ function Tablas({ p }) {
 function Imagenes({ d, n, p }) {
     if (!d.id || !p.imgs || !p.imgs.length || !p.ancho) return null;
     const src = `${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`;
-    return html`${p.imgs.map(({ bbox: b }, i) => html`<figure key=${'i' + i} className="tprev">
+    // 150 ppp de la imagen → 96 ppp de pantalla (0,64): tamaño real, con tope para firmas o sellos enormes.
+    return html`${p.imgs.map(({ bbox: b }, i) => { const k = Math.min(0.64, 480 / b.ancho, 220 / b.alto); return html`<figure key=${'i' + i} className="tprev timg">
         <figcaption className="doc-s">${t('img_det')} · ${t('img_anon')}</figcaption>
         <svg viewBox=${`${b.x} ${b.y} ${b.ancho} ${b.alto}`} role="img" aria-label=${t('img_det')}
-            style=${{ width: Math.min(b.ancho, 480) + 'px', maxWidth: '100%', display: 'block' }}>
+            style=${{ width: Math.round(b.ancho * k) + 'px', height: Math.round(b.alto * k) + 'px', maxWidth: '100%', display: 'block' }}>
             <image href=${src} width=${p.ancho} height=${p.alto} /></svg>
-    </figure>`)}`;
+    </figure>`; })}`;
 }
 
 function TextPane({ d, p }) {
@@ -1064,7 +1065,7 @@ function Revisio() {
                 ${!done ? html`<div style=${{ padding: '20px' }} className="doc-s">${p.status === 'run' ? html`<span className="spin" aria-hidden="true"></span> ${t('pend_pag')}` : t('en_cua')}</div>`
                 : st === 'bad' || (p.quality === 'bad' && p.esc) ? html`<div style=${{ padding: '20px' }}><div className="banner bad"><b>✕ ${t('il_t')}</b> (${t('contrast').toLowerCase()} ${p.contrast + ' < 80'})<br />${t('il_s2')}</div>
                     ${p.esc && html`<div className="banner w">${t('marcar_esc')} ✓</div>`}</div>`
-                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><${Imagenes} d=${d} n=${n} p=${p} /><//>`}
+                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><div className="hoja-wrap"><div className="hoja"><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><${Imagenes} d=${d} n=${n} p=${p} /></div></div><//>`}
                 ${hl === 'none' && html`<div className="tool foot doc-s">${t('no_capa')}</div>`}
             </div>
         </div>
