@@ -106,3 +106,11 @@ def test_pdf_digital_sin_tabla_de_pdfplumber_pasa_al_modelo():
     contenido = _texto(pdf) + "\n0013 Gastos 1.033,20 5,00 %\n0545 Cuota 1.894,32 2,00 %\n0610 Resultado -312,45 1,00 %"
     [t] = tablas.detectar(b"", contenido, leer, pdf, 1)
     assert llamadas == [tablas.PROMPT] and t["origen"] == "paddleocr-vl"
+
+
+def test_ubicar_tolera_una_letra_distinta_entre_pasadas():
+    texto = "Casilla Concepto Importe\n0013 Gastos deducibles 1.033,20\n0435 Base imponible 14.250,75"
+    t = tablas.ubicar(texto, [["Casilla", "Concepto", "Importe"], ["0013", "Gastos dedicibles", "1.033,20"],
+                              ["0435", "Base imponible", "14.250,75"]])
+    celda = next(c for c in t["celdas"] if (c["f"], c["c"]) == (1, 1))
+    assert texto[celda["inicio"]:celda["fin"]].strip() == "Gastos deducibles"  # se pinta el texto del OCR
