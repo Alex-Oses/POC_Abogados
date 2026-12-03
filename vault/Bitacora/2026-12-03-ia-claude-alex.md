@@ -24,3 +24,6 @@
 
 ## Bloqueos / preguntas (tarde)
 - El servidor Spark AI del centro no es estable hoy: no se puede contar con la IA en la demo; la app funciona igual sin ella.
+
+## Hecho (servidor)
+- PR #95: `scripts/arrancar_servidor.sh` crea el `.env` de la raíz la primera vez y guarda ahí `LLM_API_KEY` (de la variable de entorno, de `backend/.env` o preguntando). Después arranca `docker-compose.servidor.yml`. Se mergeó sin entrada en la bóveda y el check `vault` falló; esta entrada lo corrige.
