@@ -76,3 +76,9 @@
 - El visor muestra cada foto/firma/sello detectado como recorte SVG de la imagen de la página, debajo del texto.
 - Las tablas ya se ven también en páginas con formato; si el texto se editó y la tabla dejó de valer, sale un aviso en vez de nada.
 - Pendiente: probarlo en el navegador con `pruebas/24-25` y `18-23`.
+
+## Visor: hoja de papel con un solo scroll
+
+- Texto, tablas e imágenes dentro de una «hoja» blanca (fondo gris, sombra, márgenes): un solo scroll. Antes el texto quedaba en una línea con scroll propio.
+- Recortes de imagen a tamaño real (150→96 ppp, tope 480×220 px).
+- Detector (escaneos): descarta cajas más de 6 veces más largas que anchas (tiras de texto girado en el margen). Vale para documentos nuevos o retranscritos.
