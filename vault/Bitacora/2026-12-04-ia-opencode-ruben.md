@@ -18,7 +18,7 @@
 - Las tablas detectadas por el OCR ya no se pierden al corregir el texto: cada celda guarda su texto y `tablas.vigentes` recoloca la tabla en el texto nuevo. El visor deja de ocultarlas en cuanto hay edición.
 - Imágenes: el revisor puede hacerlas más grandes/pequeñas y moverlas arriba/abajo (offset de párrafo). Ajustes en `metadatos_proceso.imagenes_layout` por página; `PATCH /pages/{n}` acepta `imagenes`, y el PDF transcrito aplica tamaño y posición. Sin flujo de texto alrededor.
 - Pruebas de tablas e imágenes: `test_richtext` cubre tabla saneada + PDF; `test_tablas` cubre la recolocación tras editar; `test_export` cubre el ancho ajustado de la imagen.
-- Solo admin: en la bandeja (y en la cola de OCR) aparece un botón «Eliminar» junto a «Reintentar» cuando el documento quedó en `Error de OCR` (`_err`); pide confirmación y llama al `DELETE /documents/{id}` que ya existía (estado `eliminado`, auditoría `DOCUMENTO_ELIMINADO`).
+- Solo admin: el botón «Eliminar» aparece en todas las filas de la bandeja y del archivo, sea cual sea el estado del documento (ya no solo con «Error de OCR»); pide confirmación y llama al `DELETE /documents/{id}` que ya existía (estado `eliminado`, auditoría `DOCUMENTO_ELIMINADO`).
 - Revisión: barra separadora arrastrable entre el original y el editor (25-80 % del ancho; también con ←/→ cuando tiene el foco) y la columna de páginas se puede ocultar/mostrar desde la cabecera. El reparto se mantiene mientras dure la sesión.
 - La hoja del editor mantiene el ancho A4 (210 mm) al mover el separador: no se encoge ni refluye el texto. Si el panel queda más estrecho que la hoja, el panel hace scroll horizontal; en móvil (<900 px) sigue a ancho completo.
 - ETA de la cola: media de segundos por página ya hecha (80 %) + la última página (20 %), por las que faltan. `/progress` añade `avg_page_seconds` y `last_page_seconds` leídos de `metadatos_proceso.paginas[n].tiempo`; en doble lectura ese `tiempo` ya suma las dos pasadas, así que no se multiplica. Sin cambios de esquema.
@@ -32,6 +32,7 @@
 - Probar en el visor: hoja A4, tabla insertada que sale en el PDF transcrito, tabla OCR que sigue tras corregir texto e imagen redimensionada/movida que cambia en el PDF.
 - Probar la barra separadora (arrastrar y teclado ←/→) y el botón «Páginas» para ocultar/mostrar la columna; comprobar que en móvil (`<900 px`) el separador no aparece y que al arrastrar la hoja del editor no cambia de tamaño (scroll horizontal si no cabe).
 - Probar el ETA con un documento largo (simple y doble lectura): comparar `~mm:ss` con el tiempo real de las últimas páginas; con menos de una página hecha no hay estimación.
+- Probar que el admin ve «Eliminar» en cualquier documento (también aprobado/exportado, no solo en error) y que pide confirmación antes de borrarlo.
 - Entrar con `transcriptor@icat.local` y `revisor@icat.local` (misma contraseña del admin) y comprobar que cada uno ve solo lo suyo; en el servidor (`ENTORNO=produccion`) esas cuentas no deben existir.
 
 ## Bloqueos / preguntas
