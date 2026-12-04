@@ -22,8 +22,8 @@
 - Revisión: barra separadora arrastrable entre el original y el editor (25-80 % del ancho; también con ←/→ cuando tiene el foco) y la columna de páginas se puede ocultar/mostrar desde la cabecera. El reparto se mantiene mientras dure la sesión.
 - La hoja del editor mantiene el ancho A4 (210 mm) al mover el separador: no se encoge ni refluye el texto. Si el panel queda más estrecho que la hoja, el panel hace scroll horizontal; en móvil (<900 px) sigue a ancho completo.
 - ETA de la cola: media de segundos por página ya hecha (80 %) + la última página (20 %), por las que faltan. `/progress` añade `avg_page_seconds` y `last_page_seconds` leídos de `metadatos_proceso.paginas[n].tiempo`; en doble lectura ese `tiempo` ya suma las dos pasadas, así que no se multiplica. Sin cambios de esquema.
-- Usuarios de desarrollo por rol: además del admin (tres roles), con `ENTORNO=desarrollo` el arranque siembra `transcriptor@<dominio>` y `revisor@<dominio>` con la misma contraseña del admin; en `produccion` solo se siembra el admin. Sin cambios de esquema. `scripts/usuarios_dev.sh` saca esas cuentas de `backend/.env` (admin + usuarios por rol).
-- Tests: `test_sin_bd` cubre `_tiempos_ocr` (orden por página y descarte de las que no tienen tiempo) y la semilla de un usuario por rol (desarrollo sí, producción no). Suite completa: `75 passed, 12 skipped`.
+- Usuarios de desarrollo por rol: además del admin (tres roles), con `ENTORNO=desarrollo` el arranque siembra `transcriptor@<dominio>`, `revisor@<dominio>` y `trabajador1..4@<dominio>` (todos con transcriptor + revisor, sin admin) con la misma contraseña del admin; en `produccion` solo se siembra el admin. Sin cambios de esquema. `scripts/usuarios_dev.sh` saca esas cuentas de `backend/.env` (admin + usuarios de prueba).
+- Tests: `test_sin_bd` cubre `_tiempos_ocr` (orden por página y descarte de las que no tienen tiempo) y la semilla de usuarios de desarrollo (admin + un usuario por rol + trabajador1..4 en desarrollo; solo el admin en producción). Suite completa: `77 passed, 12 skipped`.
 
 ## Siguiente
 
