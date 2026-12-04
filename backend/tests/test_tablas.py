@@ -45,10 +45,31 @@ def test_detectar_empareja_etiqueta_y_valor_si_el_otsl_da_una_columna():
            "Beta\n1:00 – 2:30\nGamma\n1:00 – 2:30")
     otsl = "".join(f"<fcel>{l}<nl>" for l in par.splitlines())
     [t] = tablas.detectar(b"", par, lambda *_: (0, otsl))
-    assert t["origen"] == "pares" and (t["filas"], t["columnas"]) == (4, 2)
+    assert t["origen"] == "rejilla" and (t["filas"], t["columnas"]) == (4, 2)
     texto, [otra] = tablas.con_tabs(par, [t])
     assert "Alfa\t1:00 – 2:00, 3:00 – 4:00" in texto
     assert tablas.vigentes([otra], texto) == [otra]
+
+
+def test_detectar_infiere_tres_columnas_si_el_otsl_da_una_columna():
+    # Cada celda en su línea (un enter entre columnas) y el modelo aplana la rejilla: el número
+    # de columnas sale del patrón de cifras, no de suponer 2.
+    tabla = ("Perfil\nJornadas\nHoras\nPuesto A\n10\n40\nPuesto B\n5\n20")
+    otsl = "".join(f"<fcel>{l}<nl>" for l in tabla.splitlines())
+    [t] = tablas.detectar(b"", tabla, lambda *_: (0, otsl))
+    assert t["origen"] == "rejilla" and (t["filas"], t["columnas"]) == (3, 3)
+    texto, _ = tablas.con_tabs(tabla, [t])
+    assert "Puesto A\t10\t40" in texto and "Puesto B\t5\t20" in texto
+
+
+def test_ubicar_tolera_el_orden_por_columnas_del_ocr():
+    # El OCR lee una columna entera antes de la siguiente: la tabla se coloca igual.
+    texto = "Perfil\nPuesto A\nPuesto B\nJornadas\n10\n5\nHoras\n40\n20"
+    t = tablas.ubicar(texto, [["Perfil", "Jornadas", "Horas"], ["Puesto A", "10", "40"],
+                              ["Puesto B", "5", "20"]])
+    assert (t["filas"], t["columnas"]) == (3, 3)
+    nuevo, _ = tablas.con_tabs(texto, [t])
+    assert "Perfil\tJornadas\tHoras" in nuevo and "Puesto A\t10\t40" in nuevo
 
 
 def test_con_tabs_empareja_las_celdas_de_un_horario():
