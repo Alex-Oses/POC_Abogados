@@ -179,9 +179,12 @@ details[open] summary{margin-bottom:6px}
 .hoja .text table{border-collapse:collapse;margin:8px 0;width:100%;white-space:normal}
 .hoja .text td,.hoja .text th{border:1px solid #999;padding:4px 6px;vertical-align:top;min-width:40px}
 .hoja .tprev{margin:18px 0 0}
-.timg{display:inline-block;margin-right:12px!important;vertical-align:top}
-.timg figcaption{max-width:260px}
-.timg svg{background:#fafafa;border:1px solid var(--line)}
+.img-pos{display:block;position:relative;margin:6px 0;line-height:0;user-select:none}
+.img-pos svg{display:block;width:100%;height:auto}
+.img-bar{position:absolute;top:4px;right:4px;display:none;gap:2px;line-height:1}
+.img-pos:hover .img-bar,.img-pos:focus-within .img-bar{display:flex}
+.img-bar button{font:13px/1 system-ui;padding:3px 7px;border:1px solid var(--line);background:#fff;border-radius:4px;cursor:pointer}
+.sin-img [data-img]{display:none}
 @media (max-width:900px){.hoja{width:100%;min-height:0;padding:24px 20px}}
 .pimg.wait{animation:hlwait 1s ease-in-out infinite alternate}
 @keyframes hlwait{from{outline:2px dashed transparent;outline-offset:3px}to{outline:2px dashed var(--p);outline-offset:3px}}
