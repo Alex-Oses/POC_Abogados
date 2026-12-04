@@ -157,13 +157,15 @@ Los reemplazos se aplican de mayor a menor `inicio_offset` para que los índices
 2. Verificar que no queda ninguna anotación sin decisión, sin bloque o con `texto_original` que no cuadre.
 3. Localizar la estructura guardada o construirla en modo `layout` o `secuencial`.
 4. Abrir `reportlab` con `rl_config.invariant = 1` y A4/página original.
-5. Para cada página: fondo blanco, bloques en orden de lectura (`layout`: en su caja; `secuencial`: en flujo de una columna), tablas como retícula, gráficos como recuadro con la etiqueta `[SELLO]` o `[IMAGEN]`.
+5. Para cada página: fondo blanco, bloques en orden de lectura (`layout`: en su caja; `secuencial`: en flujo de una columna), tablas como retícula e imágenes como recuadro con la etiqueta `[Imagen]` (el PDF transcrito lleva el recorte de la imagen del original).
 6. Pie de página con «ANONIMIZADO — CONFIDENCIAL» si la config lo pide.
 7. Metadatos limpios: sin autor original, sin fechas del escaneo, sin GPS; título neutro.
 8. Calcular SHA-256, escribir el PDF en un temporal del mismo directorio, sincronizarlo y renombrarlo de forma atómica. Después actualizar `ruta_pdf`, `metadatos_proceso` (`hash_export` y `estructura_path`) y `documentos.estado` en la misma transacción. Si la transacción falla, se retira el temporal.
 9. Segunda llamada: si la versión está `exportado` y existen fichero y hash, se recalcula el hash del fichero y se devuelve sin regenerar. Si no cuadra o falta, `500 EXPORT_INTEGRITY`: **nunca** se sobrescribe el PDF de una versión exportada (A-18). La recuperación es restaurar la copia de seguridad, no generar otro PDF.
 
 **Tablas.** El contenido del bloque `table` se sustituye primero y luego se parsea como tabla markdown de tuberías (`| a | b |`). Si no parsea, se intenta HTML `<table>`; si tampoco, el bloque degrada a párrafo y se registra un aviso en `metadatos_proceso`. Las celdas siempre llevan las sustituciones ya aplicadas.
+
+Desde las decisiones 0022 y 0023, además de esos bloques, la ingesta guarda las tablas detectadas en `versiones_documento.metadatos_proceso.paginas[n].tablas` y el export las pinta con `Table`/`LongTable` (rejilla, cabecera repetida y `SPAN` en las celdas combinadas). Si el texto de la página se editó después del OCR, la huella no casa y la página se exporta como texto. El detalle está en [`tablas.md`](tablas.md).
 
 **Determinismo.** `rl_config.invariant = 1` fija fecha e identificador, pero el hash solo es estable dentro del mismo entorno: mismas versiones de ReportLab, `pypdf` y de las fuentes Noto. Las dependencias se fijan en el despliegue; un cambio de versión puede cambiar el hash y se trata como cambio de entorno, no como regeneración silenciosa de un expediente.
 

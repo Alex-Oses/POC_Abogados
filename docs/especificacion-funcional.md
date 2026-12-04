@@ -228,7 +228,8 @@ control inválido.
 
 **Qué debe hacer.** Mostrar, página a página, la imagen del escaneo y el texto editable con las dudas
 marcadas. Permitir corregir el texto, guardar el formato, **validar** la página y marcar una página
-como ilegible para reescanear. Al señalar un aviso se marca la misma zona en la imagen.
+como ilegible para reescanear. Al señalar un aviso se marca la misma zona en la imagen. Debajo del
+texto se muestran, en solo lectura, la tabla detectada y los recortes de fotos, firmas y sellos.
 
 **Reglas.** A-03, A-09, A-10, A-23, E-21/E-25 (offsets por bloque).
 
@@ -236,7 +237,8 @@ como ilegible para reescanear. Al señalar un aviso se marca la misma zona en la
 
 ```bash
 curl -s "$BASE/documents/$ID/pages" -H "Authorization: Bearer $TOKEN"
-# numero, contraste, estado, avisos, texto, validada, diferencias, contraste_bruto
+# numero, contraste, estado, avisos, texto, validada, diferencias, contraste_bruto,
+# tablas, tablas_caducadas, imagenes
 
 curl -s -X PATCH "$BASE/documents/$ID/pages/1" -H "Authorization: Bearer $TOKEN" \
      -H 'Content-Type: application/json' -d '{"texto":"...","validada":true}'   # 204
@@ -249,6 +251,8 @@ curl -s -X POST "$BASE/documents/$ID/pages/1/locate" -H "Authorization: Bearer $
 2. Una página aún no transcrita da `409 PAGINA_EN_PROCESO`; tras anonimizar, `409 DOCUMENTO_NO_EDITABLE`.
 3. `GET /documents/{id}/pages/{n}/image` devuelve el PNG y cada acceso queda auditado.
 4. Los avisos se pintan también con el teclado (foco visible), no solo con el ratón.
+5. Las tablas detectadas salen con su rejilla y sus celdas; si se edita el texto, la tabla deja de
+   mostrarse y `tablas_caducadas` avisa de que ya no vale.
 
 ---
 
@@ -360,6 +364,9 @@ cmp anon.pdf anon2.pdf        # idénticos: no se regenera
 3. `POST /documents/export/zip` con `tipo=anon` omite los que no cumplen y los cuenta en
    `X-Omitidos`; cada uno se confirma en su propia transacción.
 4. `POST /documents/{id}/export/transcrito` da el PDF sin anonimizar; no se guarda y queda auditado.
+5. Las tablas se reconstruyen con `reportlab.Table` y las celdas llevan ya las sustituciones (0022,
+   0023); las fotos, firmas y sellos salen como «[Imagen]» en el anonimizado y como recorte en el
+   transcrito.
 
 ---
 
