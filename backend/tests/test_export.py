@@ -48,6 +48,10 @@ def test_imagen_respeta_el_tamano_ajustado():
     def recorte(*_):
         return png
 
-    grande = export._imagen({"pagina": 1, "bbox": bbox, "ancho_pct": 1.0}, recorte, estilo, 500, Paragraph)
-    pequena = export._imagen({"pagina": 1, "bbox": bbox, "ancho_pct": 0.25}, recorte, estilo, 500, Paragraph)
+    grande = export._imagen({"pagina": 1, "bbox": bbox, "w": 1.0}, recorte, estilo, 500, Paragraph)
+    pequena = export._imagen({"pagina": 1, "bbox": bbox, "w": 0.25}, recorte, estilo, 500, Paragraph)
     assert pequena.drawWidth < grande.drawWidth / 3
+    assert abs(pequena.drawWidth - 125) < 1  # w = fracción de la columna de texto
+    # x: margen izquierdo como en el visor (la imagen va dentro de una celda con ese relleno)
+    movida = export._imagen({"pagina": 1, "bbox": bbox, "w": 0.25, "x": 0.5}, recorte, estilo, 500, Paragraph)
+    assert movida._argW[0] > 370

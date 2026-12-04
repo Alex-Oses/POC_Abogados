@@ -58,3 +58,11 @@ def test_cajas_se_pueden_guardar_en_json():
     import json
     _, pag = _pagina("25_imagenes_escaneo.pdf")
     json.dumps(imagenes.detectar(pag["png"], TEXTO, None, 1, rapid=lambda: ocr._lineas(pag["png"])))
+
+
+def test_tabla_con_texto_dentro_no_es_imagen():
+    # Tres líneas de texto real dentro de la mancha: es una tabla, no una foto o firma.
+    caja = lambda x, y: [[x, y], [x + 50, y], [x + 50, y + 10], [x, y + 10]]
+    rapid = [(caja(110, 110 + 20 * k), "Importe", 0.9) for k in range(3)]
+    assert imagenes._lineas_dentro(rapid, 100, 100, 200, 100) == 3
+    assert imagenes._lineas_dentro(rapid, 400, 100, 200, 100) == 0
