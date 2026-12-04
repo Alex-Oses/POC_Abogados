@@ -32,7 +32,7 @@ const S = {
     user: null, booting: true, apiErr: '', docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
     hl: null, pop: null, modal: null, toast: '',
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
-    anNota: null,
+    anNota: null, zoom: 1,
     exp: null, audit: [], auditUser: '', auditUsers: [], summary: null, arxiu: [],
 };
 let rerender = () => {};
@@ -1102,6 +1102,8 @@ function Revisio() {
         if (m >= 1 && m <= d.total) { setCur(m); setTimeout(() => { const b = document.querySelector(`[data-p="${m}"]`); if (b) b.focus(); }); }
     };
     const dot = s => (s === 'esc' ? 'bad' : s);
+    // Zoom del original: 50–300 % en pasos de 25; 100 % = ancho de la columna.
+    const zoom = z => { S.zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100)); up(); };
     return html`<${Shell} active="safata">
         <div className="card row wrap" style=${{ padding: '10px 14px', marginBottom: '12px' }}>
             <a href="#safata" className="btn">‹ ${t('safata')}</a><b>${d.name}</b><span>(${t('pag')} ${n} ${t('de')} ${d.total})</span>
@@ -1125,7 +1127,14 @@ function Revisio() {
                     onClick=${() => setCur(k)} onKeyDown=${e => thumbKey(e, k)}><span className=${'dot ' + dot(s)}></span>${t('pag')} ${k}${s === 'v' ? ' ✓' : ''}</button>`; })}
             </div>
             <div className="scan card">
-                <div className=${'pimg' + (hl === 'none' ? ' outline' : hl === 'wait' ? ' wait' : '') + (st === 'bad' ? ' ilegible' : '')}>
+                <div className="zbar">
+                    <button type="button" aria-label=${t('zoom_out')} title=${t('zoom_out')} onClick=${() => zoom(S.zoom - 0.25)}>−</button>
+                    <span className="doc-s" aria-live="polite">${Math.round(S.zoom * 100)}%</span>
+                    <button type="button" aria-label=${t('zoom_in')} title=${t('zoom_in')} onClick=${() => zoom(S.zoom + 0.25)}>+</button>
+                    <button type="button" aria-label=${t('zoom_fit')} title=${t('zoom_fit')} onClick=${() => zoom(1)}>⤢</button>
+                </div>
+                <div className=${'pimg' + (hl === 'none' ? ' outline' : hl === 'wait' ? ' wait' : '') + (st === 'bad' ? ' ilegible' : '')}
+                    style=${{ width: Math.round(S.zoom * 100) + '%', maxWidth: S.zoom > 1 ? 'none' : '100%' }}>
                     ${d.id && html`<img src=${`${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`} alt=${`${t('pag')} ${n}`}
                         onLoad=${e => setNat([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />`}
                     ${box && html`<span className="hlbox" style=${box}></span>`}
