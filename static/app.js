@@ -521,9 +521,74 @@ function fmtCmd(d, p, fn) {
     onTextInput(d, p, el);
 }
 const exec = (c, v) => () => document.execCommand(c, false, v);
-// Tabla 2×2; las celdas se editan como texto normal (Tab salta de celda).
-const insertTable = () => document.execCommand('insertHTML', false,
-    '<table><tbody><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
+// Con texto seleccionado la tabla se construye a partir de él: cada línea es una fila y las
+// columnas salen del espaciado (tabuladores, 2+ espacios, «|» o, si todas las líneas tienen las
+// mismas palabras, espacios simples). Sin selección, una tabla 2×2.
+// Las celdas se editan como texto normal (Tab salta de celda).
+const partir = l => l.includes('\t') ? l.split(/\t+/)
+    : /\s{2,}/.test(l) ? l.split(/\s{2,}/)
+    : l.includes('|') ? l.split(/\s*\|\s*/) : null;
+function insertTable() {
+    const sel = getSelection();
+    const lineas = (sel && sel.rangeCount ? sel.toString() : '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let filas = lineas.map(partir);
+    if (lineas.length && filas.some(f => !f)) {
+        const porPalabra = lineas.map(l => l.split(/\s+/));
+        const n = porPalabra[0].length;
+        filas = n > 1 && porPalabra.every(f => f.length === n) ? porPalabra : lineas.map(l => [l]);
+    }
+    if (!filas.length) {
+        document.execCommand('insertHTML', false,
+            '<table><tbody><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
+        return;
+    }
+    const columnas = Math.max(...filas.map(f => f.length));
+    const tabla = document.createElement('table'), cuerpo = document.createElement('tbody');
+    for (const celdas of filas) {
+        const tr = document.createElement('tr');
+        for (let i = 0; i < columnas; i++) {
+            const td = document.createElement('td'), texto = (celdas[i] || '').trim();
+            if (texto) td.textContent = texto; else td.append(document.createElement('br'));
+            tr.append(td);
+        }
+        cuerpo.append(tr);
+    }
+    tabla.append(cuerpo);
+    document.execCommand('insertHTML', false, tabla.outerHTML + '<p><br></p>');
+}
+// Tabla donde está el cursor (los controles de columna solo salen con el cursor dentro).
+function tablaActual() {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const n = sel.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement);
+    const celda = el && el.closest && el.closest('td,th');
+    const tabla = celda && celda.closest('table');
+    return tabla && document.getElementById('txt')?.contains(tabla) ? { tabla, col: celda.cellIndex } : null;
+}
+// Columnas: se opera sobre la columna del cursor; filas irregulares (colspan) se dejan quietas.
+function colAdd() {
+    const c = tablaActual(); if (!c) return;
+    for (const tr of c.tabla.rows) {
+        const ref = tr.cells[c.col], td = document.createElement(ref && ref.tagName === 'TH' ? 'th' : 'td');
+        td.append(document.createElement('br'));
+        tr.insertBefore(td, tr.cells[c.col + 1] || null);
+    }
+}
+function colDel() {
+    const c = tablaActual(); if (!c || c.tabla.rows[0].cells.length <= 1) return;
+    for (const tr of c.tabla.rows) if (tr.cells[c.col]) tr.deleteCell(c.col);
+}
+const colMove = dir => () => {
+    const c = tablaActual(); if (!c) return;
+    const j = c.col + dir;
+    if (j < 0 || c.tabla.rows.some(tr => !tr.cells[c.col] || !tr.cells[j])) return;
+    const [a, b] = dir > 0 ? [j, c.col] : [c.col, j];
+    for (const tr of c.tabla.rows) tr.insertBefore(tr.cells[a], tr.cells[b]);
+};
+const colBg = color => () => {
+    const c = tablaActual(); if (!c) return;
+    for (const tr of c.tabla.rows) if (tr.cells[c.col]) tr.cells[c.col].style.backgroundColor = color;
+};
 // execCommand fontSize solo admite 1-7: se aplica 7 y se cambia por la medida real.
 const setSize = v => el => {
     document.execCommand('fontSize', false, '7');
@@ -538,8 +603,10 @@ function FmtBar({ d, p, ed }) {
             fmtRange = sel.getRangeAt(0).cloneRange();
             const a = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
             const q = c => { try { return document.queryCommandState(c); } catch (e) { return false; } };
+            const celda = a.closest && a.closest('td,th');
             setSt({ b: q('bold'), i: q('italic'), u: q('underline'), s: q('strikeThrough'),
-                font: font1(document.queryCommandValue('fontName')), size: Math.round(parseFloat(getComputedStyle(a).fontSize)) });
+                font: font1(document.queryCommandValue('fontName')), size: Math.round(parseFloat(getComputedStyle(a).fontSize)),
+                tab: !!celda && !!celda.closest('table') });
         };
         document.addEventListener('selectionchange', on);
         return () => { document.removeEventListener('selectionchange', on); fmtRange = null; };
@@ -578,6 +645,13 @@ function FmtBar({ d, p, ed }) {
             onClick=${() => run(exec('hiliteColor', 'transparent'))}>⌀</button>
         <span className="sep" aria-hidden="true"></span>
         ${btn('▦', 'f_table', insertTable)}
+        ${st.tab ? html`<span key="tsep" className="sep" aria-hidden="true"></span>
+            ${btn('+▥', 'f_col_add', colAdd)}
+            ${btn('−▥', 'f_col_del', colDel)}
+            ${btn('⇠', 'f_col_left', colMove(-1))}
+            ${btn('⇢', 'f_col_right', colMove(1))}
+            <input key="tbg" type="color" aria-label=${t('f_col_bg')} title=${t('f_col_bg')} disabled=${!ed}
+                onChange=${e => run(colBg(e.target.value))} />` : null}
         ${btn('↶', 'f_undo', exec('undo'))}
         ${btn('↷', 'f_redo', exec('redo'))}
         ${btn('⨯', 'f_clear', exec('removeFormat'))}

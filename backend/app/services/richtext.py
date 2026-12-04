@@ -210,19 +210,23 @@ _TABLA = re.compile(r"(<table>.*?</table>)", re.DOTALL)
 _FILA = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 _CELDA = re.compile(r"<t([hd])([^>]*)>(.*?)</t[hd]>", re.DOTALL)
 _COLSPAN = re.compile(r'colspan="(\d+)"')
+_FONDO = re.compile(r'background-color:\s*(#[0-9a-f]{3,6}|rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\))')
 
 
 def _tabla_flowable(fragmento: str, estilo, ancho: float, Paragraph, Table, TableStyle, colors):
     """Tabla HTML ya saneada -> flowable. Fila incompleta se rellena; colspan -> SPAN."""
-    filas, spans = [], []
+    filas, spans, fondos = [], [], []
     for f, fila in enumerate(_FILA.findall(fragmento)):
         celdas = []
         for m in _CELDA.finditer(fila):
             marcado, _ = a_reportlab(m.group(3))
             hallado = _COLSPAN.search(m.group(2))
             n = min(int(hallado.group(1)), 12) if hallado else 1
+            col = len(celdas)
             if n > 1:
-                spans.append((len(celdas), f, len(celdas) + n - 1, f))
+                spans.append((col, f, col + n - 1, f))
+            if fondo := _FONDO.search(m.group(2)):
+                fondos.append((col, f, col + n - 1, f, _hex(fondo.group(1).lower())))
             celdas.append(Paragraph(marcado, estilo))
             celdas += [""] * (n - 1)  # hueco de las columnas que cubre el colspan
         if celdas:
@@ -234,7 +238,8 @@ def _tabla_flowable(fragmento: str, estilo, ancho: float, Paragraph, Table, Tabl
     tabla = Table(filas, colWidths=[ancho / columnas] * columnas, hAlign="LEFT")
     tabla.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
                                ("VALIGN", (0, 0), (-1, -1), "TOP")]
-                              + [("SPAN", (s[0], s[1]), (s[2], s[3])) for s in spans]))
+                              + [("SPAN", (s[0], s[1]), (s[2], s[3])) for s in spans]
+                              + [("BACKGROUND", (s[0], s[1]), (s[2], s[3]), s[4]) for s in fondos]))
     return tabla
 
 

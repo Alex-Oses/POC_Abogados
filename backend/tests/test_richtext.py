@@ -72,3 +72,16 @@ def test_tabla_del_editor_se_sanea_y_sale_en_el_pdf():
     assert texto == "Antes\nA\tB\nC\nDespués"  # celdas con tabulador, filas con salto
     salida = _texto_pdf(export.componer(["texto plano"], False, {"1": html}))
     assert "Antes" in salida and "A" in salida and "C" in salida and "Después" in salida
+
+
+def test_tabla_del_editor_con_fondo_de_columna():
+    from reportlab.lib.styles import ParagraphStyle
+
+    html, _ = richtext.sanear(
+        '<table><tbody><tr><td style="background-color:#ffd6e0">A</td><td>B</td></tr>'
+        '<tr><td style="background-color:#ffd6e0">C</td><td>D</td></tr></tbody></table>')
+    assert html.count("background-color: #ffd6e0") == 2
+    tabla = next(f for f in richtext.a_flowables(html, ParagraphStyle("x"), 400)
+                 if hasattr(f, "_bkgrndcmds"))
+    rangos = [(c[1], c[2]) for c in tabla._bkgrndcmds if c[0] == "BACKGROUND"]
+    assert rangos == [((0, 0), (0, 0)), ((0, 1), (0, 1))]
