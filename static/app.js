@@ -213,15 +213,17 @@ async function loadList() {
         S.docs = j.items; up();
     } catch (e) { fail(e); }
 }
-// Solo admin: borra un documento que el OCR dejó en error (va al estado `eliminado`).
+// Solo admin: borra cualquier documento (borrado lógico, estado `eliminado`).
 async function borrarDoc(d) {
     if (!confirm(`${t('del_doc_conf')}\n${d.nombre_original || d.title || ''}`)) return;
     try {
         await sendJ(`/documents/${d.id}`, 'DELETE');
         S.docs = S.docs.filter(x => x.id !== d.id);
+        S.arxiu = S.arxiu.filter(x => x.id !== d.id);
         S.sel.delete(d.id); up();
         toast('✓ ' + t('del_doc_ok'));
         loadList();
+        if (location.hash === '#arxiu') loadArxiu();
     } catch (e) { fail(e); }
 }
 async function loadArxiu() {
@@ -1110,6 +1112,7 @@ function ZipBar({ rows, anon }) {
 }
 const toggleSel = id => { const s = new Set(S.sel); s.has(id) ? s.delete(id) : s.add(id); S.sel = s; up(); };
 function Rows({ rows, head }) {
+    const admin = !!(S.user && S.user.roles.includes('admin'));
     return html`<div className="card"><table>
         ${head && html`<thead><tr><th></th><th></th><th>${t('th_doc')}</th><th>${t('th_pag')}</th><th>${t('th_estat')}</th><th>${t('th_q')}</th><th>${t('th_reb')}</th></tr></thead>`}
         <tbody>${rows.map(d => html`<tr key=${d.id} className=${d.open ? 'click' : ''} tabIndex=${d.open ? 0 : undefined}
@@ -1120,7 +1123,9 @@ function Rows({ rows, head }) {
                 <td><div className="doc-t">${d.title}</div><div className="mob">${chip(d.st[0], d.st[1])}</div>${d.raw.subido_por && html`<div className="doc-s">${t('pujat_per')} ${d.raw.subido_por}</div>`}
                     ${d.raw.modo_ocr && html`<div className="doc-s">${d.raw.modo_ocr === 'doble' ? '⧉ ' + t('m_double') : '▢ ' + t('m_single')}</div>`}<${Snippet} s=${d.frag} />
                     ${!RUNNING.includes(d.raw.estado) && !d.raw._err && html`<button type="button" className="btn" style=${{ marginTop: '4px' }}
-                        onClick=${e => { e.stopPropagation(); exportTranscrit(d.id, d.title); }}>⬇ ${t('exp_transcrit')}</button>`}</td><td>${d.p}</td>
+                        onClick=${e => { e.stopPropagation(); exportTranscrit(d.id, d.title); }}>⬇ ${t('exp_transcrit')}</button>`}
+                    ${admin && html`<button type="button" className="btn" style=${{ marginTop: '4px', marginLeft: '6px' }}
+                        onClick=${e => { e.stopPropagation(); borrarDoc(d.raw); }}>🗑 ${t('b_del')}</button>`}</td><td>${d.p}</td>
                 <td>${chip(d.st[0], d.st[1])}<${QueueInfo} d=${d.raw} /></td><td>${RUNNING.includes(d.raw.estado) ? '' : chip(d.q[0], d.q[1])}</td><td>${d.r}</td></tr>`)}</tbody></table></div>`;
 }
 // Progreso, cancelar y reintentar de los documentos de la cola (dentro de una fila clicable: no propagar el clic).
@@ -1131,9 +1136,7 @@ function QueueInfo({ d, wide }) {
     const stop = e => e.stopPropagation();
     const cancel = async e => { stop(e); try { await sendJ(`/documents/${d.id}/cancel`, 'POST'); toast(t('q_cancelat')); } catch (x) { fail(x); } loadList(); };
     if (d._err) {
-        const admin = !!(S.user && S.user.roles.includes('admin'));
-        return html`<div className="doc-s">${errText(d._err)} <button type="button" className="btn" onClick=${e => { stop(e); retryDoc(d); }}>↻ ${t('q_retry')}</button>
-            ${admin && html` <button type="button" className="btn" onClick=${e => { stop(e); borrarDoc(d); }}>🗑 ${t('b_del')}</button>`}</div>`;
+        return html`<div className="doc-s">${errText(d._err)} <button type="button" className="btn" onClick=${e => { stop(e); retryDoc(d); }}>↻ ${t('q_retry')}</button></div>`;
     }
     return html`<div className="row" style=${{ gap: '6px', marginTop: '4px' }}>
         ${d.estado === 'ocr_procesando' && html`<progress className=${wide ? 'qbar' : ''} max=${d.num_paginas || 1} value=${d.pages_done || 0} aria-label=${t('transcrivint')}></progress>`}
