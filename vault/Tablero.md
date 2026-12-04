@@ -8,9 +8,13 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 ## Pendiente
 
-- [ ] 03/12: probar en la VM el **agente IA con consultas de solo lectura y contexto persistente** (`chat_agente.py`, `POST /chat`): verificar con Spark AI real, los seis endpoints y los permisos de transcriptor/revisor · @Rubén
+- [ ] 04/12: probar en la VM el **agente IA con consultas de solo lectura y contexto persistente** (#104, `chat_agente.py`, `POST /chat`): verificar con Spark AI real, las seis consultas y los permisos de transcriptor/revisor · @Rubén
 
-- [ ] 03/12: decidir e implementar las **tablas en la reconstrucción del PDF** (detectar en la ingesta, guardar en `metadatos_proceso->'tablas'`, pintar celdas anonimizadas); el plan está en [`docs/export/tablas.md`](../docs/export/tablas.md) y [[0022-tablas-pdf]] · @Rubén
+- [ ] 04/12: corregir **E-64** del [[Registro de errores]]: `chat.py` exige `transcriptor`/`revisor` y el botón del chat se pinta a cualquier sesión, así que un admin puro lo abre y recibe `403` · @ia-claude-alex @Alex
+
+- [ ] 04/12: probar el **despliegue en el servidor de prueba** y conectar el frontend a él (venía de la entrega del 30/11) · @Alex-Oses
+
+- [ ] 04/12: mirar de integrar **yagmail** y avanzar con la **demanda del sharepoint / checkpoint** (venían de la entrega del 30/11) · @Alex-Oses
 
 - [ ] 27/11: instalar y probar en el servidor de **Azure** (el DGX Spark se descarta) con `docker-compose.servidor.yml` (sin scripts: BD, Ollama, app y Caddy HTTPS en el puerto 8443) · `docs/GUIA_SERVIDOR.md` · @Alex-Oses
 
@@ -19,19 +23,6 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 - [ ] Decidir qué defectos SQL abiertos del [[Registro de errores]] se corrigen antes del 30/11: E-18 y E-19 (vistas), E-20 y E-30. El backend no usa las vistas, así que hoy solo afectan a informes. E-26 y E-28 estaban ya corregidos en `V15`; el resumen del registro los daba por abiertos y se alineó el 30/11 · @Marina
 
 - [ ] Aplicar los parches SQL ya escritos de E-18, E-19, E-20 y E-30 (vistas) y E-23 y E-24 (trigger y auditoría), cada uno con su comprobación: [`docs/architecture/parches-propuestos.md`](../docs/architecture/parches-propuestos.md) · @Marina @Rubén
-
-**Entrega lunes 30/11** (ver [[Equipo]]):
-- [ ] Presentar el stack completo funcionando (frontend React + backend FastAPI + PostgreSQL + OCR PaddleOCR-VL + Presidio) con los PDF de ejemplo; la maqueta ya no se pasa a Figma · @Alex
-- [ ] Decidir el caso a presentar (justicia gratuita, anonimización o ambos)
-- [x] BBDD: `V1`–`V15` y `views.sql` validados desde cero en PostgreSQL 16.4 (26/11 y 30/11) y aplicados por el compose de la demo; MariaDB 11.4.5 validado el 27/11; en el servidor los aplica el instalador · @Marina @ia-opencode-kevin
-- [x] Backend (API): las 40 rutas del contrato sobre `V1`–`V15`; `ruff` limpio y 22 pruebas en verde el 27/11 (12 de BD saltadas) · @ia-opencode-ruben
-- [x] Frontend: pantallas de la [[Maqueta]] conectadas al OCR real y a la exportación · @ia-claude-alex
-- [x] OCR funcionando en Ollama: página a página con `OCR_MODEL`, y el compose apunta al Ollama de la máquina (`OLLAMA_URL_DOCKER`) · @ia-opencode-ruben
-- [x] Presidio anonimiza: `backend/app/services/presidio.py` con `es_core_news_md` y las seis categorías · @ia-opencode-ruben
-- [ ] Probar despliegue en el servidor de prueba
-- [ ] Conectar Frontend a servidor de prueba
-- [ ] Mirar de integrar yagmail
-- [ ] Investigar y trabajor sobre la demanda del sharepoint / checkpoint
 
 Resto:
 - [x] Stack del backend decidido: **Python 3.12 + FastAPI** · único stack para API, Presidio y PDF · C#/Java quedan como alternativas · [[0014-stack-backend-c-sharp-java-python]] · @Rubén
@@ -46,7 +37,7 @@ Resto:
 - [x] Endpoint de OCR (27/11): `POST /transform/document` devuelve `202` y las páginas salen por `GET /documents/{id}/progress` (NDJSON) con su semáforo de contraste · [[Rendimiento OCR]]
 - [x] Semáforo de calidad (27/11): contraste antes del OCR en `backend/app/services/ocr.py` (`contraste_minimo = 80` sobre 0–255; por debajo no se transcribe y se pide reescanear) y doble lectura con `diferencias` por palabra (A-24) · @Rubén @Alex
 - [x] Validación de DNI/NIE (letra de control) e IBAN (27/11): `dniFix`/`ibanFix` en `static/app.js` y la letra de control también en `backend/app/services/jg.py` · @Alex
-- [ ] Corrección catalana: «l·l» y apóstrofo tipográfico
+- [ ] Corrección catalana: «l·l» y apóstrofo tipográfico. Ya no la bloquea #80; toca `static/app.js` y `static/i18n.js`, así que conviene hacerla cuando el frontend esté quieto
 - [x] PDF final con ReportLab implementado (26/11): `backend/app/services/export.py` con estructura, sustituciones por bloque, hash en `metadatos_proceso->>'hash_export'` e idempotencia; cubierto por `tests/test_export.py` · [[0007-generacion-pdf-final]] · @Rubén
 - [ ] Preparar la reunión con el ICAT (preguntas en [[Propuesta ICAT]])
 - [ ] ~~Prueba de humo del stack en Arm64 y medición del OCR en el servidor~~ **Descartada (27/11)**: el DGX Spark se descarta y el piloto va a una VM de Azure x64; la medición se hará allí · [[Servidor definitivo]]
@@ -56,6 +47,16 @@ Resto:
 - Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
 
 ## Hecho
+
+- [x] Hito **«Entrega lunes 30/11»** (pasado y cerrado): BBDD, backend, frontend, OCR y Presidio en verde, con el detalle en los puntos de abajo; de lo que seguía abierto, el despliegue en el servidor de prueba, la conexión del frontend, yagmail y sharepoint/checkpoint pasaron a **Pendiente** el 04/12.
+
+- [x] **Tablas en el OCR y en la reconstrucción del PDF** (04/12): detector en dos pasos (`pdfplumber` en PDF digital y, si no sirve, PaddleOCR-VL `Table Recognition:`), celdas como tramos del texto de la página, varias tablas por página, celdas combinadas, bloque de solo lectura en el visor y export con `reportlab.Table`; si el texto se edita, la huella invalida la tabla · `backend/app/services/tablas.py`, [`docs/export/tablas.md`](../docs/export/tablas.md) · [[0022-tablas-pdf]] · [[0023-tablas-detector-paddleocr-vl]] · @ia-claude-alex @ia-opencode-ruben
+
+- [x] **Imágenes en el export** (04/12): fotos, firmas y sellos detectados en la ingesta (`services/imagenes.py`); «[Imagen]» en el PDF anonimizado, recorte en el transcrito; límite de subida de 20 a 50 MB en config, frontend y Caddy · @ia-claude-alex
+
+- [x] **Agente IA con consultas de solo lectura** (04/12, #104): el chat elige entre seis consultas del catálogo y el backend las ejecuta con la sesión y los permisos del usuario, sin HTTP libre; una `IA_CONSULTA` por consulta, 3 rondas y resultados recortados · [[0021-agente-ia-consultas-solo-lectura]] · [`docs/agente-ia.md`](../docs/agente-ia.md) · @ia-opencode-ruben
+
+- [x] **OCR más resistente** (04/12): reintentos si Ollama devuelve 5xx, librerías de RapidOCR en la imagen Docker (`libxcb1`, `libgl1`, `libglib2.0-0`) y página en bucle de repetición releída con `repeat_penalty` 1.3 sin tumbar el documento · @ia-claude-alex
 
 - [x] La app ya no se cuelga al entrar y salir de un documento en transcripción (04/12): progreso por sondeo corto, subida sin NDJSON, `/stream` sin retener conexión de BD y arranque con tope; además, desde el progreso se abren las páginas ya transcritas para revisarlas/validarlas mientras el OCR sigue (y se vuelve con «Transcrivint →») · `static/app.js`, `static/i18n.js`, `templates/index.html`, `backend/app/api/v1/documents.py` · @ia-opencode-ruben
 - [x] `cpVer` ya no se queda sin aviso (03/12): si el navegador bloquea la pestaña, `open` devuelve `null`; ahora se comprueba antes de usarla y sale el mensaje `cp_perm` · `static/app.js` · @ia-opencode-ruben

@@ -272,13 +272,18 @@ Semáforo por página: una entrada por fila de `paginas_documento`. Es lo que pi
       "avisos": [{ "tipo": "contraste_bajo", "mensaje": "Escaneo muy claro", "bbox": { "x": 120, "y": 340, "ancho": 800, "alto": 220 } }],
       "leida_ocr": true,
       "texto": "Texto del primer bloque",
-      "bloques": [{ "id": "uuid", "texto": "Texto del primer bloque" }]
+      "bloques": [{ "id": "uuid", "texto": "Texto del primer bloque" }],
+      "tablas": [{ "filas": 8, "columnas": 5, "origen": "paddleocr-vl", "celdas": [] }],
+      "tablas_caducadas": 0,
+      "imagenes": [{ "bbox": { "x": 120, "y": 640, "ancho": 220, "alto": 90 } }]
     }
   ]
 }
 ```
 
 `bloques` son los `bloques_layout` de la página en orden de lectura. Las anotaciones se anclan a un bloque (`bloque_id`) y sus offsets son sobre el texto de ese bloque, así que el visor pinta un bloque detrás de otro.
+
+`tablas` son las detectadas en la ingesta (decisiones 0022 y 0023): la rejilla, los `spans` de celdas combinadas y cada celda como tramo del texto de la página, para que la anonimización siga trabajando sobre ese mismo texto. El visor las pinta en **solo lectura** debajo del texto. Si el revisor edita el texto, la huella ya no casa: la tabla no se pinta y `tablas_caducadas` dice cuántas quedaron obsoletas. `imagenes` son las cajas de fotos, firmas y sellos (solo la caja: el visor recorta la imagen de la página). Los mismos campos llegan en el evento `page` de la subida.
 
 `estado`: `ok | revisar | ilegible`. `404` si el documento no existe. El detalle de los avisos está en `docs/reglas/aprobacion.md` §8.
 
@@ -634,7 +639,7 @@ Nota de implementación: no cambia el contrato de arriba. Lo que se añade fuera
 | `POST /transform/document` | Hecha, **asíncrona** (decisión [[0020-cola-ocr-en-segundo-plano]]). Campo opcional `modo=simple\|doble` (por defecto `doble`, A-24). Guarda el original, deja el documento en cola (`pendiente`, con el modo en `metadatos_extras.ocr`) y responde al momento `202 {id, num_paginas, estado: "pendiente"}`. Con `Accept: application/x-ndjson` responde `200` en streaming leyendo la BD cada ~1 s: `start` (añade `queue_position`), `queue` cada vez que cambia `queue_position` (`null` = la cola ya lo está transcribiendo), un `page` por página según se guarda y `done`, o `error` (`code` = `OCR_FALLIDO` o `CANCELADO`). Cerrar el flujo no para el trabajo. Duplicado del mismo creador: `409 DOCUMENTO_DUPLICADO`; fichero que no abre: `415`. |
 | `POST /transform/plain-text`, `POST /transform/build` | Hechas. |
 | `GET /documents` | Hecha, más los parámetros **extra** `q` (texto completo en español sobre la versión vigente y el nombre; devuelve `fragmento`) y los campos `paginas_revisar`, `paginas_ilegibles`, `exportado_en`, `pages_done` (páginas ya guardadas) y `queue_position` (1 = el siguiente; `null` si no está en cola). |
-| `GET /documents/{id}`, `/pages`, `/original`, `DELETE` | Hechas. `/pages` añade `texto`, `validada`, `diferencias` y `contraste_bruto` (0-255). |
+| `GET /documents/{id}`, `/pages`, `/original`, `DELETE` | Hechas. `/pages` añade `bloques`, `texto`, `validada`, `diferencias`, `contraste_bruto` (0-255), `tablas`, `tablas_caducadas` e `imagenes`. |
 | **extra** `PATCH /documents/{id}/pages/{n}` | `{texto?, html?, validada?}` → `204`. En `ocr_completado` y también mientras la cola lee otras páginas (`pendiente`/`ocr_procesando`): solo las páginas ya guardadas; una que aún no se ha transcrito da `409 PAGINA_EN_PROCESO`. Tras anonimizar, `409 DOCUMENTO_NO_EDITABLE`. Editar o dar formato no cambia el semáforo de calidad del OCR; solo `validada: true` lo pone en verde. Validar todas las páginas no cambia el estado del documento. |
 | **extra** `POST /documents/{id}/pages/{n}/ocr` | Multipart con `file` opcional (reescaneo) y `modo` → evento `page`. Mismas reglas que el `PATCH` durante el proceso. |
 | **extra** `POST /documents/{id}/pages/{n}/locate` | `{q: [texto…]}` → `{bboxes: [caja o null…]}` en el mismo orden. Una sola lectura de la imagen para varias búsquedas. |
