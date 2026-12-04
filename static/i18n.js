@@ -92,7 +92,7 @@ Object.assign(window.L.es, {
  sessio:"Esta sesión", s_docs:"documentos subidos", s_pag:"páginas transcritas", s_val:"páginas validadas", s_avg:"s de media de OCR por página", cap:"Todavía no hay acciones registradas."
 });
 Object.assign(window.L.ca, {
- sessio_cad:"La sessió ha caducat.", dup:"Aquest document ja s'havia pujat.", login_err:"Correu o contrasenya incorrectes.",
+ sessio_cad:"La sessió ha caducat.", dup:"Aquest document ja s'havia pujat.", login_err:"Correu o contrasenya incorrectes.", api_timeout:"El servidor no respon. Comprova que el contenidor està en marxa i torna-ho a provar.",
  r_trans:"Transcriptor", r_rev:"Revisor", r_admin:"Administrador",
  sense_res:"Cap document coincideix amb la cerca.", buida:"Encara no hi ha documents. Puja'n un.", arxiu_buit:"Encara no hi ha cap document exportat.",
  e_pend:"Pendent", e_anon:"Anonimitzant", e_aprov:"Aprovat", e_rebut:"Rebutjat", e_elim:"Eliminat",
@@ -104,7 +104,7 @@ Object.assign(window.L.ca, {
  copiar:"Copiar", req_copiat:"Requeriment copiat al porta-retalls", req_nocopia:"No s'ha pogut copiar", pend_conf:"dades sense decidir es confirmaran com a anonimitzades."
 });
 Object.assign(window.L.es, {
- sessio_cad:"La sesión ha caducado.", dup:"Este documento ya se había subido.", login_err:"Correo o contraseña incorrectos.",
+ sessio_cad:"La sesión ha caducado.", dup:"Este documento ya se había subido.", login_err:"Correo o contraseña incorrectos.", api_timeout:"El servidor no responde. Comprueba que el contenedor está en marcha y vuelve a intentarlo.",
  r_trans:"Transcriptor", r_rev:"Revisor", r_admin:"Administrador",
  sense_res:"Ningún documento coincide con la búsqueda.", buida:"Todavía no hay documentos. Sube uno.", arxiu_buit:"Todavía no hay ningún documento exportado.",
  e_pend:"Pendiente", e_anon:"Anonimizando", e_aprov:"Aprobado", e_rebut:"Rechazado", e_elim:"Eliminado",
