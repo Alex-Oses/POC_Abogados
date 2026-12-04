@@ -3,6 +3,9 @@
 #     -> los logs de todos los servicios salen en la terminal; si algo falla, ahí se ve.
 #     -> cuando la app está lista, el servicio "aviso" imprime la URL y el usuario.
 #     -> Ctrl+C lo para. Para dejarlo en segundo plano: el mismo comando con -d.
+#   En segundo plano y con la URL y las credenciales en la terminal al acabar:
+#     bash scripts/servidor.sh   |   powershell -ExecutionPolicy Bypass -File scripts/servidor.ps1
+#   Volver a verlas luego:  docker compose -f docker-compose.servidor.yml logs aviso
 #   Ver logs luego:  docker compose -f docker-compose.servidor.yml logs -f app
 #   Otro puerto: PUERTO=9443 en un fichero .env junto a este (por defecto 8443).
 #   IA (chat y resumen de JG): LLM_API_KEY=... en ese mismo .env (plantilla: .env.example).
