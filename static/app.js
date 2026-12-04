@@ -1352,8 +1352,8 @@ function Revisio() {
     return html`<${Shell} active="safata">
         <div className="card row wrap" style=${{ padding: '10px 14px', marginBottom: '12px' }}>
             <a href="#safata" className="btn">‹ ${t('safata')}</a><b>${d.name}</b><span>(${t('pag')} ${n} ${t('de')} ${d.total})</span>
-            <button type="button" className="btn" aria-expanded=${S.thumbs} aria-controls="rev-thumbs"
-                onClick=${() => { S.thumbs = !S.thumbs; up(); }}>${S.thumbs ? '◀' : '▶'} ${t('th_pag')}</button>
+            <button type="button" className="btn" disabled=${n >= d.total}
+                onClick=${() => setCur(Math.min(d.total, n + 1))}>${t('next_pag')} →</button>
             ${RUNNING.includes(d.estado) && html`<a href="#processant" className="btn">${t('proc_t')} →</a>`}
             ${totalW > 0 && chip('w', `! ${t('revisar_n')}: ${totalW} ${t('avisos')}`)}
             <span className="sp"></span>
@@ -1368,11 +1368,16 @@ function Revisio() {
             <a className="btn" href="#safata">${t('nova')}</a><a className="btn" href="#jg" onClick=${() => { S.jgId = d.id; S.jg = null; }}>${t('comprovar')} →</a>
             <a className="btn pri" href="#anonimitzar">${t('an_t')} →</a></div>`}
         <div className=${'rev' + (S.thumbs ? '' : ' nothumbs')} style=${{ '--a': S.revSplit + 'fr', '--b': (1 - S.revSplit) + 'fr' }}>
-            ${S.thumbs && html`<div className="card thumbs" id="rev-thumbs" role="list" aria-label=${t('th_pag')}>
-                <div className="thumbs-h">${d.total} ${t('pag')} · ${docPages(d).filter(x => x.status === 'done').length} ${t('th_fetes')}</div>
-                ${range(d.total).map(k => { const s = pstate(d.pages[k]); return html`<button key=${k} type="button" data-p=${k} className=${'thumb' + (k === n ? ' on' : '')} aria-current=${k === n ? 'page' : undefined}
-                    onClick=${() => setCur(k)} onKeyDown=${e => thumbKey(e, k)}><span className=${'dot ' + dot(s)}></span>${t('pag')} ${k}${s === 'v' ? ' ✓' : ''}</button>`; })}
-            </div>`}
+            <div className=${'thumbs-wrap' + (S.thumbs ? '' : ' off')}>
+                <button type="button" className="thumbs-tab" aria-expanded=${S.thumbs} aria-controls="rev-thumbs"
+                    aria-label=${t(S.thumbs ? 'th_hide' : 'th_show')} title=${t(S.thumbs ? 'th_hide' : 'th_show')}
+                    onClick=${() => { S.thumbs = !S.thumbs; up(); }}>${S.thumbs ? '◀' : '▶'}</button>
+                <div className="card thumbs" id="rev-thumbs" role="list" aria-label=${t('th_pag')}>
+                    <div className="thumbs-h">${d.total} ${t('pag')} · ${docPages(d).filter(x => x.status === 'done').length} ${t('th_fetes')}</div>
+                    ${range(d.total).map(k => { const s = pstate(d.pages[k]); return html`<button key=${k} type="button" data-p=${k} className=${'thumb' + (k === n ? ' on' : '')} aria-current=${k === n ? 'page' : undefined}
+                        onClick=${() => setCur(k)} onKeyDown=${e => thumbKey(e, k)}><span className=${'dot ' + dot(s)}></span>${t('pag')} ${k}${s === 'v' ? ' ✓' : ''}</button>`; })}
+                </div>
+            </div>
             <div className="scan card">
                 <div className="zbar">
                     <button type="button" aria-label=${t('zoom_out')} title=${t('zoom_out')} onClick=${() => zoom(S.zoom - 0.25)}>−</button>
