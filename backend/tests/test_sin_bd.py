@@ -52,3 +52,16 @@ def test_todas_las_consultas_estan_cargadas():
         "insertar",
     }
     assert esperadas <= set(SQL)
+
+
+def test_tiempos_ocr_ordenados_por_pagina():
+    from app.services.documents import _tiempos_ocr
+
+    class Conexion:
+        def execute(self, *_args, **_kwargs):
+            return self
+
+        def fetchone(self):
+            return {"paginas": {"2": {"tiempo": 7.5}, "1": {"tiempo": 3}, "3": {"x": 1}}}
+
+    assert _tiempos_ocr(Conexion(), None) == [3, 7.5]

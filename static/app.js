@@ -32,7 +32,7 @@ const S = {
     user: null, booting: true, apiErr: '', docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
     hl: null, pop: null, modal: null, toast: '',
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
-    anNota: null, zoom: 1,
+    anNota: null, zoom: 1, revSplit: 0.55, thumbs: true,
     exp: null, audit: [], auditUser: '', auditUsers: [], summary: null, arxiu: [],
 };
 let rerender = () => {};
@@ -205,7 +205,7 @@ async function loadList() {
         const j = await getJ('/documents?limit=100' + (q ? '&q=' + encodeURIComponent(q) : ''));
         // pendiente puede ser «en cola» o «falló»: el error solo viene en /progress
         await Promise.all(j.items.filter(d => RUNNING.includes(d.estado)).map(d => getJ(`/documents/${d.id}/progress`).then(g => {
-            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds;
+            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds; d.avg_page = g.avg_page_seconds; d.last_page = g.last_page_seconds;
         }, () => null)));
         S.docs = j.items; up();
     } catch (e) { fail(e); }
@@ -931,6 +931,15 @@ function Search({ reload }) {
 }
 // Cola de OCR bajo el desplegable: lo que espera o se está transcribiendo, con páginas, tiempo y progreso.
 const fmtDur = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// ETA: media de las páginas ya hechas (80 %) + la última (20 %), por las que quedan.
+// En doble lectura `tiempo` ya suma las dos pasadas, así que no hace falta duplicar.
+function etaSeg(d) {
+    const total = d.num_paginas || 0, done = d.pages_done || 0, rest = total - done;
+    if (d.estado !== 'ocr_procesando' || done <= 0 || rest <= 0) return null;
+    const avg = d.avg_page || (d.elapsed != null ? d.elapsed / done : 0);
+    const last = d.last_page ?? avg;
+    return Math.max(0, Math.round((avg * 0.8 + last * 0.2) * rest)) || null;
+}
 function Queue({ docs }) {
     const rows = docs.filter(d => RUNNING.includes(d.estado))
         .sort((a, b) => (a.estado === 'ocr_procesando' ? -1 : b.estado === 'ocr_procesando' ? 1 : 0)
@@ -942,7 +951,7 @@ function Queue({ docs }) {
             const total = d.num_paginas || 0, done = d.pages_done || 0;
             const pct = total ? Math.min(100, Math.round(done / total * 100)) : null;
             const el = d.estado === 'ocr_procesando' ? d.elapsed : null;
-            const eta = el != null && done > 0 && total > done ? Math.round(el / done * (total - done)) : null;
+            const eta = etaSeg(d);
             const info = d.estado === 'pendiente'
                 ? `${t('q_cua')}${d.queue_position ? ` (${t('q_pos')} ${d.queue_position})` : ''} · ${d.num_paginas ?? '…'} ${t('q_pages')}`
                 : [`${t('q_pages')} ${done}/${total || '…'}`, pct != null && `${pct} %`,
@@ -1104,9 +1113,31 @@ function Revisio() {
     const dot = s => (s === 'esc' ? 'bad' : s);
     // Zoom del original: 50–300 % en pasos de 25; 100 % = ancho de la columna.
     const zoom = z => { S.zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100)); up(); };
+    // Barra separadora original/editor: el original se queda entre el 25 % y el 80 % del ancho.
+    const setSplit = v => { S.revSplit = Math.min(0.8, Math.max(0.25, Math.round(v * 100) / 100)); up(); };
+    const splitKey = e => {
+        const paso = e.key === 'ArrowLeft' ? -0.05 : e.key === 'ArrowRight' ? 0.05 : 0;
+        if (!paso) return;
+        e.preventDefault(); setSplit(S.revSplit + paso);
+    };
+    const startSplit = e => {
+        e.preventDefault();
+        const rev = e.currentTarget.parentElement;
+        const scan = rev.querySelector('.scan'), rtxt = rev.querySelector('.rtxt');
+        if (!scan || !rtxt) return;
+        const x0 = e.clientX, ini = scan.getBoundingClientRect().width;
+        const total = ini + rtxt.getBoundingClientRect().width;
+        const mover = ev => setSplit((ini + ev.clientX - x0) / total);
+        const fin = () => { window.removeEventListener('pointermove', mover); window.removeEventListener('pointerup', fin); window.removeEventListener('pointercancel', fin); };
+        window.addEventListener('pointermove', mover);
+        window.addEventListener('pointerup', fin);
+        window.addEventListener('pointercancel', fin);
+    };
     return html`<${Shell} active="safata">
         <div className="card row wrap" style=${{ padding: '10px 14px', marginBottom: '12px' }}>
             <a href="#safata" className="btn">‹ ${t('safata')}</a><b>${d.name}</b><span>(${t('pag')} ${n} ${t('de')} ${d.total})</span>
+            <button type="button" className="btn" aria-expanded=${S.thumbs} aria-controls="rev-thumbs"
+                onClick=${() => { S.thumbs = !S.thumbs; up(); }}>${S.thumbs ? '◀' : '▶'} ${t('th_pag')}</button>
             ${RUNNING.includes(d.estado) && html`<a href="#processant" className="btn">${t('proc_t')} →</a>`}
             ${totalW > 0 && chip('w', `! ${t('revisar_n')}: ${totalW} ${t('avisos')}`)}
             <span className="sp"></span>
@@ -1120,12 +1151,12 @@ function Revisio() {
         ${allDone && html`<div className="banner ok row">✓ ${t('doc_ok')}<span className="sp"></span>
             <a className="btn" href="#safata">${t('nova')}</a><a className="btn" href="#jg" onClick=${() => { S.jgId = d.id; S.jg = null; }}>${t('comprovar')} →</a>
             <a className="btn pri" href="#anonimitzar">${t('an_t')} →</a></div>`}
-        <div className="rev">
-            <div className="card thumbs" role="list" aria-label=${t('th_pag')}>
+        <div className=${'rev' + (S.thumbs ? '' : ' nothumbs')} style=${{ '--a': S.revSplit + 'fr', '--b': (1 - S.revSplit) + 'fr' }}>
+            ${S.thumbs && html`<div className="card thumbs" id="rev-thumbs" role="list" aria-label=${t('th_pag')}>
                 <div className="thumbs-h">${d.total} ${t('pag')} · ${docPages(d).filter(x => x.status === 'done').length} ${t('th_fetes')}</div>
                 ${range(d.total).map(k => { const s = pstate(d.pages[k]); return html`<button key=${k} type="button" data-p=${k} className=${'thumb' + (k === n ? ' on' : '')} aria-current=${k === n ? 'page' : undefined}
                     onClick=${() => setCur(k)} onKeyDown=${e => thumbKey(e, k)}><span className=${'dot ' + dot(s)}></span>${t('pag')} ${k}${s === 'v' ? ' ✓' : ''}</button>`; })}
-            </div>
+            </div>`}
             <div className="scan card">
                 <div className="zbar">
                     <button type="button" aria-label=${t('zoom_out')} title=${t('zoom_out')} onClick=${() => zoom(S.zoom - 0.25)}>−</button>
@@ -1140,6 +1171,9 @@ function Revisio() {
                     ${box && html`<span className="hlbox" style=${box}></span>`}
                 </div>
             </div>
+            <div className="split" role="separator" aria-orientation="vertical" aria-label=${t('split_t')}
+                aria-valuemin="25" aria-valuemax="80" aria-valuenow=${Math.round(S.revSplit * 100)}
+                tabIndex="0" onPointerDown=${startSplit} onKeyDown=${splitKey}></div>
             <div className="card rtxt">
                 <div className="tool"><b style=${{ color: 'var(--t)' }}>Text</b> · ${ed ? t('desat') : t('nomes_lect')}
                     ${done && p.quality !== 'bad' && html`<span className=${'chip ' + (p.diff ? (p.diff.some(x => x.diff) ? 'bad' : 'ok') : 'n')}>${p.diff ? `${t('dues_l')} · ${p.diff.filter(x => x.diff).length} ${t('difs')}` : t('una_l')}</span>`}

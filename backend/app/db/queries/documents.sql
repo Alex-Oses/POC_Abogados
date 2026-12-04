@@ -59,6 +59,15 @@ SELECT d.estado, d.num_paginas, d.creado_en, d.metadatos_extras -> 'ocr' AS ocr,
   FROM documentos d
  WHERE d.id = %(id)s;
 
+-- name: version_ocr_paginas
+-- Tiempos por página de la última versión OCR (`tiempo` ya suma las dos lecturas en modo doble).
+-- La media y la última alimentan el ETA de /progress. Solo lectura: no toca el esquema.
+SELECT metadatos_proceso -> 'paginas' AS paginas
+  FROM versiones_documento
+ WHERE documento_id = %(id)s AND tipo_version = 'ocr_texto'
+ ORDER BY numero_version DESC
+ LIMIT 1;
+
 -- name: doc_estado
 UPDATE documentos SET estado = %(estado)s, actualizado_en = now() WHERE id = %(id)s;
 
