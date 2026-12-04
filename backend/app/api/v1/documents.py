@@ -103,10 +103,11 @@ def progreso(documento_id: UUID, usuario: dict = Depends(TR),
 
 
 @router.get("/documents/{documento_id}/stream")
-def seguir(documento_id: UUID, usuario: dict = Depends(TR),
-           conexion: Connection = Depends(connection)):
-    """NDJSON de progreso de un documento ya subido (p. ej. tras recargar la página)."""
-    service.obtener(conexion, documento_id, usuario)
+def seguir(documento_id: UUID, usuario: dict = Depends(TR)):
+    """NDJSON de progreso de un documento ya subido (p. ej. tras recargar la página).
+
+    Sin dependencia de BD: si no, la conexión del pool quedaría retenida durante todo el OCR.
+    """
     return _ndjson(service.seguir_ocr(documento_id, usuario))
 
 

@@ -161,7 +161,7 @@ async function boot() {
     up();
 }
 async function logout() {
-    stopFollow();
+    stopPoll();
     try { await api('/user/logout', { method: 'POST' }); } catch (e) { /* ya caducada */ }
     S.user = null; S.curDoc = null; S.an = null; S.jg = null; S.exp = null;
     try { sessionStorage.removeItem('icat_doc'); } catch (e) { /* sin storage */ }
@@ -170,6 +170,7 @@ async function logout() {
 
 // ---------- documentos ----------
 async function loadDoc(id) {
+    stopPoll();
     const [det, pg] = await Promise.all([getJ(`/documents/${id}`), getJ(`/documents/${id}/pages`)]);
     const meta = (det.version_actual && det.version_actual.metadatos_proceso) || {};
     if (RUNNING.includes(det.estado) && !det.num_paginas) det.num_paginas = (await getJ(`/documents/${id}/progress`).catch(() => ({}))).total_pages;
@@ -180,7 +181,7 @@ async function loadDoc(id) {
     pg.items.forEach(r => { const p = newPage(r.numero); setPageData(p, r); d.pages[r.numero] = p; });
     range(d.total).forEach(n => { d.pages[n] = d.pages[n] || newPage(n); });
     S.curDoc = d; remember(id);
-    if (RUNNING.includes(d.estado)) followDoc(d);
+    if (RUNNING.includes(d.estado)) pollDoc(d);
     return d;
 }
 async function openDoc(row) {
@@ -217,47 +218,53 @@ async function loadArxiu() {
     } catch (e) { fail(e); }
 }
 
-// Lee una respuesta NDJSON (start, page, done, error) y aplica cada evento al documento.
-async function readNd(r, doc) {
-    const reader = r.body.getReader(), dec = new TextDecoder();
-    let buf = '';
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += dec.decode(value, { stream: true });
-        let nl;
-        while ((nl = buf.indexOf('\n')) >= 0) {
-            const line = buf.slice(0, nl).trim();
-            buf = buf.slice(nl + 1);
-            if (line) onEvent(doc, JSON.parse(line));
-        }
-    }
-    if (buf.trim()) onEvent(doc, JSON.parse(buf));
+// Progreso por sondeo corto: `/progress` cada 2 s y `/pages` solo cuando termina una página nueva.
+// Un NDJSON abierto durante todo el OCR se quedaba colgado en el reenvío de puertos (VSC), dejaba de
+// llegar cualquier petición y retenía una conexión de BD por documento; aquí cada petición es corta.
+let pollTimer = null;
+function stopPoll() { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+function pollDoc(d) {
+    stopPoll();
+    d.done = false;
+    let vistas = -1, busy = false;
+    const tick = async () => {
+        if (busy || document.hidden || !d.id) return;
+        busy = true;
+        try {
+            const g = await getJ(`/documents/${d.id}/progress`);
+            if (S.curDoc !== d) { stopPoll(); return; }
+            d.queue = g.queue_position || 0;
+            d.total = Math.max(d.total, g.total_pages || 0);
+            d.estado = g.estado;
+            if ((g.pages_done || 0) !== vistas) {  // una lectura por página terminada, no por sondeo
+                vistas = g.pages_done || 0;
+                const pg = await getJ(`/documents/${d.id}/pages`);
+                pg.items.forEach(r => {
+                    const p = d.pages[r.numero] || (d.pages[r.numero] = newPage(r.numero));
+                    if (p.status !== 'done') setPageData(p, r);  // igual que el stream: no pisar lo que se edita
+                });
+                range(d.total).forEach(n => { d.pages[n] = d.pages[n] || newPage(n); });
+                const primera = docPages(d).find(p => p.status !== 'done');
+                if (primera && !g.queue_position && RUNNING.includes(g.estado)) primera.status = 'run';
+            }
+            if (g.error) { d.error = g.error === 'CANCELADO' ? t('q_cancelat') : t('q_error'); d.done = true; stopPoll(); }
+            else if (!RUNNING.includes(g.estado)) { d.done = true; stopPoll(); }
+            up();
+        } catch (e) { /* fallo puntual de red: se reintenta en el siguiente sondeo */ }
+        finally { busy = false; }
+    };
+    tick();
+    pollTimer = setInterval(tick, 2000);
 }
 // Reintento del OCR de un documento fallido o cancelado: vuelve a la cola y se sigue su progreso.
 async function retryDoc(d) {
     try {
         await sendJ(`/documents/${d.id}/retry`, 'POST');
-        d.error = ''; d._err = ''; d.done = false; d._follow = false;
+        d.error = ''; d._err = ''; d.done = false;
         toast(t('q_retry_ok'));
-        if (d.total) { docPages(d).forEach(p => { p.status = 'q'; }); followDoc(d); }
+        if (d.total) { docPages(d).forEach(p => { p.status = 'q'; }); pollDoc(d); }
         up(); loadList();
     } catch (e) { fail(e); }
-}
-// Reanuda el progreso de un documento en cola o en proceso (tras recargar o al abrirlo desde la safata).
-// Un solo flujo abierto: al abrir otro documento se corta el anterior. Sin esto cada visita dejaba
-// una conexión NDJSON viva y el navegador (6 por origen) se quedaba sin sockets: la app no respondía.
-let followCtl = null;
-function stopFollow() { if (followCtl) { followCtl.abort(); followCtl = null; } }
-function followDoc(d) {
-    if (d._follow) return;
-    stopFollow();
-    followCtl = new AbortController();
-    d._follow = true; d.done = false;
-    api(`/documents/${d.id}/stream`, { headers: { Accept: 'application/x-ndjson' }, signal: followCtl.signal })
-        .then(r => readNd(r, d))
-        .catch(e => { if (e.name !== 'AbortError') d.error = e.message; })
-        .then(() => { d.done = true; d._follow = false; up(); });
 }
 // Varios ficheros: se encolan sin stream (202) y se sigue el progreso desde la safata.
 async function queueUploads(files) {
@@ -275,41 +282,16 @@ function startUpload(file) {
     if (!file) return;
     if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) return toast(t('err_pdf'));
     if (file.size > MAX_MB * 1024 * 1024) return toast(t('err_size'));
-    stopFollow();
-    const doc = { id: null, name: file.name, mode: S.mode, estado: 'ocr_procesando', total: 0, pages: {}, stats: null, error: '', done: false };
+    stopPoll();
+    const doc = { id: null, name: file.name, mode: S.mode, estado: 'pendiente', total: 0, pages: {}, stats: null, error: '', done: false };
     S.curDoc = doc; S.cur = 1;
     go('#processant'); up();
     const fd = new FormData();
     fd.append('file', file); fd.append('modo', S.mode === 'double' ? 'doble' : 'simple');
-    // Respuesta NDJSON: una línea por evento (start, page, done, error).
-    api('/transform/document', { method: 'POST', body: fd, headers: { Accept: 'application/x-ndjson' } })
-        .then(async r => { await readNd(r, doc); doc.done = true; up(); })
-        .catch(e => { doc.error = e.code === 'DOCUMENTO_DUPLICADO' ? t('dup') : e.message; doc.done = true; up(); });
-}
-function onEvent(doc, ev) {
-    if (ev.type === 'start') {
-        doc.id = ev.id; doc.total = ev.total_pages; doc.queue = ev.queue_position; remember(ev.id);
-        range(doc.total).forEach(n => { doc.pages[n] = doc.pages[n] || newPage(n); });
-        const first = docPages(doc).find(p => p.status !== 'done');
-        if (first && !ev.queue_position) first.status = 'run';
-    } else if (ev.type === 'queue') {
-        doc.queue = ev.queue_position;
-        const first = docPages(doc).find(p => p.status !== 'done');
-        if (first && !ev.queue_position && first.status === 'q') first.status = 'run';
-    } else if (ev.type === 'page') {
-        const p = doc.pages[ev.numero] || (doc.pages[ev.numero] = newPage(ev.numero));
-        doc.queue = 0;
-        if (p.status !== 'done') setPageData(p, ev); // /stream repite las ya guardadas: no pisar lo que se está editando
-        const nx = doc.pages[ev.numero + 1];
-        if (nx && nx.status === 'q') nx.status = 'run';
-    } else if (ev.type === 'done') {
-        doc.stats = ev; doc.done = true; doc.estado = ev.estado || 'ocr_completado';
-    } else if (ev.type === 'error') {
-        if (ev.id) doc.id = ev.id; // para poder reintentar sin volver a subir
-        doc.error = ev.code === 'CANCELADO' ? t('q_cancelat') : ev.message; doc.done = true;
-        docPages(doc).forEach(p => { if (p.status === 'run') p.status = 'q'; });
-    }
-    up();
+    // Subida y 202: el OCR lo hace la cola; el progreso se sigue con sondeos cortos.
+    api('/transform/document', { method: 'POST', body: fd })
+        .then(async r => { const j = await r.json(); doc.id = j.id; remember(j.id); pollDoc(doc); })
+        .catch(e => { doc.error = e.code === 'DOCUMENTO_DUPLICADO' ? t('dup') : e.message; doc.done = true; stopPoll(); up(); });
 }
 async function reOcr(d, n, file) {
     const p = d.pages[n], fd = new FormData();

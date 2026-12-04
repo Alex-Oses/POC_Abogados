@@ -3,16 +3,18 @@
 ## Hecho
 
 - Rama `fix/stream-unico-y-arranque`.
-- Arreglado el cuelgue del frontend al entrar y salir de un documento en transcripción: `followDoc` abría un flujo NDJSON (`/documents/{id}/stream`) por cada visita y **no cerraba el anterior**. Cada flujo dejaba una conexión viva (el navegador admite ~6 por origen), así que tras varias visitas la safata y los documentos dejaban de responder.
-- Ahora solo hay **un flujo abierto**: al abrir otro documento o subir uno nuevo se aborta el anterior (`AbortController` + `stopFollow()`); el `AbortError` ya no se pinta como error del documento. El OCR no se detiene: la cola sigue en el servidor.
-- `boot()` pide `/user/me` con tope de 10 s (`api(..., { timeout })` con `AbortSignal.timeout`/`AbortSignal.any`). Si el servidor no contesta, sale un aviso `api_timeout` con botón de reintentar en vez de dejar el logo girando para siempre.
-- Claves nuevas `api_timeout` en CA y ES (`static/i18n.js`).
+- El progreso de un documento ya no se sigue con un flujo NDJSON abierto durante todo el OCR: `app.js` sondea `/progress` cada 2 s y solo pide `/pages` cuando cambia `pages_done`. Cada petición es corta; el flujo largo se quedaba colgado en el reenvío de puertos de VS Code (después de abrirlo, el navegador no volvía a enviar ni una petición) y además retenía una conexión de BD por documento.
+- También se sube sin NDJSON (202 y a la cola) y se sigue el progreso del mismo modo; se elimina `readNd`/`onEvent`.
+- `/documents/{id}/stream` deja de depender de `connection`: antes la conexión del pool quedaba retenida todo el OCR.
+- `boot()` pide `/user/me` con tope de 10 s (`AbortSignal.timeout`/`AbortSignal.any`). Si el servidor no contesta, sale un aviso `api_timeout` con botón de reintentar en vez de dejar el logo girando para siempre.
+- Clave nueva `api_timeout` en CA y ES (`static/i18n.js`).
 
 ## Siguiente
 
-- Probar con Docker en marcha: subir un PDF largo, entrar y salir de su progreso varias veces y comprobar que la safata sigue respondiendo y que solo hay un `/stream` abierto (pestaña Red).
-- Confirmar en el entorno real si el `localhost:8010` reenvía todo el origen a `127.0.0.1:8000`; si no, usar directamente `:8000`.
+- Probar con Docker en marcha: subir un PDF largo, entrar y salir de su progreso varias veces y comprobar en la pestaña Red que no queda ninguna petición abierta (solo peticiones cortas cada 2 s).
+- Repetir la prueba por `http://127.0.0.1:8000` (sin reenvío de VS Code) y por el puerto reenviado; si solo falla en el reenviado, el problema es el túnel, no la app.
 
 ## Bloqueos / preguntas
 
-- Sin Docker ni BD en este equipo no se ha podido reproducir el cuelgue ni probar el flujo real; solo se ha validado la sintaxis de `static/app.js` e `i18n.js`.
+- En el log del usuario, tras el `/stream` de las 07:31:45 no llega ninguna petición más del navegador (la safata sondea cada 3 s), mientras el servidor sigue contestando `/health`: el que se queda mudo es el cliente, no la API.
+- Sin Docker ni BD en este equipo no se ha reproducido; validada la sintaxis de los JS y los tests sin BD (`4 passed`).
