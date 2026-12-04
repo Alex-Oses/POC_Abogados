@@ -65,3 +65,34 @@ def test_tiempos_ocr_ordenados_por_pagina():
             return {"paginas": {"2": {"tiempo": 7.5}, "1": {"tiempo": 3}, "3": {"x": 1}}}
 
     assert _tiempos_ocr(Conexion(), None) == [3, 7.5]
+
+
+def test_semilla_un_usuario_por_rol_solo_en_desarrollo(monkeypatch):
+    from app.services import users
+
+    class Conexion:
+        def __init__(self):
+            self.llamadas = []
+
+        def execute(self, sql, params):
+            self.llamadas.append((sql, params))
+            return self
+
+        def fetchone(self):
+            return {"id": 1}
+
+    monkeypatch.setattr(users.settings, "admin_email", "admin@icat.local")
+    monkeypatch.setattr(users.settings, "admin_password", "clave")
+
+    monkeypatch.setattr(users.settings, "entorno", "desarrollo")
+    conexion = Conexion()
+    users.sembrar_admin(conexion)
+    emails = [p["email"] for _, p in conexion.llamadas if "email" in p]
+    roles = [p["rol"] for _, p in conexion.llamadas if "rol" in p]
+    assert emails == ["admin@icat.local", "transcriptor@icat.local", "revisor@icat.local"]
+    assert roles == ["transcriptor", "revisor", "admin", "transcriptor", "revisor"]
+
+    monkeypatch.setattr(users.settings, "entorno", "produccion")
+    conexion = Conexion()
+    users.sembrar_admin(conexion)
+    assert [p["email"] for _, p in conexion.llamadas if "email" in p] == ["admin@icat.local"]

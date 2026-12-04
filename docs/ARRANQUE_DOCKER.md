@@ -14,6 +14,7 @@ Hay **dos** ficheros de Compose y no son intercambiables: uno es el de desarroll
 | Datos | volúmenes `poc_abogados_icat_pg` y `poc_abogados_icat_storage` | `icat_pg`, `icat_storage`, `icat_secretos`, `icat_caddy` |
 | Configuración | `.env` de la raíz (puertos y `OLLAMA_URL_DOCKER`) y `backend/.env` (opcional) | variables de entorno y el volumen `icat_secretos` |
 | Admin | `ADMIN_EMAIL` / `ADMIN_PASSWORD` de `backend/.env` | se genera solo; lo imprime el servicio `aviso` |
+| Usuarios de prueba | en `desarrollo`: `transcriptor@icat.local` y `revisor@icat.local`, con la misma contraseña del admin | no se crean (`ENTORNO=produccion`) |
 
 Los dos se llaman distinto **a propósito**: `docker compose down` solo apaga contenedores del proyecto de la carpeta donde estás. Por eso un `down` en `~/POC_Abogados` deja vivos los `icat-*` del servidor.
 
@@ -27,6 +28,8 @@ curl -s http://127.0.0.1:8010/health                  # {"estado":"ok",...}
 ```
 
 - El script construye la imagen, arranca BD y app, y al final imprime la URL y el `ADMIN_EMAIL`/`ADMIN_PASSWORD`. La siguiente vez, `bash scripts/arrancar_docker.sh --sin-build`.
+- Con `ENTORNO=desarrollo` (lo normal aquí) también se crean **transcriptor@icat.local** y **revisor@icat.local** con la misma contraseña del admin, para probar cada rol sin cambiar de cuenta. El admin conserva los tres roles. En el servidor (`ENTORNO=produccion`) solo existe el admin.
+- Para ver esas cuentas y la contraseña: `bash scripts/usuarios_dev.sh` (lee `backend/.env`; también vale pasando otra ruta: `bash scripts/usuarios_dev.sh /ruta/.env`).
 - A mano es lo mismo: `docker compose up -d --build`.
 - **Sin `--build` no se reconstruye la imagen.** Después de un `git pull`, `docker compose up -d` reutiliza la imagen vieja y el navegador sigue sirviendo el código anterior: hay que pasar `--build --force-recreate`.
 - Logs: `docker compose logs -f app`. Parar: `docker compose down` (los datos se quedan en los volúmenes). `down -v` borra también la base de datos y los originales.
