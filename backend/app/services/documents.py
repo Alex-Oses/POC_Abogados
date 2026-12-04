@@ -132,14 +132,30 @@ def _meta_pagina(r: dict) -> dict:
     return meta
 
 
+def _tiempos_ocr(conexion: Connection, documento_id) -> list[float]:
+    """Segundos por página ya transcrita, ordenados por número de página.
+
+    En doble lectura `tiempo` ya es la suma de las dos pasadas (ocr.procesar_pagina), así que
+    no hay que duplicarlo aquí.
+    """
+    fila = conexion.execute(SQL["version_ocr_paginas"], {"id": documento_id}).fetchone()
+    paginas = (fila or {}).get("paginas") or {}
+    return [p["tiempo"] for _, p in sorted(paginas.items(), key=lambda kv: int(kv[0]))
+            if isinstance(p, dict) and isinstance(p.get("tiempo"), (int, float))]
+
+
 def progreso(conexion: Connection, documento_id) -> dict:
     fila = conexion.execute(SQL["doc_progreso"], {"id": documento_id}).fetchone()
     ocr_meta = fila["ocr"] or {}
     procesando = fila["estado"] == "ocr_procesando"
+    tiempos = _tiempos_ocr(conexion, documento_id)
     return {"estado": fila["estado"], "total_pages": fila["num_paginas"],
             "pages_done": fila["pages_done"],
             "current_page": fila["pages_done"] + 1 if procesando else None,
             "elapsed_seconds": fila["elapsed_seconds"],
+            # ETA en el cliente: media de las páginas hechas (80 %) + la última (20 %).
+            "avg_page_seconds": round(sum(tiempos) / len(tiempos), 1) if tiempos else None,
+            "last_page_seconds": round(tiempos[-1], 1) if tiempos else None,
             "queue_position": fila["queue_position"], "error": ocr_meta.get("error")}
 
 

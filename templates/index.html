@@ -58,7 +58,12 @@ tr.click{cursor:pointer}.click{cursor:pointer}tr.click:hover td{background:#FAF9
 .tile.done{cursor:pointer}
 .tile.done:hover{border-color:var(--p);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 /* revisión */
-.rev{display:grid;grid-template-columns:120px 1.2fr 1fr;gap:14px;height:calc(100vh - 210px);min-height:520px;grid-template-rows:minmax(0,1fr)}
+.rev{display:grid;grid-template-columns:120px minmax(0,var(--a,1.2fr)) 8px minmax(0,var(--b,1fr));gap:14px;height:calc(100vh - 210px);min-height:520px;grid-template-rows:minmax(0,1fr)}
+.rev.nothumbs{grid-template-columns:minmax(0,var(--a,1.2fr)) 8px minmax(0,var(--b,1fr))}
+.split{cursor:col-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:4px}
+.split::before{content:"";width:2px;height:100%;background:var(--line);border-radius:2px}
+.split:hover::before,.split:focus-visible::before{background:var(--p);width:3px}
+.split:focus-visible{outline:none}
 .thumbs{overflow:auto;padding:8px}
 .thumb{width:100%;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px;margin-bottom:8px;display:flex;align-items:center;gap:8px;font-size:12px}
 .thumb.on{border:2px solid var(--p);background:var(--p-bg)}
@@ -193,7 +198,7 @@ details[open] summary{margin-bottom:6px}
 .doubt{text-decoration:underline wavy var(--p) 2px;background-color:var(--p-bg);color:var(--p);cursor:pointer;border-radius:2px}
 .invalid{cursor:pointer}
 .doubt:focus,.invalid:focus{outline:2px solid var(--f);outline-offset:1px}
-@media(max-width:900px){header{flex-wrap:wrap;gap:12px}.kpis{grid-template-columns:repeat(2,1fr)}.rev{grid-template-columns:1fr;height:auto}.thumbs{display:flex;gap:8px;overflow-x:auto}.thumb{min-width:110px}.grid2,.anon{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
+@media(max-width:900px){header{flex-wrap:wrap;gap:12px}.kpis{grid-template-columns:repeat(2,1fr)}.rev,.rev.nothumbs{grid-template-columns:1fr;height:auto}.split{display:none}.thumbs{display:flex;gap:8px;overflow-x:auto}.thumb{min-width:110px}.grid2,.anon{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
 /* Estado en móvil bajo el título (las columnas quedan fuera de la vista) */
 .mob{display:none;margin-top:4px}
 @media(max-width:900px){.mob{display:block}}
