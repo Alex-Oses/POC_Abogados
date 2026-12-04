@@ -413,7 +413,7 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
     """Semáforo de calidad, OCR y, en doble lectura (A-24), las diferencias con su caja."""
     c = contraste(pagina["png"])
     legible = c >= settings.contraste_minimo
-    t, texto, diff = 0.0, "", None
+    t, texto, diff, texto2 = 0.0, "", None, None
     avisos: list[dict] = []
     escaneo = legible and not pagina["capa"].strip()
     if escaneo:
@@ -475,6 +475,10 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
             inicio = time.time()
             tabs = tablas.detectar(pagina["png"], texto, lambda png, p: leer(png, 0, prompt=p),
                                    pdf if pagina["capa"].strip() else None, numero)
+            if tabs:  # celdas separadas por tabulador en la transcripción (se copia en columnas)
+                texto, tabs = tablas.con_tabs(texto, tabs)
+                if texto2 is not None:
+                    diff = diferencias(texto, texto2)
             t += time.time() - inicio
         except Exception:  # noqa: BLE001
             log.warning("tablas_fallo", extra={"detalle": f"pagina {numero}"})
