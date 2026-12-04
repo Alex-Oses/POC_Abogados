@@ -57,7 +57,7 @@ Resto:
 
 ## Hecho
 
-- [x] La app ya no se cuelga al entrar y salir de un documento en transcripción (04/12): el flujo NDJSON largo se sustituye por sondeo corto (`/progress` + `/pages` cuando cambia `pages_done`) y la subida deja de usar NDJSON; `/stream` ya no retiene una conexión de BD; el arranque tiene tope de 10 s con aviso y botón · `static/app.js`, `static/i18n.js`, `backend/app/api/v1/documents.py` · @ia-opencode-ruben
+- [x] La app ya no se cuelga al entrar y salir de un documento en transcripción (04/12): progreso por sondeo corto, subida sin NDJSON, `/stream` sin retener conexión de BD y arranque con tope; además, desde el progreso se abren las páginas ya transcritas para revisarlas/validarlas mientras el OCR sigue (y se vuelve con «Transcrivint →») · `static/app.js`, `static/i18n.js`, `templates/index.html`, `backend/app/api/v1/documents.py` · @ia-opencode-ruben
 - [x] `cpVer` ya no se queda sin aviso (03/12): si el navegador bloquea la pestaña, `open` devuelve `null`; ahora se comprueba antes de usarla y sale el mensaje `cp_perm` · `static/app.js` · @ia-opencode-ruben
 - [x] **#80** mergeado (`310c1b7`): visor con localización aproximada de avisos y sin la guía de la demo · @Alex-Oses
 - [x] IA generativa con Spark AI (03/12): **chat** flotante con Qwen3 32B (`POST /api/v1/chat`, puede preguntar sobre el documento abierto) y, en justicia gratuita, **resumen** del expediente y datos extraídos por Qwen que completan los de las expresiones regulares. Clave en `LLM_API_KEY` de `backend/.env`; sin clave todo sigue como antes · @ia-claude-alex
