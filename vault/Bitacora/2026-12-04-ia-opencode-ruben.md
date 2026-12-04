@@ -22,7 +22,8 @@
 - Revisión: barra separadora arrastrable entre el original y el editor (25-80 % del ancho; también con ←/→ cuando tiene el foco) y la columna de páginas se puede ocultar/mostrar desde la cabecera. El reparto se mantiene mientras dure la sesión.
 - La hoja del editor mantiene el ancho A4 (210 mm) al mover el separador: no se encoge ni refluye el texto. Si el panel queda más estrecho que la hoja, el panel hace scroll horizontal; en móvil (<900 px) sigue a ancho completo.
 - ETA de la cola: media de segundos por página ya hecha (80 %) + la última página (20 %), por las que faltan. `/progress` añade `avg_page_seconds` y `last_page_seconds` leídos de `metadatos_proceso.paginas[n].tiempo`; en doble lectura ese `tiempo` ya suma las dos pasadas, así que no se multiplica. Sin cambios de esquema.
-- Tests: `test_sin_bd` cubre `_tiempos_ocr` (orden por página y descarte de las que no tienen tiempo). Suite completa: `74 passed, 12 skipped`.
+- Usuarios de desarrollo por rol: además del admin (tres roles), con `ENTORNO=desarrollo` el arranque siembra `transcriptor@<dominio>` y `revisor@<dominio>` con la misma contraseña del admin; en `produccion` solo se siembra el admin. Sin cambios de esquema.
+- Tests: `test_sin_bd` cubre `_tiempos_ocr` (orden por página y descarte de las que no tienen tiempo) y la semilla de un usuario por rol (desarrollo sí, producción no). Suite completa: `75 passed, 12 skipped`.
 
 ## Siguiente
 
@@ -31,6 +32,7 @@
 - Probar en el visor: hoja A4, tabla insertada que sale en el PDF transcrito, tabla OCR que sigue tras corregir texto e imagen redimensionada/movida que cambia en el PDF.
 - Probar la barra separadora (arrastrar y teclado ←/→) y el botón «Páginas» para ocultar/mostrar la columna; comprobar que en móvil (`<900 px`) el separador no aparece y que al arrastrar la hoja del editor no cambia de tamaño (scroll horizontal si no cabe).
 - Probar el ETA con un documento largo (simple y doble lectura): comparar `~mm:ss` con el tiempo real de las últimas páginas; con menos de una página hecha no hay estimación.
+- Entrar con `transcriptor@icat.local` y `revisor@icat.local` (misma contraseña del admin) y comprobar que cada uno ve solo lo suyo; en el servidor (`ENTORNO=produccion`) esas cuentas no deben existir.
 
 ## Bloqueos / preguntas
 

@@ -11,7 +11,9 @@ def sembrar_admin(conexion: Connection) -> None:
     """U-06/U-21: admin de desarrollo desde entorno, nunca por endpoint.
 
     Lleva los tres roles para poder recorrer el flujo completo sin SSO. El
-    arranque vuelve a dejarlo activo y con todos los roles.
+    arranque vuelve a dejarlo activo y con todos los roles. En `desarrollo`
+    también siembra un usuario por rol con la misma contraseña, para probar
+    cada perfil sin tocar el admin; en `produccion` no se crean.
     """
     if not settings.admin_email or not settings.admin_password:
         return
@@ -24,6 +26,21 @@ def sembrar_admin(conexion: Connection) -> None:
         },
     ).fetchone()
     for rol in ("transcriptor", "revisor", "admin"):
+        conexion.execute(SQL["agregar_rol"], {"id": fila["id"], "rol": rol})
+
+    if settings.entorno != "desarrollo":
+        return
+    dominio = settings.admin_email.rsplit("@", 1)[-1] if "@" in settings.admin_email else "icat.local"
+    for rol, nombre in (("transcriptor", "Transcriptor de desarrollo"),
+                        ("revisor", "Revisor de desarrollo")):
+        fila = conexion.execute(
+            SQL["sembrar_admin"],
+            {
+                "email": f"{rol}@{dominio}",
+                "nombre": nombre,
+                "password_hash": hash_password(settings.admin_password),
+            },
+        ).fetchone()
         conexion.execute(SQL["agregar_rol"], {"id": fila["id"], "rol": rol})
 
 
