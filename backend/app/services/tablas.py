@@ -17,6 +17,7 @@ import unicodedata
 
 PROMPT = "Table Recognition:"
 _NUMERO = re.compile(r"\d{1,2}[:.h]\d{2}|\d[\d.]*,\d+|\d+(?:,\d+)?\s?%|\b\d{3,}\b")
+_CIFRA = re.compile(r"\d")
 _CELDA = re.compile(r"<(fcel|ecel|lcel|ucel|xcel)>([^<]*)")
 MAX_SALTO = 200  # caracteres máximos entre una celda y la siguiente en el texto
 PARECIDO = 0.8  # las dos pasadas del modelo difieren a veces en una letra («dedicibles»)
@@ -55,37 +56,54 @@ def huella(contenido: str) -> str:
 
 
 def parece_tabla(texto: str) -> bool:
-    """3+ líneas con 2+ importes, porcentajes, códigos u horarios en una ventana de 6: candidata
-    a tabla. Se miran 6 líneas para no perder las tablas con una celda por línea (etiqueta/valor)."""
-    ventana: list[bool] = []
+    """Candidata a tabla si hay 3+ líneas con 2+ importes, porcentajes, códigos u horarios en una
+    ventana de 6, o 6+ líneas cortas (una celda por línea) y 3+ con cifras en una ventana de 8.
+    Lo segundo cubre las tablas que el OCR aplana con un enter entre columnas."""
+    densas: list[bool] = []
+    cortas: list[tuple[bool, bool]] = []
     for linea in texto.splitlines():
-        ventana.append(len(_NUMERO.findall(linea)) >= 2)
-        ventana = ventana[-6:]
-        if sum(ventana) >= 3:
+        densas = (densas + [len(_NUMERO.findall(linea)) >= 2])[-6:]
+        if sum(densas) >= 3:
+            return True
+        cortas = (cortas + [(len(linea.split()) <= 4, bool(_CIFRA.search(linea)))])[-8:]
+        if len(cortas) == 8 and sum(c for c, _ in cortas) >= 6 and sum(n for _, n in cortas) >= 3:
             return True
     return False
 
 
-def pares(texto: str) -> list[dict]:
-    """Tablas etiqueta/valor que el OCR deja en líneas alternas (una celda por línea): una
-    etiqueta corta y un valor con hora o varias palabras. Cubre lo que el OTSL devuelve como
-    una sola columna. Solo se usa si ya parece tabla y el modelo no ha dado rejilla."""
-    lineas = [l.strip() for l in texto.splitlines()]
-    bloques: list[list[list[str]]] = []
-    actual: list[list[str]] = []
-    i = 0
-    while i + 1 < len(lineas):
-        a, b = lineas[i], lineas[i + 1]
-        if a and b and len(a.split()) <= 2 and (re.search(r"\d", b) or len(b.split()) > 2):
-            actual.append([a, b])
-            i += 2
-        else:
-            if len(actual) >= 3:
-                bloques.append(actual)
-            actual, i = [], i + 1
-    if len(actual) >= 3:
-        bloques.append(actual)
-    return [{"filas": f} for f in bloques]
+def _tramos(lineas: list[str]) -> list[list[str]]:
+    tramos: list[list[str]] = []
+    actual: list[str] = []
+    for linea in lineas:
+        if linea:
+            actual.append(linea)
+        elif actual:
+            tramos.append(actual)
+            actual = []
+    if actual:
+        tramos.append(actual)
+    return tramos
+
+
+def rejilla(texto: str) -> list[dict]:
+    """Tablas que el OCR aplana con una celda por línea (un enter entre columnas): infiere el
+    número de columnas por el patrón de cifras (cada fila son N líneas seguidas) en vez de
+    suponer 2. Cubre lo que el OTSL devuelve en una sola columna."""
+    bloques: list[dict] = []
+    for tramo in _tramos([l.strip() for l in texto.splitlines()]):
+        n = len(tramo)
+        mejor: tuple[int, list[list[str]]] | None = None
+        for p in range(2, min(6, n) + 1):
+            if n % p or n // p < 3:
+                continue
+            filas = [tramo[i:i + p] for i in range(0, n, p)]
+            # Las cifras de una columna (sin la primera fila, que suele ser cabecera) la delatan.
+            duras = sum(1 for c in range(p) if all(_CIFRA.search(f[c]) for f in filas[1:]))
+            if duras and (mejor is None or duras > mejor[0]):
+                mejor = (duras, filas)
+        if mejor:
+            bloques.append({"filas": mejor[1]})
+    return bloques
 
 
 def bloques_otsl(otsl: str) -> list[dict]:
@@ -161,15 +179,17 @@ def ubicar(contenido: str, filas: list[list[str]], desde: int = 0) -> dict | Non
                 celdas.append({"f": f, "c": c, "texto": "", "inicio": None, "fin": None})
                 continue
             i, fin = _buscar(plano, _plano(texto), pos)
-            if i < 0 or (celdas and i - pos > MAX_SALTO):
+            if i < 0:  # OCR en orden de columnas: la celda puede estar antes de la anterior
+                i, fin = _buscar(plano, _plano(texto), desde)
+            if i < 0 or (i >= pos and i - pos > MAX_SALTO):
                 return None
-            pos = fin
+            pos = max(pos, fin)
             celdas.append({"f": f, "c": c, "texto": texto, "inicio": i, "fin": fin})
     llenas = [x for x in celdas if x["inicio"] is not None]
     if not llenas:
         return None
-    inicio = contenido.rfind("\n", 0, llenas[0]["inicio"]) + 1
-    fin = contenido.find("\n", llenas[-1]["fin"])
+    inicio = contenido.rfind("\n", 0, min(x["inicio"] for x in llenas)) + 1
+    fin = contenido.find("\n", max(x["fin"] for x in llenas))
     return {"version": 1, "origen": "paddleocr-vl", "filas": len(filas), "columnas": len(filas[0]),
             "cabecera": True, "rango": {"inicio": inicio, "fin": len(contenido) if fin < 0 else fin},
             "celdas": celdas, "hash_contenido": huella(contenido)}
@@ -222,7 +242,7 @@ def detectar(png: bytes, contenido: str, leer, pdf: bytes | None = None, numero:
     if halladas:
         return halladas
     # El modelo a veces devuelve una celda por línea y se pierde la rejilla: se emparejan.
-    return _encadenar(contenido, pares(contenido), "pares")
+    return _encadenar(contenido, rejilla(contenido), "rejilla")
 
 
 def _filas_de(t: dict) -> list[list[str]]:
