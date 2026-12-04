@@ -8,6 +8,8 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 ## Pendiente
 
+- [ ] 04/12: el PDF transcrito no saca las imágenes de una página con formato (`paginas_html`: `componer` usa solo `richtext.a_flowables`) · sin dueño
+
 - [ ] 04/12: probar en la VM el **agente IA con consultas de solo lectura y contexto persistente** (#104, `chat_agente.py`, `POST /chat`): verificar con Spark AI real, las seis consultas y los permisos de transcriptor/revisor · @Rubén
 
 - [ ] 04/12: corregir **E-64** del [[Registro de errores]]: `chat.py` exige `transcriptor`/`revisor` y el botón del chat se pinta a cualquier sesión, así que un admin puro lo abre y recibe `403` · @ia-claude-alex @Alex
@@ -47,6 +49,8 @@ Resto:
 - Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
 
 ## Hecho
+
+- [x] **Visor tipo Word** (04/12): tablas OCR editables dentro del texto, imágenes en su sitio y tamaño como en el escaneo, y un documento en curso se abre directo en revisión si ya tiene páginas hechas · [[2026-12-04-ia-claude-alex]] · @ia-claude-alex
 
 - [x] Hito **«Entrega lunes 30/11»** (pasado y cerrado): BBDD, backend, frontend, OCR y Presidio en verde, con el detalle en los puntos de abajo; de lo que seguía abierto, el despliegue en el servidor de prueba, la conexión del frontend, yagmail y sharepoint/checkpoint pasaron a **Pendiente** el 04/12.
 
