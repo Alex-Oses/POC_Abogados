@@ -16,7 +16,7 @@ import re
 import unicodedata
 
 PROMPT = "Table Recognition:"
-_NUMERO = re.compile(r"\d{1,2}:\d{2}|\d[\d.]*,\d+|\d+(?:,\d+)?\s?%|\b\d{3,}\b")
+_NUMERO = re.compile(r"\d{1,2}[:.h]\d{2}|\d[\d.]*,\d+|\d+(?:,\d+)?\s?%|\b\d{3,}\b")
 _CELDA = re.compile(r"<(fcel|ecel|lcel|ucel|xcel)>([^<]*)")
 MAX_SALTO = 200  # caracteres máximos entre una celda y la siguiente en el texto
 PARECIDO = 0.8  # las dos pasadas del modelo difieren a veces en una letra («dedicibles»)
@@ -64,6 +64,28 @@ def parece_tabla(texto: str) -> bool:
         if sum(ventana) >= 3:
             return True
     return False
+
+
+def pares(texto: str) -> list[dict]:
+    """Tablas etiqueta/valor que el OCR deja en líneas alternas (una celda por línea): una
+    etiqueta corta y un valor con hora o varias palabras. Cubre lo que el OTSL devuelve como
+    una sola columna. Solo se usa si ya parece tabla y el modelo no ha dado rejilla."""
+    lineas = [l.strip() for l in texto.splitlines()]
+    bloques: list[list[list[str]]] = []
+    actual: list[list[str]] = []
+    i = 0
+    while i + 1 < len(lineas):
+        a, b = lineas[i], lineas[i + 1]
+        if a and b and len(a.split()) <= 2 and (re.search(r"\d", b) or len(b.split()) > 2):
+            actual.append([a, b])
+            i += 2
+        else:
+            if len(actual) >= 3:
+                bloques.append(actual)
+            actual, i = [], i + 1
+    if len(actual) >= 3:
+        bloques.append(actual)
+    return [{"filas": f} for f in bloques]
 
 
 def bloques_otsl(otsl: str) -> list[dict]:
@@ -196,7 +218,11 @@ def detectar(png: bytes, contenido: str, leer, pdf: bytes | None = None, numero:
     if not parece_tabla(contenido):
         return []
     _, otsl = leer(png, PROMPT)
-    return _encadenar(contenido, bloques_otsl(otsl), "paddleocr-vl")
+    halladas = _encadenar(contenido, bloques_otsl(otsl), "paddleocr-vl")
+    if halladas:
+        return halladas
+    # El modelo a veces devuelve una celda por línea y se pierde la rejilla: se emparejan.
+    return _encadenar(contenido, pares(contenido), "pares")
 
 
 def _filas_de(t: dict) -> list[list[str]]:
