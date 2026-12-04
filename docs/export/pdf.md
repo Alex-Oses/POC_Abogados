@@ -41,6 +41,8 @@ La contrapartida, aceptada: sellos, firmas manuscritas y textura del escaneo no 
 
 **Semántica del texto.** `contenido_texto` y `contenido_html` de cualquier versión guardan el texto **de origen**, tal como lo leyó el OCR o el layout. Las sustituciones no se escriben en la versión: viven en `anotaciones_entidad` y se aplican al construir una salida (PDF o texto plano). Así los offsets siguen siendo válidos y no hay doble sustitución. `final_aprobado` es la instantánea aprobada del texto de origen y del conjunto de decisiones, no un texto ya censurado.
 
+El formato del mini Word (negritas, tamaños, colores y tablas) se conserva en el PDF anonimizado si el HTML guardado en la versión OCR coincide con el texto revisado; si no coincide, esa página se reconstruye en plano para no sustituir en el sitio equivocado.
+
 El modelo de datos no cambia: `ruta_pdf` y `metadatos_proceso` ya existen; el hash va dentro de `metadatos_proceso->>'hash_export'` y la fecha de exportación es `documentos.exportado_en` (`V15`).
 
 ## 4. La estructura

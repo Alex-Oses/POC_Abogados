@@ -20,14 +20,6 @@ from app.services.documents import imagen_pagina
 AVISO_TACHADO = "Documento NO anonimizado: tachado solo para revisión interna"
 
 
-def _relleno(texto: str, caracter: str) -> str:
-    """Tantos `caracter` como ocupe `texto` en Helvetica 10 (BodyText): el original no entra al PDF."""
-    from reportlab.pdfbase.pdfmetrics import stringWidth
-
-    ancho = stringWidth(texto, "Helvetica", 10)
-    return caracter * max(1, round(ancho / stringWidth(caracter, "Helvetica", 10)))
-
-
 def marcar(contenido: str, anotaciones: list[dict]) -> tuple[str, bool]:
     """Marcado de ReportLab de un bloque con cada forma como en la vista previa.
     censurar/borrar dibujan relleno del mismo ancho: los caracteres originales no se escriben."""
@@ -43,9 +35,10 @@ def marcar(contenido: str, anotaciones: list[dict]) -> tuple[str, bool]:
         original = contenido[inicio:fin].replace("\n", " ")
         accion = a["accion_aplicada"]
         if accion == "censurar":
-            trozo = f'<font color="#3A3A3A" backColor="#3A3A3A">{_relleno(original, chr(0xA0))}</font>'
+            trozo = (f'<font color="#3A3A3A" backColor="#3A3A3A">'
+                     f'{richtext._relleno(original, chr(0xA0))}</font>')
         elif accion == "eliminado":
-            trozo = f'<font color="#C8C8C8">{_relleno(original, chr(0xA6))}</font>'  # ¦ rayado claro
+            trozo = f'<font color="#C8C8C8">{richtext._relleno(original, chr(0xA6))}</font>'  # ¦ rayado claro
         elif accion == "tachado":
             tachado = True
             trozo = f'<font backColor="#E6E6E6"><strike>{escape(original)}</strike></font>'
@@ -73,6 +66,41 @@ def _tablas_ocr(conexion: Connection, version_id) -> dict:
         "JOIN versiones_documento o ON o.documento_id = v.documento_id AND o.tipo_version = 'ocr_texto' "
         "WHERE v.id = %(id)s ORDER BY o.numero_version DESC LIMIT 1", {"id": version_id}).fetchone()
     return {int(n): p for n, p in ((fila or {}).get("paginas") or {}).items()}
+
+
+def _htmls_ocr(conexion: Connection, version_id) -> dict:
+    """HTML saneado por página guardado al editar la transcripción (formato del mini Word)."""
+    fila = conexion.execute(
+        "SELECT o.metadatos_proceso->'paginas_html' AS html FROM versiones_documento v "
+        "JOIN versiones_documento o ON o.documento_id = v.documento_id AND o.tipo_version = 'ocr_texto' "
+        "WHERE v.id = %(id)s ORDER BY o.numero_version DESC LIMIT 1", {"id": version_id}).fetchone()
+    return {int(n): h for n, h in ((fila or {}).get("html") or {}).items() if h}
+
+
+def _htmls_marcados(conexion: Connection, version_id, bloques_version_id) -> tuple[dict, bool]:
+    """HTML de cada página con las sustituciones aplicadas, solo si sigue casando con el texto
+    revisado (si no, esa página va en plano: nunca se sustituye en el sitio equivocado)."""
+    htmls = _htmls_ocr(conexion, bloques_version_id)
+    if not htmls:
+        return {}, False
+    anotaciones = conexion.execute(SQL["anotaciones_para_aplicar"],
+                                   {"version_id": version_id}).fetchall()
+    bloques = conexion.execute(SQL["bloques_version"], {
+        "version_id": bloques_version_id, "pagina": None, "limit": 100000, "offset": 0}).fetchall()
+    salida, tachado = {}, False
+    for b in bloques:
+        html = htmls.get(b["pagina_numero"])
+        if not html:
+            continue
+        saneado, texto = richtext.sanear(html)
+        if texto != b["contenido"]:
+            continue
+        propias = [a for a in anotaciones if a["bloque_id"] == b["id"]]
+        nuevo, t = richtext.aplicar(saneado, texto, propias)
+        if nuevo is not None:
+            salida[str(b["pagina_numero"])] = nuevo
+            tachado |= t
+    return salida, tachado
 
 
 def _layout_imagenes(conexion: Connection, version_id) -> dict:
@@ -220,6 +248,12 @@ def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
                 flujo = []
             if flujo:
                 historia += flujo
+                # El HTML no lleva las imágenes (van aparte): se añaden al final de la página.
+                for elemento in elementos:
+                    if isinstance(elemento, dict) and "imagen" in elemento:
+                        historia += [Spacer(1, 4),
+                                     _imagen(elemento["imagen"], recorte, estilo, ancho, Paragraph),
+                                     Spacer(1, 4)]
                 continue
         for elemento in elementos:
             if isinstance(elemento, dict) and "tabla" in elemento:
@@ -243,8 +277,12 @@ def vista_previa(conexion: Connection, doc: dict) -> bytes:
     if doc["v_tipo"] == "final_aprobado":
         bloques_de = doc["v_meta"]["version_revisada_id"]
         version_id = bloques_de
-    htmls = (doc["v_meta"] or {}).get("paginas_html") if doc["v_tipo"] == "ocr_texto" else None
     paginas, tachado = paginas_marcadas(conexion, version_id, bloques_de)
+    if doc["v_tipo"] == "ocr_texto":
+        htmls = (doc["v_meta"] or {}).get("paginas_html")
+    else:  # ya anonimizada: el formato se conserva aplicando las sustituciones al HTML
+        htmls, t = _htmls_marcados(conexion, version_id, bloques_de)
+        tachado |= t
     return componer(paginas, bool(_config(conexion, "pdf_export_incluir_marcas_agua", True)),
                     htmls, tachado)
 
@@ -276,8 +314,9 @@ def exportar(conexion: Connection, documento_id, usuario: dict, request) -> tupl
     if pendientes:
         raise AppError("ANOTACIONES_PENDIENTES", "Hay anotaciones sin decisión o sin bloque", 422)
     paginas, tachado = paginas_marcadas(conexion, revisada, revisada)
+    htmls, t = _htmls_marcados(conexion, revisada, revisada)
     pdf = componer(paginas, bool(_config(conexion, "pdf_export_incluir_marcas_agua", True)),
-                   tachado=tachado)
+                   htmls, tachado or t)
     huella = hashlib.sha256(pdf).hexdigest()
     ruta = f"{documento_id}/v{final['numero_version']}.pdf"
     storage.guardar(ruta, pdf, cifrar=False)  # el PDF ya está anonimizado
