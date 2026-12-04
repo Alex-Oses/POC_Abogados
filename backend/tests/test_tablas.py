@@ -20,11 +20,29 @@ OTSL = ("<fcel>Nómina enero 2026<lcel><lcel><lcel><lcel><nl>"
         "<fcel>IRPF<ecel><fcel>5,79 %<ecel><fcel>78,22<nl>"
         "<fcel>Total<ecel><ecel><fcel>1.350,00<fcel>162,60<nl>"
         "<fcel>Líquido a percibir: 1.187,40 €<lcel><lcel><lcel><lcel><nl>")
+# Tabla sin importes, con datos inventados: el OCR deja cada celda en una línea.
+HORARIO = "Bloque\nHorario\nA\n9:00 – 10:00\nB\n9:00 – 10:00\nC\n9:00 – 10:00"
 
 
 def test_parece_tabla_solo_con_varias_lineas_de_importes():
     assert tablas.parece_tabla(OCR)
     assert not tablas.parece_tabla("Don Juan, con DNI 12345678Z,\nsolicita justicia gratuita.\nTarragona, 2026")
+
+
+def test_parece_tabla_con_horarios_aunque_no_haya_importes():
+    # Horario en dos columnas que el OCR devuelve con una celda por línea.
+    assert tablas.parece_tabla(HORARIO)
+
+
+def test_con_tabs_empareja_las_celdas_de_un_horario():
+    otsl = ("<fcel>Bloque<fcel>Horario<nl>"
+            "<fcel>A<fcel>9:00 – 10:00<nl><fcel>B<fcel>9:00 – 10:00<nl>"
+            "<fcel>C<fcel>9:00 – 10:00")
+    t = tablas.ubicar(HORARIO, tablas.filas_otsl(otsl))
+    texto, [otra] = tablas.con_tabs(HORARIO, [t])
+    assert "A\t9:00 – 10:00" in texto
+    assert (otra["filas"], otra["columnas"]) == (4, 2)
+    assert tablas.vigentes([otra], texto) == [otra]
 
 
 def test_otsl_quita_titulos_y_respeta_celdas_vacias():

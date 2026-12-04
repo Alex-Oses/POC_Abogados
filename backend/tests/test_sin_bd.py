@@ -126,16 +126,16 @@ def test_transparencia_del_reverso_no_se_lee():
 def test_tabla_alineada_en_columnas_sin_modelo():
     from app.services import tablas
 
-    texto = ("Se deberá garantizar una atención mínima:\n\n"
-             "Día                      Ventana de servicio normal\n"
-             "Lunes                   8:00 – 15:00, 16:00 – 20:00\n"
-             "Martes                   8:00 – 15:30\n\n"
-             "3.3. Constitución inicial del equipo")
+    texto = ("Texto de ejemplo:\n\n"
+             "Dato                     Valor\n"
+             "Alfa                     1:00 – 2:00, 3:00 – 4:00\n"
+             "Beta                     1:00 – 2:30\n\n"
+             "3.3. Sección siguiente")
     t = tablas.detectar(b"", texto, lambda *_: (_ for _ in ()).throw(AssertionError("sin modelo")))
     assert len(t) == 1 and t[0]["origen"] == "columnas"
     assert (t[0]["filas"], t[0]["columnas"]) == (3, 2)
     celdas = {(c["f"], c["c"]): texto[c["inicio"]:c["fin"]] for c in t[0]["celdas"]}
-    assert celdas[(1, 1)] == "8:00 – 15:00, 16:00 – 20:00"
+    assert celdas[(1, 1)] == "1:00 – 2:00, 3:00 – 4:00"
 
 
 def test_puntos_de_relleno_no_son_duda():

@@ -615,7 +615,7 @@ function FmtBar({ d, p, ed }) {
     }, []);
     const run = fn => fmtCmd(d, p, fn);
     const keep = e => e.preventDefault(); // que el botón no quite la selección del texto
-    const btn = (k, label, fn, pressed, style) => html`<button key=${label} type="button" disabled=${!ed} aria-label=${t(label)} title=${t(label)}
+    const btn = (k, label, fn, pressed, style, cls) => html`<button key=${label} type="button" className=${cls} disabled=${!ed} aria-label=${t(label)} title=${t(label)}
         aria-pressed=${pressed} style=${style} onMouseDown=${keep} onClick=${() => run(fn)}>${k}</button>`;
     const sw = (c, label, cmd) => html`<button key=${cmd + c} type="button" className="sw" disabled=${!ed} aria-label=${label + ' ' + c} title=${label + ' ' + c}
         style=${{ background: c }} onMouseDown=${keep} onClick=${() => run(exec(cmd, c))}></button>`;
@@ -636,17 +636,22 @@ function FmtBar({ d, p, ed }) {
         ${btn('U', 'f_under', exec('underline'), !!st.u, { textDecoration: 'underline' })}
         ${btn('S', 'f_strike', exec('strikeThrough'), !!st.s, { textDecoration: 'line-through' })}
         <span className="sep" aria-hidden="true"></span>
-        <span className="doc-s" aria-hidden="true">A</span>
-        ${COLORS.map(c => sw(c, t('f_color'), 'foreColor'))}
-        <input type="color" aria-label=${t('f_color') + ' · ' + t('f_custom')} title=${t('f_custom')} disabled=${!ed}
-            onChange=${e => run(exec('foreColor', e.target.value))} />
+        <details className="clr">
+            <summary aria-label=${t('f_color')} title=${t('f_color')}><span aria-hidden="true">A</span>▾</summary>
+            <div className="clr-pop"
+                onClick=${e => { if (e.target.closest('button')) e.currentTarget.closest('details').open = false; }}>
+                ${COLORS.map(c => sw(c, t('f_color'), 'foreColor'))}
+                <input type="color" aria-label=${t('f_color') + ' · ' + t('f_custom')} title=${t('f_custom')} disabled=${!ed}
+                    onChange=${e => { run(exec('foreColor', e.target.value)); e.currentTarget.closest('details').open = false; }} />
+            </div>
+        </details>
         <span className="sep" aria-hidden="true"></span>
         <span className="doc-s" aria-hidden="true">${t('f_mark')}</span>
         ${MARKS.map(c => sw(c, t('f_mark'), 'hiliteColor'))}
         <button type="button" className="sw" disabled=${!ed} aria-label=${t('f_none')} title=${t('f_none')} onMouseDown=${keep}
             onClick=${() => run(exec('hiliteColor', 'transparent'))}>⌀</button>
         <span className="sep" aria-hidden="true"></span>
-        ${btn('▦', 'f_table', insertTable)}
+        ${btn(t('f_table_btn'), 'f_table', insertTable, false, null, 'tbl')}
         ${st.tab ? html`<span key="tsep" className="sep" aria-hidden="true"></span>
             ${btn('+▥', 'f_col_add', colAdd)}
             ${btn('−▥', 'f_col_del', colDel)}
