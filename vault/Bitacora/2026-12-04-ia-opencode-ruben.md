@@ -20,6 +20,7 @@
 - Pruebas de tablas e imágenes: `test_richtext` cubre tabla saneada + PDF; `test_tablas` cubre la recolocación tras editar; `test_export` cubre el ancho ajustado de la imagen.
 - Solo admin: en la bandeja (y en la cola de OCR) aparece un botón «Eliminar» junto a «Reintentar» cuando el documento quedó en `Error de OCR` (`_err`); pide confirmación y llama al `DELETE /documents/{id}` que ya existía (estado `eliminado`, auditoría `DOCUMENTO_ELIMINADO`).
 - Revisión: barra separadora arrastrable entre el original y el editor (25-80 % del ancho; también con ←/→ cuando tiene el foco) y la columna de páginas se puede ocultar/mostrar desde la cabecera. El reparto se mantiene mientras dure la sesión.
+- Pantalla completa del original: el botón ⤢ del visor entra y sale de pantalla completa con la Fullscreen API (Esc también sale, y el estado se repinta) y el porcentaje de zoom pasa a ser un botón para volver al 100 %.
 - La hoja del editor mantiene el ancho A4 (210 mm) al mover el separador: no se encoge ni refluye el texto. Si el panel queda más estrecho que la hoja, el panel hace scroll horizontal; en móvil (<900 px) sigue a ancho completo.
 - ETA de la cola: media de segundos por página ya hecha (80 %) + la última página (20 %), por las que faltan. `/progress` añade `avg_page_seconds` y `last_page_seconds` leídos de `metadatos_proceso.paginas[n].tiempo`; en doble lectura ese `tiempo` ya suma las dos pasadas, así que no se multiplica. Sin cambios de esquema.
 - Usuarios de desarrollo por rol: además del admin (tres roles), con `ENTORNO=desarrollo` el arranque siembra `transcriptor@<dominio>` y `revisor@<dominio>` con la misma contraseña del admin; en `produccion` solo se siembra el admin. Sin cambios de esquema. `scripts/usuarios_dev.sh` saca esas cuentas de `backend/.env` (admin + usuarios por rol).
@@ -31,6 +32,7 @@
 - Repetir la prueba por `http://127.0.0.1:8000` (sin reenvío de VS Code) y por el puerto reenviado; si solo falla en el reenviado, el problema es el túnel, no la app.
 - Probar en el visor: hoja A4, tabla insertada que sale en el PDF transcrito, tabla OCR que sigue tras corregir texto e imagen redimensionada/movida que cambia en el PDF.
 - Probar la barra separadora (arrastrar y teclado ←/→) y el botón «Páginas» para ocultar/mostrar la columna; comprobar que en móvil (`<900 px`) el separador no aparece y que al arrastrar la hoja del editor no cambia de tamaño (scroll horizontal si no cabe).
+- Probar la pantalla completa del original (⤢): debe llenar la pantalla, salir con el mismo botón y con Esc, y el porcentaje debe volver al 100 % al pulsarlo.
 - Probar el ETA con un documento largo (simple y doble lectura): comparar `~mm:ss` con el tiempo real de las últimas páginas; con menos de una página hecha no hay estimación.
 - Entrar con `transcriptor@icat.local` y `revisor@icat.local` (misma contraseña del admin) y comprobar que cada uno ve solo lo suyo; en el servidor (`ENTORNO=produccion`) esas cuentas no deben existir.
 

@@ -1229,6 +1229,12 @@ function Revisio() {
     // La miniatura actual siempre a la vista (con 20+ páginas la columna no cabe entera).
     useEffect(() => { const el = document.querySelector('.thumbs .thumb.on'); if (el) el.scrollIntoView({ block: 'nearest' }); }, [S.cur, S.curDoc && S.curDoc.id]);
     useEffect(() => { const d = S.curDoc; if (d && d.id && d.pages) [S.cur, S.cur + 1].forEach(k => prefetchBoxes(d, d.pages[k])); });
+    // Esc sale de pantalla completa sin pasar por el botón: hay que repintar el estado.
+    useEffect(() => {
+        const on = () => up();
+        document.addEventListener('fullscreenchange', on);
+        return () => document.removeEventListener('fullscreenchange', on);
+    }, []);
     if (!d || !d.total || !d.id) return html`<${NoDoc} />`;
     const n = Math.min(S.cur, d.total), p = d.pages[n] || newPage(n), st = pstate(p), pend = pending(p);
     const totalW = docPages(d).reduce((a, x) => a + pending(x).length, 0), allDone = docAllDone(d);
@@ -1275,6 +1281,13 @@ function Revisio() {
         window.addEventListener('pointerup', fin);
         window.addEventListener('pointercancel', fin);
     };
+    // Pantalla completa del original (el navegador exige un clic; si falla, se queda igual).
+    const full = document.fullscreenElement && document.fullscreenElement.classList.contains('scan');
+    const toggleFull = e => {
+        const el = e.currentTarget.closest('.scan');
+        const p = document.fullscreenElement ? document.exitFullscreen?.() : el && el.requestFullscreen?.();
+        if (p && p.catch) p.catch(() => {});
+    };
     return html`<${Shell} active="safata">
         <div className="card row wrap" style=${{ padding: '10px 14px', marginBottom: '12px' }}>
             <a href="#safata" className="btn">‹ ${t('safata')}</a><b>${d.name}</b><span>(${t('pag')} ${n} ${t('de')} ${d.total})</span>
@@ -1302,9 +1315,9 @@ function Revisio() {
             <div className="scan card">
                 <div className="zbar">
                     <button type="button" aria-label=${t('zoom_out')} title=${t('zoom_out')} onClick=${() => zoom(S.zoom - 0.25)}>−</button>
-                    <span className="doc-s" aria-live="polite">${Math.round(S.zoom * 100)}%</span>
+                    <button type="button" className="doc-s pct" aria-label=${t('zoom_fit')} title=${t('zoom_fit')} onClick=${() => zoom(1)}>${Math.round(S.zoom * 100)}%</button>
                     <button type="button" aria-label=${t('zoom_in')} title=${t('zoom_in')} onClick=${() => zoom(S.zoom + 0.25)}>+</button>
-                    <button type="button" aria-label=${t('zoom_fit')} title=${t('zoom_fit')} onClick=${() => zoom(1)}>⤢</button>
+                    <button type="button" aria-pressed=${!!full} aria-label=${t(full ? 'full_off' : 'full_on')} title=${t(full ? 'full_off' : 'full_on')} onClick=${toggleFull}>⤢</button>
                 </div>
                 <div className=${'pimg' + (hl === 'none' ? ' outline' : hl === 'wait' ? ' wait' : '') + (st === 'bad' ? ' ilegible' : '')}
                     style=${{ width: Math.round(S.zoom * 100) + '%', maxWidth: S.zoom > 1 ? 'none' : '100%' }}>
