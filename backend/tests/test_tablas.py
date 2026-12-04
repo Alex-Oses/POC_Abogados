@@ -34,6 +34,23 @@ def test_parece_tabla_con_horarios_aunque_no_haya_importes():
     assert tablas.parece_tabla(HORARIO)
 
 
+def test_parece_tabla_con_horas_escritas_con_punto():
+    texto = "A\n1.00 – 2.00\nB\n1.00 – 2.00\nC\n1.00 – 2.00"
+    assert tablas.parece_tabla(texto)
+
+
+def test_detectar_empareja_etiqueta_y_valor_si_el_otsl_da_una_columna():
+    # El modelo devuelve una sola celda por línea: se emparejan etiqueta (corta) y valor.
+    par = ("Concepto\nDescripción del servicio\nAlfa\n1:00 – 2:00, 3:00 – 4:00\n"
+           "Beta\n1:00 – 2:30\nGamma\n1:00 – 2:30")
+    otsl = "".join(f"<fcel>{l}<nl>" for l in par.splitlines())
+    [t] = tablas.detectar(b"", par, lambda *_: (0, otsl))
+    assert t["origen"] == "pares" and (t["filas"], t["columnas"]) == (4, 2)
+    texto, [otra] = tablas.con_tabs(par, [t])
+    assert "Alfa\t1:00 – 2:00, 3:00 – 4:00" in texto
+    assert tablas.vigentes([otra], texto) == [otra]
+
+
 def test_con_tabs_empareja_las_celdas_de_un_horario():
     otsl = ("<fcel>Bloque<fcel>Horario<nl>"
             "<fcel>A<fcel>9:00 – 10:00<nl><fcel>B<fcel>9:00 – 10:00<nl>"
