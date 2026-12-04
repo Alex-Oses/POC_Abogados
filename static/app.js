@@ -1079,7 +1079,8 @@ function Revisio() {
                 ${!done ? html`<div style=${{ padding: '20px' }} className="doc-s">${p.status === 'run' ? html`<span className="spin" aria-hidden="true"></span> ${t('pend_pag')}` : t('en_cua')}</div>`
                 : st === 'bad' || (p.quality === 'bad' && p.esc) ? html`<div style=${{ padding: '20px' }}><div className="banner bad"><b>✕ ${t('il_t')}</b> (${t('contrast').toLowerCase()} ${p.contrast + ' < 80'})<br />${t('il_s2')}</div>
                     ${p.esc && html`<div className="banner w">${t('marcar_esc')} ✓</div>`}</div>`
-                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><div className="hoja-wrap"><div className="hoja"><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><${Imagenes} d=${d} n=${n} p=${p} /></div></div><//>`}
+                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><div className="hoja-wrap"><div className="hoja"
+                    style=${p.ancho && p.alto ? { '--ratio': `${p.ancho} / ${p.alto}` } : undefined}><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><${Imagenes} d=${d} n=${n} p=${p} /></div></div><//>`}
                 ${hl === 'none' && html`<div className="tool foot doc-s">${t('no_capa')}</div>`}
             </div>
         </div>
