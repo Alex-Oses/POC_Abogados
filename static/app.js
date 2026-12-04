@@ -191,12 +191,15 @@ async function openDoc(row) {
         go(['ocr_completado'].includes(d.estado) ? '#revisio' : ['en_revision', 'aprobado'].includes(d.estado) ? '#anonimitzar' : d.estado === 'exportado' ? '#exportat' : '#revisio');
     } catch (e) { fail(e); }
 }
-// Documento en cola o transcribiéndose: su sitio es la vista de progreso, no la revisión.
+// Documento en cola o transcribiéndose: a revisión si ya hay páginas hechas; si no, al progreso.
 async function openRunning(row) {
     try {
         const d = await loadDoc(row.id);
-        S.cur = 1; S.hl = null;
-        go('#processant'); up();
+        S.hl = null;
+        // Con alguna página ya transcrita se entra a revisarla mientras el OCR sigue con las demás.
+        const lista = docPages(d).find(p => p.status === 'done');
+        S.cur = lista ? lista.n : 1;
+        go(lista ? '#revisio' : '#processant'); up();
     } catch (e) { fail(e); }
 }
 async function loadList() {
@@ -378,7 +381,7 @@ function buildText(el, p) {
 }
 function onTextInput(d, p, el, ev) {
     if (ev && /^format/.test(ev.inputType || '')) p.fmt = true; // Ctrl+B/I/U nativos
-    p.edit = el.innerText;
+    p.edit = plainOf(el);
     if (p.fmt) p.html = toHtml(el);
     for (const s of pending(p)) if (!el.querySelector(`[data-wid="${s.id}"]`)) p.fixes[s.id] = '';
     saveText(d, p);
@@ -400,7 +403,7 @@ function applyFix(p, id, val, manual) {
         el.textContent = val; el.className = 'fixed';
         ['contenteditable', 'tabindex', 'role', 'aria-label'].forEach(a => el.removeAttribute(a));
     }
-    if (tx) { p.edit = tx.innerText; if (p.fmt) p.html = toHtml(tx); }
+    if (tx) { p.edit = plainOf(tx); if (p.fmt) p.html = toHtml(tx); }
     saveText(S.curDoc, p);
     S.pop = null; up();
     if (manual && el) {
@@ -485,6 +488,7 @@ const cleanFrag = str => cleanNode(new DOMParser().parseFromString(str, 'text/ht
 // HTML a guardar: sin las marcas de aviso (son solo UI) y saneado.
 function toHtml(el) {
     const c = el.cloneNode(true);
+    c.querySelectorAll('[data-img]').forEach(x => x.remove()); // las imágenes van aparte (imagenes_layout)
     c.querySelectorAll('[data-wid]').forEach(w => w.replaceWith(...w.childNodes));
     const box = document.createElement('div');
     cleanNode(c, box);
@@ -587,14 +591,77 @@ const celdasFila = (tb, f) => tb.filas[f].flatMap((c, j) => {
     const sp = (tb.spans || []).find(s => s[0] === f && j >= s[1] && j <= s[2]);
     return sp && j > sp[1] ? [] : [[c, j, sp ? sp[2] - sp[1] + 1 : 1]];
 });
-function Tablas({ p }) {
-    if ((!p.tablas || !p.tablas.length) && p.tcad) return html`<p className="doc-s tprev">${t('tab_cad')}</p>`;
-    if (!p.tablas || !p.tablas.length) return null;
-    return html`${p.tablas.map((tb, i) => html`<figure key=${i} className="tprev">
-        <figcaption className="doc-s">${t('tab_det')} ${tb.filas.length}×${tb.filas[0].length}${tb.origen ? ' · ' + tb.origen : ''} · ${t('tab_ro')}</figcaption>
-        <table><thead><tr>${celdasFila(tb, 0).map(([c, j, n]) => html`<th key=${j} scope="col" colSpan=${n}>${c}</th>`)}</tr></thead>
-        <tbody>${tb.filas.slice(1).map((_, k) => html`<tr key=${k}>${celdasFila(tb, k + 1).map(([c, j, n]) => html`<td key=${j} colSpan=${n}>${c}</td>`)}</tr>`)}</tbody></table>
-    </figure>`)}`;
+function TablasCad({ p }) {
+    return (!p.tablas || !p.tablas.length) && p.tcad ? html`<p className="doc-s tprev">${t('tab_cad')}</p>` : null;
+}
+// Tabla OCR como tabla real del editor (como en Word): se edita celda a celda y, al guardar con
+// formato, va en el HTML y el PDF la reconstruye igual. `data-len` = largo del tramo de texto que sustituye.
+function tablaNode(tb) {
+    const tabla = document.createElement('table'), cuerpo = document.createElement('tbody');
+    tb.filas.forEach((_, f) => {
+        const tr = document.createElement('tr');
+        celdasFila(tb, f).forEach(([c, , n]) => {
+            const td = document.createElement(f ? 'td' : 'th');
+            td.textContent = c;
+            if (n > 1) td.setAttribute('colspan', n);
+            tr.append(td);
+        });
+        cuerpo.append(tr);
+    });
+    tabla.append(cuerpo);
+    tabla.dataset.len = tb.rango.fin - tb.rango.inicio;
+    return tabla;
+}
+// Punto del DOM [nodo, índice] del carácter `off` del texto. Un aviso o una tabla cuentan enteros
+// (no se parten); las imágenes no cuentan. shortcut: con formato (HTML) los saltos de <p>/<br> no
+// suman, así que la posición puede bajar alguna línea; vale mientras el PDF use el mismo offset.
+function domPos(el, off) {
+    let pos = 0, res = null;
+    (function walk(n) {
+        for (const c of [...n.childNodes]) {
+            if (res) return;
+            if (c.nodeType === 3) {
+                if (pos + c.data.length >= off) { res = [c, off - pos]; return; }
+                pos += c.data.length; continue;
+            }
+            if (c.nodeType !== 1 || c.dataset.img !== undefined) continue;
+            if (c.dataset.len || c.dataset.wid) {
+                const len = c.dataset.len ? +c.dataset.len : c.textContent.length;
+                if (pos + len >= off) { res = [n, [...n.childNodes].indexOf(c) + (off - pos > len / 2 ? 1 : 0)]; return; }
+                pos += len; continue;
+            }
+            walk(c);
+        }
+    })(el);
+    return res || [el, el.childNodes.length];
+}
+function insertAt(el, ini, fin, nodo) {
+    const r = document.createRange();
+    r.setStart(...domPos(el, ini));
+    r.setEnd(...domPos(el, fin));
+    r.deleteContents();
+    r.insertNode(nodo);
+}
+// Tablas (solo sin formato: con HTML ya van dentro) e imágenes en su sitio del texto, de atrás
+// adelante para que los offsets anteriores sigan valiendo.
+function placeExtras(el, d, p) {
+    const ops = [];
+    if (!p.html) (p.tablas || []).forEach(tb => { if (tb.rango) ops.push([tb.rango.inicio, tb.rango.fin, () => tablaNode(tb)]); });
+    (p.imgs || []).forEach((im, i) => { if (p.ancho) ops.push([im.offset || 0, im.offset || 0, () => imgNode(d, p, im, i)]); });
+    ops.sort((a, b) => b[0] - a[0]).forEach(([a, b, mk]) => insertAt(el, a, b, mk()));
+}
+function rePlaceImgs(d, p) {
+    const el = document.getElementById('txt');
+    if (!el) return;
+    el.querySelectorAll('[data-img]').forEach(x => x.remove());
+    p.imgs.forEach((im, i) => insertAt(el, im.offset || 0, im.offset || 0, imgNode(d, p, im, i)));
+}
+// Texto del editor sin las imágenes (son bloques: innerText les sumaría saltos de línea).
+function plainOf(el) {
+    el.classList.add('sin-img');
+    const s = el.innerText;
+    el.classList.remove('sin-img');
+    return s;
 }
 
 // Fotos, firmas y sellos detectados: recorte de la imagen de la página (bbox en px de esa imagen).
@@ -620,34 +687,44 @@ function saveImagenes(d, p) {
         }).catch(fail);
     }, 600);
 }
-function Imagenes({ d, n, p }) {
-    if (!d.id || !p.imgs || !p.imgs.length || !p.ancho) return null;
-    const src = `${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`;
-    const ed = editable(d);
-    const ancho = (im, s) => { im.ancho_pct = Math.min(1, Math.max(0.15, Math.round((im.ancho_pct + s) * 100) / 100)); saveImagenes(d, p); up(); };
-    // 150 ppp de la imagen → 96 ppp de pantalla (0,64): tamaño real, con tope para firmas o sellos enormes.
-    return html`${p.imgs.map((im, i) => { const b = im.bbox, pct = im.ancho_pct || 1, k = Math.min(0.64, 480 / b.ancho, 220 / b.alto) * pct; return html`<figure key=${'i' + i} className="tprev timg">
-        <figcaption className="doc-s">${t('img_det')} · ${t('img_anon')}</figcaption>
-        <svg viewBox=${`${b.x} ${b.y} ${b.ancho} ${b.alto}`} role="img" aria-label=${t('img_det')}
-            style=${{ width: Math.round(b.ancho * k) + 'px', height: Math.round(b.alto * k) + 'px', maxWidth: '100%', display: 'block' }}>
-            <image href=${src} width=${p.ancho} height=${p.alto} /></svg>
-        ${ed && html`<div className="row" style=${{ gap: '4px', marginTop: '4px' }}>
-            <button type="button" aria-label=${t('img_petit')} title=${t('img_petit')} onClick=${() => ancho(im, -0.15)}>−</button>
-            <span className="doc-s">${Math.round(pct * 100)}%</span>
-            <button type="button" aria-label=${t('img_gran')} title=${t('img_gran')} onClick=${() => ancho(im, 0.15)}>+</button>
-            <span className="sep" aria-hidden="true"></span>
-            <button type="button" aria-label=${t('img_amunt')} title=${t('img_amunt')}
-                onClick=${() => { moverImagen(p, i, -1); saveImagenes(d, p); up(); }}>↑</button>
-            <button type="button" aria-label=${t('img_avall')} title=${t('img_avall')}
-                onClick=${() => { moverImagen(p, i, 1); saveImagenes(d, p); up(); }}>↓</button>
-        </div>`}
-    </figure>`; })}`;
+// Recorte de la página en el mismo sitio y a la misma escala que en el escaneo (x y ancho en % de la
+// hoja); no editable. El revisor lo agranda/achica o lo sube/baja una línea; se guarda por página.
+function imgNode(d, p, im, i) {
+    const b = im.bbox, pct = im.ancho_pct || 1, NS = 'http://www.w3.org/2000/svg';
+    const ancho = Math.min(100, (b.ancho / p.ancho) * 100 * pct);
+    const caja = document.createElement('span');
+    caja.dataset.img = i; caja.contentEditable = 'false'; caja.className = 'img-pos';
+    caja.style.width = ancho + '%';
+    caja.style.marginLeft = Math.min((b.x / p.ancho) * 100, 100 - ancho) + '%';
+    const svg = document.createElementNS(NS, 'svg'), img = document.createElementNS(NS, 'image');
+    svg.setAttribute('viewBox', `${b.x} ${b.y} ${b.ancho} ${b.alto}`);
+    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', t('img_det'));
+    img.setAttribute('href', `${API}/documents/${d.id}/pages/${p.n}/image?v=${p.img || 0}`);
+    img.setAttribute('width', p.ancho); img.setAttribute('height', p.alto);
+    svg.append(img); caja.append(svg);
+    if (editable(d)) {
+        const barra = document.createElement('span');
+        barra.className = 'img-bar';
+        const boton = (txt, et, fn) => {
+            const k = document.createElement('button');
+            k.type = 'button'; k.textContent = txt; k.title = t(et); k.setAttribute('aria-label', t(et));
+            k.onclick = e => { e.preventDefault(); fn(); saveImagenes(d, p); rePlaceImgs(d, p); };
+            barra.append(k);
+        };
+        const tam = s => { im.ancho_pct = Math.min(1, Math.max(0.15, Math.round((pct + s) * 100) / 100)); };
+        boton('−', 'img_petit', () => tam(-0.15));
+        boton('+', 'img_gran', () => tam(0.15));
+        boton('↑', 'img_amunt', () => moverImagen(p, i, -1));
+        boton('↓', 'img_avall', () => moverImagen(p, i, 1));
+        caja.append(barra);
+    }
+    return caja;
 }
 
 function TextPane({ d, p }) {
     const ref = useRef(null);
     const ed = editable(d);
-    useEffect(() => { buildText(ref.current, p); }, []); // el padre usa key = doc+pàgina+versió
+    useEffect(() => { buildText(ref.current, p); if (p.text || p.html) placeExtras(ref.current, d, p); }, []); // el padre usa key = doc+pàgina+versió
     return html`<div className="text" id="txt" ref=${ref} contentEditable=${ed ? 'true' : 'false'} spellCheck=${false}
         onInput=${e => onTextInput(d, p, ref.current, e.nativeEvent)}
         onClick=${e => { const w = e.target.closest('[data-wid]'); if (ed && w && !(w.dataset.wid in p.fixes)) openWarn(w, p); }}
@@ -1182,7 +1259,7 @@ function Revisio() {
                 : st === 'bad' || (p.quality === 'bad' && p.esc) ? html`<div style=${{ padding: '20px' }}><div className="banner bad"><b>✕ ${t('il_t')}</b> (${t('contrast').toLowerCase()} ${p.contrast + ' < 80'})<br />${t('il_s2')}</div>
                     ${p.esc && html`<div className="banner w">${t('marcar_esc')} ✓</div>`}</div>`
                 : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><div className="hoja-wrap"><div className="hoja"
-                    style=${p.ancho && p.alto ? { '--ratio': `${p.ancho} / ${p.alto}` } : undefined}><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><${Imagenes} d=${d} n=${n} p=${p} /></div></div><//>`}
+                    style=${p.ancho && p.alto ? { '--ratio': `${p.ancho} / ${p.alto}` } : undefined}><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${TablasCad} p=${p} /></div></div><//>`}
                 ${hl === 'none' && html`<div className="tool foot doc-s">${t('no_capa')}</div>`}
             </div>
         </div>

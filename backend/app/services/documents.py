@@ -368,7 +368,8 @@ def _tabla_visor(t: dict, texto: str) -> dict:
     for c in t["celdas"]:
         if c["inicio"] is not None:
             filas[c["f"]][c["c"]] = texto[c["inicio"]:c["fin"]]
-    return {"origen": t.get("origen"), "filas": filas, "spans": t.get("spans") or []}
+    # `rango`: tramo del texto que ocupa la tabla; el visor la pinta ahí, como en el PDF.
+    return {"origen": t.get("origen"), "filas": filas, "spans": t.get("spans") or [], "rango": t.get("rango")}
 
 
 def _editable(doc: dict) -> None:
