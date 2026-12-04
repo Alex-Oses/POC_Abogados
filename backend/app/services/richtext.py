@@ -7,8 +7,10 @@ import re
 from html import escape
 from html.parser import HTMLParser
 
-ETIQUETAS = {"p", "div", "br", "b", "strong", "i", "em", "u", "s", "mark", "span", "font"}
+ETIQUETAS = {"p", "div", "br", "b", "strong", "i", "em", "u", "s", "mark", "span", "font",
+             "table", "thead", "tbody", "tfoot", "tr", "td", "th", "caption"}
 BLOQUES = {"p", "div"}
+CELDAS = {"td", "th"}
 DESCARTAR = {"script", "style", "template", "iframe", "object", "embed", "svg", "math",
              "noscript", "textarea", "title", "head"}  # su contenido tampoco se conserva
 FUENTES = {"georgia": "Times-Roman", "times new roman": "Times-Roman", "arial": "Helvetica",
@@ -53,6 +55,8 @@ class _Saneador(HTMLParser):
         self.ignorar = 0
 
     def _salto(self):
+        if self.texto:
+            self.texto[-1] = self.texto[-1].rstrip("\t")
         if self.texto and not self.texto[-1].endswith("\n"):
             self.texto.append("\n")
 
@@ -62,8 +66,10 @@ class _Saneador(HTMLParser):
             return
         if self.ignorar or tag not in ETIQUETAS:
             return
-        if tag in BLOQUES:
+        if tag in BLOQUES or tag in ("table", "tr"):
             self._salto()
+        if tag in CELDAS and self.texto and not self.texto[-1].endswith(("\t", "\n")):
+            self.texto.append("\t")
         if tag == "br":
             self.texto.append("\n")
             self.html.append("<br>")
@@ -73,6 +79,8 @@ class _Saneador(HTMLParser):
             valor = (valor or "").strip()
             if nombre == "style" and (css := _estilo(valor)):
                 partes.append('style="' + escape("; ".join(f"{k}: {v}" for k, v in css.items())) + '"')
+            elif tag in CELDAS and nombre in ("colspan", "rowspan") and valor.isdigit() and 1 <= int(valor) <= 20:
+                partes.append(f'{nombre}="{valor}"')
             elif tag == "font" and nombre == "face" and _fuente(valor):
                 partes.append(f'face="{escape(_fuente(valor))}"')
             elif tag == "font" and nombre == "size" and valor in _TAMANO_FONT:
@@ -100,7 +108,7 @@ class _Saneador(HTMLParser):
             self.html.append(f"</{abierta}>")
             if abierta == tag:
                 break
-        if tag in BLOQUES:
+        if tag in BLOQUES or tag in ("table", "tr"):
             self._salto()
 
     def handle_data(self, data):
@@ -194,3 +202,59 @@ def a_reportlab(html_saneado: str) -> tuple[str, float]:
     p.feed(html_saneado)
     p.close()
     return "".join(p.out) or "&nbsp;", p.mayor
+
+
+# --- Tablas del editor --------------------------------------------------------
+
+_TABLA = re.compile(r"(<table>.*?</table>)", re.DOTALL)
+_FILA = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
+_CELDA = re.compile(r"<t([hd])([^>]*)>(.*?)</t[hd]>", re.DOTALL)
+_COLSPAN = re.compile(r'colspan="(\d+)"')
+
+
+def _tabla_flowable(fragmento: str, estilo, ancho: float, Paragraph, Table, TableStyle, colors):
+    """Tabla HTML ya saneada -> flowable. Fila incompleta se rellena; colspan -> SPAN."""
+    filas, spans = [], []
+    for f, fila in enumerate(_FILA.findall(fragmento)):
+        celdas = []
+        for m in _CELDA.finditer(fila):
+            marcado, _ = a_reportlab(m.group(3))
+            hallado = _COLSPAN.search(m.group(2))
+            n = min(int(hallado.group(1)), 12) if hallado else 1
+            if n > 1:
+                spans.append((len(celdas), f, len(celdas) + n - 1, f))
+            celdas.append(Paragraph(marcado, estilo))
+            celdas += [""] * (n - 1)  # hueco de las columnas que cubre el colspan
+        if celdas:
+            filas.append(celdas)
+    if not filas:
+        return None
+    columnas = max(len(f) for f in filas)
+    filas = [f + [""] * (columnas - len(f)) for f in filas]
+    tabla = Table(filas, colWidths=[ancho / columnas] * columnas, hAlign="LEFT")
+    tabla.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+                               ("VALIGN", (0, 0), (-1, -1), "TOP")]
+                              + [("SPAN", (s[0], s[1]), (s[2], s[3])) for s in spans]))
+    return tabla
+
+
+def a_flowables(html_saneado: str, estilo, ancho: float) -> list:
+    """Página con formato -> lista de flowables (párrafos y tablas) para el PDF."""
+    from reportlab.lib import colors
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
+
+    salida: list = []
+    for parte in _TABLA.split(html_saneado):
+        if not parte.strip():
+            continue
+        if parte.startswith("<table>"):
+            tabla = _tabla_flowable(parte, estilo, ancho, Paragraph, Table, TableStyle, colors)
+            if tabla is not None:
+                salida += [Spacer(1, 6), tabla, Spacer(1, 6)]
+            continue
+        marcado, mayor = a_reportlab(parte)
+        if marcado.replace("&nbsp;", "").strip():
+            propio = ParagraphStyle("rico", parent=estilo, leading=max(estilo.leading, mayor * 1.2))
+            salida.append(Paragraph(marcado, propio))
+    return salida

@@ -27,6 +27,7 @@ class PaginaIn(BaseModel):
     texto: str | None = Field(default=None, max_length=200_000)
     validada: bool | None = None
     html: str | None = Field(default=None, max_length=200_000)
+    imagenes: list[dict] | None = None
 
 
 class LocalizarIn(BaseModel):
@@ -166,7 +167,7 @@ def editar_pagina(documento_id: UUID, numero: int, datos: PaginaIn, request: Req
                   usuario: dict = Depends(TR), conexion: Connection = Depends(connection)) -> None:
     doc = service.obtener(conexion, documento_id, usuario)
     service.editar_pagina(conexion, doc, numero, datos.texto, datos.validada, usuario, request,
-                          datos.html)
+                          datos.html, datos.imagenes)
 
 
 @router.post("/documents/{documento_id}/pages/{numero}/ocr")

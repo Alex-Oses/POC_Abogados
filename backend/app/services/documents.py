@@ -328,7 +328,14 @@ def paginas(conexion: Connection, doc: dict) -> list[dict]:
         fila["tablas"] = [_tabla_visor(t, fila["texto"] or "") for t in vigentes]
         fila["tablas_caducadas"] = len(todas) - len(vigentes)
         # Solo la caja: el visor recorta la imagen de la página (misma escala, px a 150 ppp).
-        fila["imagenes"] = [{"bbox": i["bbox"]} for i in ocr_pag.get("imagenes") or []]
+        # Los ajustes del revisor (tamaño y posición) van en `imagenes_layout`.
+        layout = {aj["i"]: aj for aj in (meta.get("imagenes_layout", {}).get(str(fila["numero"])) or [])
+                  if isinstance(aj.get("i"), int)}
+        fila["imagenes"] = [
+            {"i": i, "bbox": im["bbox"],
+             "ancho_pct": layout.get(i, {}).get("ancho_pct", 1.0),
+             "offset": layout.get(i, {}).get("offset", im.get("offset", 0))}
+            for i, im in enumerate(ocr_pag.get("imagenes") or [])]
         extra = por_pagina.get(str(fila["numero"]), {})
         fila["validada"] = fila["numero"] in validadas
         fila["html"] = meta.get("paginas_html", {}).get(str(fila["numero"]))
@@ -380,8 +387,17 @@ def _html_set(conexion: Connection, doc: dict, numero: int, html: str | None) ->
                                                "valor": json.dumps(actuales, ensure_ascii=False)})
 
 
+def _imagenes_set(conexion: Connection, doc: dict, numero: int, imgs: list[dict]) -> None:
+    """Guarda tamaño (ancho_pct) y posición (offset) de las imágenes de una página."""
+    actuales = dict((doc["v_meta"] or {}).get("imagenes_layout", {}))
+    actuales[str(numero)] = imgs
+    conexion.execute(SQL["version_meta_set"], {"id": doc["v_id"], "ruta": ["imagenes_layout"],
+                                               "valor": json.dumps(actuales, ensure_ascii=False)})
+
+
 def editar_pagina(conexion: Connection, doc: dict, numero: int, texto: str | None,
-                  validada: bool | None, usuario: dict, request, html: str | None = None) -> None:
+                  validada: bool | None, usuario: dict, request, html: str | None = None,
+                  imagenes: list[dict] | None = None) -> None:
     _editable(doc)
     bloque = _bloque(conexion, doc, numero)
     detalle: dict = {"pagina": numero}
@@ -392,6 +408,20 @@ def editar_pagina(conexion: Connection, doc: dict, numero: int, texto: str | Non
         detalle["formato"] = True
     elif texto is not None:
         _html_set(conexion, doc, numero, None)  # solo texto: el formato guardado ya no encaja
+    if imagenes is not None:
+        contenido = texto if texto is not None else bloque["contenido"]
+        ajustes = []
+        for aj in imagenes[:20]:
+            try:
+                i = int(aj.get("i"))
+                pct = min(max(float(aj.get("ancho_pct", 1.0)), 0.15), 1.0)
+                offset = min(max(int(aj.get("offset", 0)), 0), len(contenido))
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if 0 <= i < 20:
+                ajustes.append({"i": i, "ancho_pct": round(pct, 2), "offset": offset})
+        _imagenes_set(conexion, doc, numero, ajustes)
+        detalle["imagenes"] = len(ajustes)
     # Editar (o dar formato) no mejora el OCR: el semáforo se conserva salvo validación explícita.
     semaforo = "verde" if validada else bloque["semaforo"]
     if texto is not None and texto != bloque["contenido"]:

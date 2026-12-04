@@ -75,6 +75,14 @@ def _tablas_ocr(conexion: Connection, version_id) -> dict:
     return {int(n): p for n, p in ((fila or {}).get("paginas") or {}).items()}
 
 
+def _layout_imagenes(conexion: Connection, version_id) -> dict:
+    """Ajustes de las imágenes en el visor: {pagina: [{i, ancho_pct, offset}]}."""
+    fila = conexion.execute(
+        "SELECT metadatos_proceso->'imagenes_layout' AS l FROM versiones_documento WHERE id = %(id)s",
+        {"id": version_id}).fetchone()
+    return {int(n): v for n, v in ((fila or {}).get("l") or {}).items()}
+
+
 def paginas_marcadas(conexion: Connection, version_id, bloques_version_id) -> tuple[list[list], bool]:
     """Como `anonymize.texto_plano`, pero en marcado con las formas de la maqueta. Cada página es
     una lista de elementos: texto marcado (str), {"tabla": filas de celdas marcadas} o
@@ -84,6 +92,7 @@ def paginas_marcadas(conexion: Connection, version_id, bloques_version_id) -> tu
     bloques = conexion.execute(SQL["bloques_version"], {
         "version_id": bloques_version_id, "pagina": None, "limit": 100000, "offset": 0}).fetchall()
     meta_de = _tablas_ocr(conexion, bloques_version_id)
+    layout_de = _layout_imagenes(conexion, bloques_version_id)
     paginas: dict[int, list] = {}
     hay_tachado = False
     for b in bloques:
@@ -97,7 +106,14 @@ def paginas_marcadas(conexion: Connection, version_id, bloques_version_id) -> tu
                     filas[celda["f"]][celda["c"]], tachado = _tramo(contenido, propias, celda["inicio"], celda["fin"])
                     hay_tachado |= tachado
             cortes.append((t["rango"]["inicio"], t["rango"]["fin"], {"tabla": filas, "spans": t.get("spans") or []}))
-        for im in meta.get("imagenes") or []:
+        for idx, im in enumerate(meta.get("imagenes") or []):
+            im = dict(im)
+            for aj in layout_de.get(n) or []:
+                if aj.get("i") == idx:
+                    im["ancho_pct"] = aj.get("ancho_pct", 1.0)
+                    if aj.get("offset") is not None:
+                        im["offset"] = aj["offset"]
+                        im["hash_contenido"] = tablas.huella(contenido)
             # Texto editado tras el OCR: el offset ya no vale y la imagen va al final de la página.
             sitio = im["offset"] if im.get("hash_contenido") == tablas.huella(contenido) else len(contenido)
             sitio = min(sitio, len(contenido))
@@ -139,7 +155,8 @@ def _imagen(im: dict, recorte, estilo, ancho: float, Paragraph):
         from reportlab.platypus import Image
         try:
             png = recorte(im["pagina"], im["bbox"])
-            escala = min(ancho / im["bbox"]["ancho"], 220 / im["bbox"]["alto"], 72 / 150)
+            pct = min(max(float(im.get("ancho_pct") or 1.0), 0.15), 1.0)
+            escala = min(ancho * pct / im["bbox"]["ancho"], 220 / im["bbox"]["alto"], 72 / 150)
             return Image(io.BytesIO(png), im["bbox"]["ancho"] * escala, im["bbox"]["alto"] * escala, hAlign="LEFT")
         except Exception:  # noqa: BLE001 - sin recorte, el rótulo
             log.warning("export_recorte_fallido", extra={"detalle": f"pagina {im['pagina']}"})
@@ -153,7 +170,7 @@ def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
     de ReportLab (`marcar`)."""
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.platypus import (
         PageBreak,
         Paragraph,
@@ -186,13 +203,13 @@ def componer(paginas: list[str], marca_agua: bool, htmls: dict | None = None,
         if i:
             historia.append(PageBreak())
         if (htmls or {}).get(str(i + 1)):
-            marcado, mayor = richtext.a_reportlab(htmls[str(i + 1)])
-            propio = ParagraphStyle("rico", parent=estilo, leading=max(estilo.leading, mayor * 1.2))
             try:
-                historia.append(Paragraph(marcado, propio))
-                continue
+                flujo = richtext.a_flowables(htmls[str(i + 1)], estilo, ancho)
             except ValueError:  # marcado que ReportLab no acepta: la página sale en texto plano
-                pass
+                flujo = []
+            if flujo:
+                historia += flujo
+                continue
         for elemento in elementos:
             if isinstance(elemento, dict) and "tabla" in elemento:
                 historia += [Spacer(1, 6), _tabla(elemento["tabla"], estilo, ancho, Paragraph, Table, TableStyle, colors, elemento.get("spans")), Spacer(1, 6)]

@@ -9,11 +9,20 @@
 - `boot()` pide `/user/me` con tope de 10 s (`AbortSignal.timeout`/`AbortSignal.any`). Si el servidor no contesta, sale un aviso `api_timeout` con botón de reintentar en vez de dejar el logo girando para siempre.
 - Clave nueva `api_timeout` en CA y ES (`static/i18n.js`).
 - Recuperado el acceso a revisar mientras se transcribe: en la vista de progreso, las páginas ya transcritas son enlaces a `#revisio` (y desde ahí se vuelve con «Transcrivint →»). El backend ya admitía editar/validar en `ocr_procesando`; faltaba la navegación. Al validar no salta a una página que aún no está transcrita. Aviso en el subtítulo y `.tile.done` con cursor/mano.
+- Rama `feat/revisio-ampla-i-full-a4`.
+- `#revisio` usa más ancho: `main:has(.rev)` sube a `min(1760px, 96vw)`.
+- La hoja del visor es A4 (210 mm) y toma la proporción real de la página (`--ratio` con `ancho`/`alto` del OCR); en pantallas estrechas vuelve a ancho completo.
+- Tablas: `richtext` admite `table/thead/tbody/tr/td/th` con `colspan`/`rowspan`, y el texto plano separa celdas con tabulador y filas con salto. El PDF reconstruye las tablas del editor con `richtext.a_flowables` (párrafos + tablas), no dentro de un párrafo.
+- Barra del editor: botón «Insertar tabla» (2×2; las celdas se editan como texto normal).
+- Las tablas detectadas por el OCR ya no se pierden al corregir el texto: cada celda guarda su texto y `tablas.vigentes` recoloca la tabla en el texto nuevo. El visor deja de ocultarlas en cuanto hay edición.
+- Imágenes: el revisor puede hacerlas más grandes/pequeñas y moverlas arriba/abajo (offset de párrafo). Ajustes en `metadatos_proceso.imagenes_layout` por página; `PATCH /pages/{n}` acepta `imagenes`, y el PDF transcrito aplica tamaño y posición. Sin flujo de texto alrededor.
+- Tests: `test_richtext` cubre tabla saneada + PDF; `test_tablas` cubre la recolocación tras editar; `test_export` cubre el ancho ajustado de la imagen. Suite completa: `73 passed, 12 skipped`.
 
 ## Siguiente
 
 - Probar con Docker en marcha: subir un PDF largo, entrar y salir de su progreso varias veces y comprobar en la pestaña Red que no queda ninguna petición abierta (solo peticiones cortas cada 2 s).
 - Repetir la prueba por `http://127.0.0.1:8000` (sin reenvío de VS Code) y por el puerto reenviado; si solo falla en el reenviado, el problema es el túnel, no la app.
+- Probar en el visor: hoja A4, tabla insertada que sale en el PDF transcrito, tabla OCR que sigue tras corregir texto e imagen redimensionada/movida que cambia en el PDF.
 
 ## Bloqueos / preguntas
 
