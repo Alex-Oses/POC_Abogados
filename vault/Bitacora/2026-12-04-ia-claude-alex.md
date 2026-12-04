@@ -15,6 +15,12 @@
   - Texto del reverso transparentado: `ocr.sin_transparencia` blanquea antes del OCR el gris más claro que la tinta (corte ≤ 165). Una página que solo tenía transparencia se marca `pagina_en_blanco` y no se transcribe.
   - Tests: `77 passed, 12 skipped`.
 
+- Tercera rama, `fix/tablas-columnas-relleno-capa`:
+  - Tablas que el OCR deja alineadas en columnas (tabulador o 3+ espacios, 3+ filas): `tablas.bloques_columnas`, sin pasada extra del modelo. Antes la del horario (`8:00 – 15:30`) no se detectaba porque `parece_tabla` solo mira importes.
+  - Los puntos de relleno de un índice («.....25» / «... 25») ya no cuentan como diferencia en la doble lectura.
+  - Un PDF con texto seleccionable (≥ 30 caracteres de capa) se copia tal cual, sin modelo ni segunda lectura.
+  - Tests: `79 passed, 12 skipped`, más uno nuevo de la capa. Sin reconstruir Docker ni volver a subir el PDF: Alex pidió parar las pruebas.
+
 ## Siguiente
 
 - Ajustar `TINTA_MAX` si algún original con tinta muy clara pierde texto.

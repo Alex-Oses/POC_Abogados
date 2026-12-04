@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Imprime las cuentas de desarrollo que siembra la app (backend/app/services/users.py):
-# el admin y, con ENTORNO=desarrollo, un usuario por rol con la misma contraseña.
+# el admin, un usuario por rol y cuatro trabajadores con la misma contraseña.
 # Uso: bash scripts/usuarios_dev.sh [ruta/al/.env]
 set -euo pipefail
 
@@ -34,7 +34,7 @@ fi
 
 echo "ENTORNO=$entorno"
 if [[ "$entorno" != "desarrollo" ]]; then
-    echo "# ENTORNO=$entorno: la app no siembra transcriptor/revisor; solo existe el admin."
+    echo "# ENTORNO=$entorno: la app solo siembra el admin."
     exit 0
 fi
 
@@ -42,3 +42,7 @@ echo "TRANSCRIPTOR_EMAIL=transcriptor@$dominio"
 echo "TRANSCRIPTOR_PASSWORD=$clave"
 echo "REVISOR_EMAIL=revisor@$dominio"
 echo "REVISOR_PASSWORD=$clave"
+for n in 1 2 3 4; do
+    echo "TRABAJADOR${n}_EMAIL=trabajador$n@$dominio"
+    echo "TRABAJADOR${n}_PASSWORD=$clave"
+done
