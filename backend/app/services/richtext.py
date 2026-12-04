@@ -53,12 +53,16 @@ class _Saneador(HTMLParser):
         self.texto: list[str] = []
         self.pila: list[str] = []
         self.ignorar = 0
+        self.pos = 0  # offset del siguiente carácter en el texto plano
 
     def _salto(self):
         if self.texto:
-            self.texto[-1] = self.texto[-1].rstrip("\t")
+            antes = self.texto[-1]
+            self.texto[-1] = antes.rstrip("\t")
+            self.pos -= len(antes) - len(self.texto[-1])
         if self.texto and not self.texto[-1].endswith("\n"):
             self.texto.append("\n")
+            self.pos += 1
 
     def handle_starttag(self, tag, attrs):
         if tag in DESCARTAR:
@@ -70,8 +74,10 @@ class _Saneador(HTMLParser):
             self._salto()
         if tag in CELDAS and self.texto and not self.texto[-1].endswith(("\t", "\n")):
             self.texto.append("\t")
+            self.pos += 1
         if tag == "br":
             self.texto.append("\n")
+            self.pos += 1
             self.html.append("<br>")
             return
         partes = []
@@ -115,6 +121,7 @@ class _Saneador(HTMLParser):
         if not self.ignorar:
             self.html.append(escape(data, quote=False))
             self.texto.append(data)
+            self.pos += len(data)
 
 
 def sanear(html: str) -> tuple[str, str]:
@@ -124,6 +131,26 @@ def sanear(html: str) -> tuple[str, str]:
     s.close()
     s.html.extend(f"</{t}>" for t in reversed(s.pila))
     return "".join(s.html), "".join(s.texto).rstrip("\n")
+
+
+class _Vista(_Saneador):
+    """HTML saneado con cada texto envuelto en un span que dice su offset en el texto plano.
+    El visor de anonimización lo usa para pintar el formato sin perder los offsets."""
+
+    def handle_data(self, data):
+        if not self.ignorar:
+            self.html.append(f'<span data-o="{self.pos}">{escape(data, quote=False)}</span>')
+            self.texto.append(data)
+            self.pos += len(data)
+
+
+def vista(html_saneado: str) -> str:
+    """HTML del editor con `data-o` en cada texto (offsets del texto plano de la página)."""
+    s = _Vista()
+    s.feed(html_saneado)
+    s.close()
+    s.html.extend(f"</{t}>" for t in reversed(s.pila))
+    return "".join(s.html)
 
 
 # --- ReportLab -----------------------------------------------------------------------------
@@ -263,3 +290,88 @@ def a_flowables(html_saneado: str, estilo, ancho: float) -> list:
             propio = ParagraphStyle("rico", parent=estilo, leading=max(estilo.leading, mayor * 1.2))
             salida.append(Paragraph(marcado, propio))
     return salida
+
+
+# --- Sustituciones sobre una página con formato ---------------------------------------------
+
+def _relleno(texto: str, caracter: str) -> str:
+    """Tantos `caracter` como ocupe `texto` en Helvetica 10: el original no entra al PDF."""
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+
+    ancho = stringWidth(texto, "Helvetica", 10)
+    return caracter * max(1, round(ancho / stringWidth(caracter, "Helvetica", 10)))
+
+
+def _segmentos(texto: str, anotaciones: list[dict]) -> tuple[list[tuple[int, int, str]], bool]:
+    """Tramos no solapados (inicio, fin, marcado) con la misma regla que `export.marcar`."""
+    tramos, pos, tachado = [], 0, False
+    for a in sorted(anotaciones, key=lambda a: a["inicio_offset"]):
+        if a.get("decision_revisor") == "falso_positivo" or a.get("accion_aplicada") == "mantenido":
+            continue
+        inicio, fin = max(a["inicio_offset"], pos), a["fin_offset"]
+        if inicio >= fin:
+            continue
+        original = texto[inicio:fin].replace("\n", " ")
+        accion = a["accion_aplicada"]
+        if accion == "censurar":
+            trozo = (f'<span style="color: #3A3A3A; background-color: #3A3A3A">'
+                     f'{_relleno(original, chr(0xA0))}</span>')
+        elif accion == "eliminado":
+            trozo = f'<span style="color: #C8C8C8">{_relleno(original, chr(0xA6))}</span>'
+        elif accion == "tachado":
+            tachado = True
+            trozo = f'<span style="background-color: #E6E6E6"><s>{escape(original)}</s></span>'
+        else:  # etiqueta, pseudonimizado, iniciales
+            nuevo = (a.get("texto_sustitucion") or "").replace("\n", " ") or "█"
+            trozo = (f'<span style="color: #FFFFFF; background-color: #4A4A4A">'
+                     f'&nbsp;{escape(nuevo)}&nbsp;</span>')
+        tramos.append((inicio, fin, trozo))
+        pos = fin
+    return tramos, tachado
+
+
+class _Sustituidor(_Saneador):
+    """Aplica las sustituciones al texto del HTML conservando negritas, tamaños y tablas."""
+
+    def __init__(self, texto: str, anotaciones: list[dict]):
+        super().__init__()
+        self.tramos, self.tachado = _segmentos(texto, anotaciones)
+        self.hechos: set[int] = set()
+
+    def _trozo(self, data: str, inicio: int) -> str:
+        fin = inicio + len(data)
+        salida, i = [], inicio
+        for n, (a, b, marcado) in enumerate(self.tramos):
+            if b <= i:
+                continue
+            if a >= fin:
+                break
+            if a > i:
+                salida.append(escape(data[i - inicio:a - inicio], quote=False))
+                i = a
+            if i < b:
+                if n not in self.hechos:
+                    salida.append(marcado)
+                    self.hechos.add(n)
+                i = min(b, fin)
+        if i < fin:
+            salida.append(escape(data[i - inicio:], quote=False))
+        return "".join(salida)
+
+    def handle_data(self, data):
+        if not self.ignorar:
+            self.html.append(self._trozo(data, self.pos))
+            self.texto.append(data)
+            self.pos += len(data)
+
+
+def aplicar(html_saneado: str, texto: str, anotaciones: list[dict]) -> tuple[str | None, bool]:
+    """HTML con las sustituciones aplicadas y conservando el formato. `None` si el HTML guardado
+    ya no corresponde al texto (mejor plano que sustituir en el sitio equivocado)."""
+    s = _Sustituidor(texto, anotaciones)
+    s.feed(html_saneado)
+    s.close()
+    if "".join(s.texto).rstrip("\n") != texto:
+        return None, False
+    s.html.extend(f"</{t}>" for t in reversed(s.pila))
+    return "".join(s.html), s.tachado
