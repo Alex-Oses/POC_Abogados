@@ -16,7 +16,7 @@ import re
 import unicodedata
 
 PROMPT = "Table Recognition:"
-_NUMERO = re.compile(r"\d[\d.]*,\d+|\d+(?:,\d+)?\s?%|\b\d{3,}\b")
+_NUMERO = re.compile(r"\d{1,2}:\d{2}|\d[\d.]*,\d+|\d+(?:,\d+)?\s?%|\b\d{3,}\b")
 _CELDA = re.compile(r"<(fcel|ecel|lcel|ucel|xcel)>([^<]*)")
 MAX_SALTO = 200  # caracteres máximos entre una celda y la siguiente en el texto
 PARECIDO = 0.8  # las dos pasadas del modelo difieren a veces en una letra («dedicibles»)
@@ -55,11 +55,13 @@ def huella(contenido: str) -> str:
 
 
 def parece_tabla(texto: str) -> bool:
-    """3+ líneas seguidas con 2+ importes, porcentajes o códigos: candidata a tabla (barato)."""
-    seguidas = 0
+    """3+ líneas con 2+ importes, porcentajes, códigos u horarios en una ventana de 6: candidata
+    a tabla. Se miran 6 líneas para no perder las tablas con una celda por línea (etiqueta/valor)."""
+    ventana: list[bool] = []
     for linea in texto.splitlines():
-        seguidas = seguidas + 1 if len(_NUMERO.findall(linea)) >= 2 else 0
-        if seguidas >= 3:
+        ventana.append(len(_NUMERO.findall(linea)) >= 2)
+        ventana = ventana[-6:]
+        if sum(ventana) >= 3:
             return True
     return False
 
