@@ -229,6 +229,7 @@ def leer(png: bytes, temperatura: float = 0, capa: str = "", prompt: str = "OCR:
     return time.time() - inicio, respuesta.get("response", "").strip()
 
 
+CAPA_MIN = 30  # caracteres (sin espacios) de capa de texto para fiarse de ella y no pasar el OCR
 TINTA_MAX = 165  # gris más claro que se considera tinta de la propia cara (0 negro, 255 blanco)
 BLANCA = 0.0005  # fracción de píxeles de tinta por debajo de la cual la página está en blanco
 
@@ -344,6 +345,9 @@ def localizar(png: bytes, pdf: bytes | None, numero: int, texto: str) -> dict | 
             "ancho": round((x1 - x0) * (b - a), 1), "alto": round(max(ys) - min(ys), 1)}
 
 
+_RELLENO = re.compile(r"[\s.·…_]+")
+
+
 def diferencias(a: str, b: str) -> list[dict]:
     """Trozos del primer texto marcando los que no coinciden con la segunda lectura."""
     ta = re.findall(r"\S+\s*", a)
@@ -354,7 +358,8 @@ def diferencias(a: str, b: str) -> list[dict]:
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(a=ka, b=kb).get_opcodes():
         t = "".join(ta[i1:i2])
         otro = "" if tag == "equal" else " ".join(kb[j1:j2])
-        diff = tag != "equal"
+        # Puntos de relleno de un índice («.....25» / «... 25»): cuántos haya no es una duda.
+        diff = tag != "equal" and _RELLENO.sub("", t) != _RELLENO.sub("", otro)
         if unidos and unidos[-1]["diff"] == diff:
             unidos[-1]["t"] += t
             if diff:
@@ -419,7 +424,12 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
             png_ocr, en_blanco = sin_transparencia(pagina["png"])
         except Exception:  # noqa: BLE001 - sin limpieza se lee la imagen tal cual
             log.warning("transparencia_fallo", extra={"detalle": f"pagina {numero}"})
-    if legible and en_blanco:
+    capa = pagina["capa"].replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len("".join(capa.split())) >= CAPA_MIN:
+        # PDF con texto seleccionable: se copia tal cual. Exacto e instantáneo; sin modelo ni
+        # segunda lectura (no hay nada que dudar).
+        texto, legible = capa, True
+    elif legible and en_blanco:
         avisos.append({"tipo": "pagina_en_blanco",
                        "mensaje": "Página en blanco (como mucho, texto del reverso transparentado): no se transcribe"})
     elif legible:  # página mala: el modelo inventaría texto, así que no se lee
