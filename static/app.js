@@ -980,13 +980,21 @@ function Processant() {
     const ok = sts.filter(([, s]) => ['ok', 'v'].includes(s)).length, w = sts.filter(([, s]) => s === 'w').map(([n]) => n), bad = sts.filter(([, s]) => s === 'bad').map(([n]) => n);
     return html`<${Shell} active="safata">
         <h1 aria-live="polite">${d.error && !d.total ? d.name : d.done ? `${t('proc_fi')} · ${d.name}` : `${t('proc_t')} ${done}/${d.total || '…'} · ${d.name}`}</h1>
-        <p className="sub">${t(d.mode === 'double' ? 'm_double' : 'm_single')} · ${t('proc_s2')}</p>
+        <p className="sub">${t(d.mode === 'double' ? 'm_double' : 'm_single')} · ${t('proc_s2')}${done > 0 && !d.done ? ' · ' + t('proc_pages') : ''}</p>
         ${d.error && html`<div className="banner bad row"><div className="sp">Error: ${d.error}</div>
             ${d.id && html`<button type="button" className="btn" onClick=${() => retryDoc(d)}>↻ ${t('q_retry')}</button>`}</div>`}
         <${Queue} docs=${S.docs.filter(x => x.id !== d.id)} />
         ${!(d.error && !d.total) && html`<div className="card"><div className="tiles">
             ${d.total === 0 && !d.done && html`<div className="tile run"><div className="pg"></div><span className="spin" aria-hidden="true"></span> …</div>`}
-            ${range(d.total).map(n => { const p = d.pages[n]; return html`<div key=${n} className=${'tile' + (p && p.status === 'run' ? ' run' : '')}><div className="pg"></div>${t('pag')} ${n}<br />${tileBody(p)}</div>`; })}
+            ${range(d.total).map(n => {
+                const p = d.pages[n], listo = p && p.status === 'done';
+                const cls = 'tile' + (p && p.status === 'run' ? ' run' : '') + (listo ? ' done' : '');
+                const cuerpo = html`<div className="pg"></div>${t('pag')} ${n}<br />${tileBody(p)}`;
+                // Las páginas ya transcritas se abren en revisión aunque el resto siga en el OCR.
+                return listo
+                    ? html`<a key=${n} href="#revisio" className=${cls} title=${t('obrir')} style=${{ textDecoration: 'none', color: 'inherit' }} onClick=${() => setCur(n)}>${cuerpo}</a>`
+                    : html`<div key=${n} className=${cls}>${cuerpo}</div>`;
+            })}
         </div></div>`}
         ${d.error && !d.total && html`<a className="btn" href="#safata">${t('tornar_safata')}</a>`}
         ${d.done && !(d.error && !d.total) && html`<div className="card" style=${{ marginTop: '16px', padding: '16px 18px' }}>
@@ -1024,7 +1032,8 @@ function Revisio() {
             await sendJ(`/documents/${d.id}/pages/${n}`, 'PATCH', { ...pageBody(p), validada: true });
             p.validated = true;
             toast('✓ ' + t('validat'));
-            setCur(nextAttention(d, n) || n);
+            const sig = nextAttention(d, n);  // en proceso, no saltar a una página que aún no está transcrita
+            setCur(sig && (d.pages[sig] || {}).status === 'done' ? sig : n);
         } catch (e) { fail(e); }
     };
     const thumbKey = (e, k) => {
@@ -1037,6 +1046,7 @@ function Revisio() {
     return html`<${Shell} active="safata">
         <div className="card row wrap" style=${{ padding: '10px 14px', marginBottom: '12px' }}>
             <a href="#safata" className="btn">‹ ${t('safata')}</a><b>${d.name}</b><span>(${t('pag')} ${n} ${t('de')} ${d.total})</span>
+            ${RUNNING.includes(d.estado) && html`<a href="#processant" className="btn">${t('proc_t')} →</a>`}
             ${totalW > 0 && chip('w', `! ${t('revisar_n')}: ${totalW} ${t('avisos')}`)}
             <span className="sp"></span>
             <button type="button" className="btn" disabled=${!done || !ed} onClick=${() => reOcr(d, n)}>↻ ${t('retranscriure')}</button>

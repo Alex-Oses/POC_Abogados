@@ -8,6 +8,7 @@
 - `/documents/{id}/stream` deja de depender de `connection`: antes la conexión del pool quedaba retenida todo el OCR.
 - `boot()` pide `/user/me` con tope de 10 s (`AbortSignal.timeout`/`AbortSignal.any`). Si el servidor no contesta, sale un aviso `api_timeout` con botón de reintentar en vez de dejar el logo girando para siempre.
 - Clave nueva `api_timeout` en CA y ES (`static/i18n.js`).
+- Recuperado el acceso a revisar mientras se transcribe: en la vista de progreso, las páginas ya transcritas son enlaces a `#revisio` (y desde ahí se vuelve con «Transcrivint →»). El backend ya admitía editar/validar en `ocr_procesando`; faltaba la navegación. Al validar no salta a una página que aún no está transcrita. Aviso en el subtítulo y `.tile.done` con cursor/mano.
 
 ## Siguiente
 
