@@ -119,3 +119,35 @@ def test_transparencia_del_reverso_no_se_lee():
     assert im.getpixel((300, 750)) == 255  # el reverso desaparece
     assert im.getpixel((300, 115)) == 30  # la tinta real se queda
     assert ocr.sin_transparencia(png(False))[1]  # solo transparencia: página en blanco
+
+
+def test_tabla_alineada_en_columnas_sin_modelo():
+    from app.services import tablas
+
+    texto = ("Se deberá garantizar una atención mínima:\n\n"
+             "Día                      Ventana de servicio normal\n"
+             "Lunes                   8:00 – 15:00, 16:00 – 20:00\n"
+             "Martes                   8:00 – 15:30\n\n"
+             "3.3. Constitución inicial del equipo")
+    t = tablas.detectar(b"", texto, lambda *_: (_ for _ in ()).throw(AssertionError("sin modelo")))
+    assert len(t) == 1 and t[0]["origen"] == "columnas"
+    assert (t[0]["filas"], t[0]["columnas"]) == (3, 2)
+    celdas = {(c["f"], c["c"]): texto[c["inicio"]:c["fin"]] for c in t[0]["celdas"]}
+    assert celdas[(1, 1)] == "8:00 – 15:00, 16:00 – 20:00"
+
+
+def test_puntos_de_relleno_no_son_duda():
+    from app.services import ocr
+
+    d = ocr.diferencias("Objeto del contrato .....25\nAlcance", "Objeto del contrato ... 25\nAlcance")
+    assert not any(s["diff"] for s in d)
+    assert any(s["diff"] for s in ocr.diferencias("Plazo 25 días", "Plazo 26 días"))
+
+def test_pdf_con_texto_seleccionable_no_pasa_por_el_modelo(monkeypatch):
+    from app.services import ocr
+
+    monkeypatch.setattr(ocr, "leer", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sin modelo")))
+    monkeypatch.setattr(ocr, "contraste", lambda png: 200)
+    capa = "Pliego de prescripciones técnicas\r\nObjeto del contrato y alcance del servicio"
+    r = ocr.procesar_pagina({"png": b"x", "capa": capa, "ancho": 10, "alto": 10}, 1, True, None)
+    assert r["texto"] == capa.replace("\r\n", "\n") and r["diferencias"] is None
