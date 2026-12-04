@@ -74,6 +74,40 @@ def test_tabla_del_editor_se_sanea_y_sale_en_el_pdf():
     assert "Antes" in salida and "A" in salida and "C" in salida and "Después" in salida
 
 
+def test_vista_marca_los_offsets_del_texto_con_formato():
+    html, texto = richtext.sanear('<p><b>Hola</b> mundo</p><p>Adiós</p>')
+    assert texto == "Hola mundo\nAdiós"
+    assert richtext.vista(html) == (
+        '<p><b><span data-o="0">Hola</span></b><span data-o="4"> mundo</span></p>'
+        '<p><span data-o="11">Adiós</span></p>')
+
+
+def test_aplicar_conserva_formato_y_no_deja_el_original():
+    html, texto = richtext.sanear('<p><b>Hola</b> mundo</p>')
+    notas = [{"inicio_offset": 0, "fin_offset": 4, "accion_aplicada": "seudonimo",
+              "decision_revisor": "confirmado", "texto_sustitucion": "Persona A"}]
+    nuevo, tachado = richtext.aplicar(html, texto, notas)
+    assert not tachado and "<b>" in nuevo and "Persona A" in nuevo and "Hola" not in nuevo
+    salida = _texto_pdf(export.componer(["plano"], False, {"1": nuevo}))
+    assert "Persona A" in salida and "Hola" not in salida
+
+
+def test_aplicar_en_una_tabla_mantiene_la_rejilla():
+    html, texto = richtext.sanear('<table><tr><td><b>Nombre</b></td><td>Juan</td></tr></table>')
+    assert texto == "Nombre\tJuan"
+    notas = [{"inicio_offset": 7, "fin_offset": 11, "accion_aplicada": "seudonimo",
+              "decision_revisor": "confirmado", "texto_sustitucion": "Persona A"}]
+    nuevo, _ = richtext.aplicar(html, texto, notas)
+    assert "<table>" in nuevo and "<td>" in nuevo and "Persona A" in nuevo and "Juan" not in nuevo
+    salida = _texto_pdf(export.componer(["plano"], False, {"1": nuevo}))
+    assert "Nombre" in salida and "Persona A" in salida
+
+
+def test_aplicar_no_sustituye_si_el_html_ya_no_casa():
+    html, _ = richtext.sanear('<p><b>Hola</b></p>')
+    assert richtext.aplicar(html, "otro texto", []) == (None, False)
+
+
 def test_tabla_del_editor_con_fondo_de_columna():
     from reportlab.lib.styles import ParagraphStyle
 

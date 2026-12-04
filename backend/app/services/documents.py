@@ -334,9 +334,11 @@ def paginas(conexion: Connection, doc: dict) -> list[dict]:
                              {"documento_id": doc["id"], "version_id": doc["v_id"]}).fetchall()
     # Las tablas se detectan en la versión OCR; valen mientras el texto no se haya editado (hash).
     ocr_meta = conexion.execute(
-        "SELECT metadatos_proceso->'paginas' AS p FROM versiones_documento WHERE documento_id = %(d)s "
+        "SELECT metadatos_proceso->'paginas' AS p, metadatos_proceso->'paginas_html' AS h "
+        "FROM versiones_documento WHERE documento_id = %(d)s "
         "AND tipo_version = 'ocr_texto' ORDER BY numero_version DESC LIMIT 1", {"d": doc["id"]}).fetchone()
     ocr_paginas = (ocr_meta or {}).get("p") or {}
+    ocr_html = (ocr_meta or {}).get("h") or {}
     for fila in filas:
         ocr_pag = ocr_paginas.get(str(fila["numero"])) or {}
         todas = ocr_pag.get("tablas") or []
@@ -355,7 +357,12 @@ def paginas(conexion: Connection, doc: dict) -> list[dict]:
             for i, im in enumerate(ocr_pag.get("imagenes") or [])]
         extra = por_pagina.get(str(fila["numero"]), {})
         fila["validada"] = fila["numero"] in validadas
-        fila["html"] = meta.get("paginas_html", {}).get(str(fila["numero"]))
+        # El formato vive en la versión OCR; la anonimizada copia los bloques, no los metadatos.
+        html = ocr_html.get(str(fila["numero"]))
+        fila["html"] = html
+        # `vista` solo la usa la pantalla de anonimización; en transcripción basta el HTML.
+        fila["vista"] = (richtext.vista(html) if html and doc["estado"] in
+                         ("en_revision", "aprobado", "exportado") else None)
         fila["diferencias"] = extra.get("diferencias")
         fila["contraste_bruto"] = extra.get("contraste_bruto", fila["contraste"])
         fila["tiempo"] = extra.get("tiempo")

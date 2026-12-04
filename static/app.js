@@ -1557,7 +1557,9 @@ async function loadAn(id) {
         // Una página puede tener varios bloques de OCR; cada anotación vive en uno (offsets suyos).
         const pages = {}, btext = {};
         pg.items.forEach(p => {
-            pages[p.numero] = (p.bloques || []).map(b => ({ id: b.id, texto: b.texto || '' }));
+            const bloques = p.bloques || [];
+            pages[p.numero] = bloques.map(b => ({ id: b.id, texto: b.texto || '',
+                vista: bloques.length === 1 ? p.vista : null }));
             pages[p.numero].forEach(b => { btext[b.id] = b.texto; });
         });
         const anns = an.items;
@@ -1620,10 +1622,60 @@ function Ent({ a }) {
         aria-label=${!S.original && on ? a.categoria : undefined}
         onClick=${ev => toggleEnt(a, ev.shiftKey)} onMouseEnter=${tip} onMouseLeave=${untip} onFocus=${tip} onBlur=${untip}>${!S.original && on && tagged ? a.texto_sustitucion : a.texto_original}</button>`;
 }
+// Formato del mini Word en el visor de anonimización: el backend ya dejó cada texto en un
+// `<span data-o="N">` con su offset, así que aquí solo se cambian por botones las entidades y se
+// conservan las etiquetas (negritas, tamaños, tablas) sin recalcular posiciones.
+function richParts(b, anns) {
+    const doc = new DOMParser().parseFromString(b.vista, 'text/html');
+    const segs = anns.filter(a => a.bloque_id === b.id).sort((x, y) => x.inicio_offset - y.inicio_offset);
+    const hechos = new Set();
+    const trozo = (texto, ini) => {
+        const out = []; let i = 0;
+        while (i < texto.length) {
+            const abs = ini + i;
+            const a = segs.find(x => abs >= x.inicio_offset && abs < x.fin_offset);
+            if (a) {
+                if (!hechos.has(a.id)) { out.push(html`<${Ent} key=${'e' + a.id} a=${a} />`); hechos.add(a.id); }
+                i++; continue;
+            }
+            let fin = texto.length;
+            for (const x of segs) if (x.inicio_offset > abs) fin = Math.min(fin, x.inicio_offset - ini);
+            out.push(html`<span key=${'t' + abs} data-o=${abs}>${texto.slice(i, fin)}</span>`);
+            i = fin;
+        }
+        return out;
+    };
+    const estilo = s => Object.fromEntries(s.split(';').map(d => {
+        const i = d.indexOf(':');
+        return i < 0 ? null : [d.slice(0, i).trim().replace(/-([a-z])/g, (_, c) => c.toUpperCase()), d.slice(i + 1).trim()];
+    }).filter(Boolean));
+    const attrs = n => {
+        const p = {};
+        for (const a of n.attributes) {
+            if (a.name === 'data-o') continue;
+            if (a.name === 'style') p.style = estilo(a.value);
+            else if (a.name === 'colspan') p.colSpan = a.value;
+            else if (a.name === 'rowspan') p.rowSpan = a.value;
+            else p[a.name] = a.value;
+        }
+        return p;
+    };
+    const conv = (n, k) => {
+        if (n.nodeType === 3) return trozo(n.data, 0); // todo texto va dentro de un span data-o
+        if (n.nodeType !== 1) return null;
+        if (n.tagName === 'BR') return html`<br key=${k} />`;
+        if (n.hasAttribute('data-o') && n.childNodes.length === 1 && n.firstChild.nodeType === 3)
+            return trozo(n.firstChild.data, +n.getAttribute('data-o'));
+        const hijos = [...n.childNodes].map((c, i) => conv(c, k + '-' + i)).filter(Boolean);
+        return React.createElement(n.tagName.toLowerCase(), { key: k, ...attrs(n) }, hijos);
+    };
+    return [...doc.body.childNodes].map((n, i) => conv(n, 'r' + i)).filter(Boolean);
+}
 // Cada bloque de la página se pinta aparte, con sus anotaciones (offsets sobre su propio texto).
 // Los tramos de texto llevan data-o para traducir luego la selección del navegador a offsets.
 function pageParts(n) {
     return (S.an.pages[n] || []).map(b => {
+        if (b.vista) return html`<div key=${b.id} className="blk" data-b=${b.id} data-len=${b.texto.length}>${richParts(b, S.an.anns)}</div>`;
         const out = [];
         let pos = 0;
         S.an.anns.filter(a => a.bloque_id === b.id).sort((x, y) => x.inicio_offset - y.inicio_offset).forEach(a => {
