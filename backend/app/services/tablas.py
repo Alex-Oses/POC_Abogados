@@ -106,13 +106,13 @@ def ubicar(contenido: str, filas: list[list[str]], desde: int = 0) -> dict | Non
     for f, fila in enumerate(filas):
         for c, texto in enumerate(fila):
             if not texto:
-                celdas.append({"f": f, "c": c, "inicio": None, "fin": None})
+                celdas.append({"f": f, "c": c, "texto": "", "inicio": None, "fin": None})
                 continue
             i, fin = _buscar(plano, _plano(texto), pos)
             if i < 0 or (celdas and i - pos > MAX_SALTO):
                 return None
             pos = fin
-            celdas.append({"f": f, "c": c, "inicio": i, "fin": fin})
+            celdas.append({"f": f, "c": c, "texto": texto, "inicio": i, "fin": fin})
     llenas = [x for x in celdas if x["inicio"] is not None]
     if not llenas:
         return None
@@ -166,6 +166,29 @@ def detectar(png: bytes, contenido: str, leer, pdf: bytes | None = None, numero:
     return _encadenar(contenido, bloques_otsl(otsl), "paddleocr-vl")
 
 
+def _filas_de(t: dict) -> list[list[str]]:
+    filas = [["" for _ in range(t["columnas"])] for _ in range(t["filas"])]
+    for c in t.get("celdas") or []:
+        if c["f"] < len(filas) and c["c"] < len(filas[0]):
+            filas[c["f"]][c["c"]] = c.get("texto") or ""
+    return filas
+
+
 def vigentes(tablas: list[dict] | None, contenido: str) -> list[dict]:
-    """Tablas que siguen valiendo: si el texto se editó tras el OCR, la huella no casa."""
-    return [t for t in tablas or [] if t.get("hash_contenido") == huella(contenido)]
+    """Tablas que siguen valiendo. Si el texto se editó, se recolocan las celdas (guardadas en el
+    metadato) en el texto nuevo; las que ya no casan se descartan."""
+    h = huella(contenido)
+    salida = []
+    for t in tablas or []:
+        if t.get("hash_contenido") == h:
+            salida.append(t)
+            continue
+        filas = _filas_de(t)
+        if not any(any(f) for f in filas):
+            continue  # tabla antigua sin texto de celda: no se puede recolocar
+        nuevo = ubicar(contenido, filas)
+        if nuevo:
+            nuevo["origen"] = t.get("origen")
+            nuevo["spans"] = t.get("spans") or []
+            salida.append(nuevo)
+    return salida

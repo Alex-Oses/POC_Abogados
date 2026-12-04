@@ -39,7 +39,12 @@ def test_ubicar_da_tramos_del_texto_original():
         if c["inicio"] is not None:
             assert OCR[c["inicio"]:c["fin"]].strip()  # cada celda es un trozo del texto
     assert OCR[t["rango"]["inicio"]:t["rango"]["fin"]].startswith("Concepto")
-    assert tablas.vigentes([t], OCR) == [t] and tablas.vigentes([t], OCR + " editado") == []
+    assert tablas.vigentes([t], OCR) == [t]
+    # Tras editar el texto, las celdas se recolocan en vez de perder la tabla.
+    editado = "Cabecera añadida\n" + OCR + " editado"
+    [otra] = tablas.vigentes([t], editado)
+    assert otra["hash_contenido"] == tablas.huella(editado)
+    assert editado[otra["rango"]["inicio"]:otra["rango"]["fin"]].startswith("Concepto")
 
 
 def test_ubicar_sin_coincidencia_no_inventa_tabla():

@@ -30,3 +30,24 @@ def test_mantenido_no_tapa_la_siguiente():
 def test_tachar_marca_el_aviso():
     marcado, tachado = marcar("Juan 12345678Z", [_anotacion(5, 14, "tachado")])
     assert tachado and "12345678Z" in marcado  # tachar conserva el texto: solo es para revisar
+
+
+def test_imagen_respeta_el_tamano_ajustado():
+    import base64
+
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import Paragraph
+
+    from app.services import export
+
+    png = base64.b64decode(  # 1×1 transparente: a ReportLab le basta para medir el flowable
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+    estilo = getSampleStyleSheet()["BodyText"]
+    bbox = {"ancho": 2000, "alto": 200}
+
+    def recorte(*_):
+        return png
+
+    grande = export._imagen({"pagina": 1, "bbox": bbox, "ancho_pct": 1.0}, recorte, estilo, 500, Paragraph)
+    pequena = export._imagen({"pagina": 1, "bbox": bbox, "ancho_pct": 0.25}, recorte, estilo, 500, Paragraph)
+    assert pequena.drawWidth < grande.drawWidth / 3

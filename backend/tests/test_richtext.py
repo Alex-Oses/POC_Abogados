@@ -62,3 +62,13 @@ def test_pdf_tachado_avisa():
     pdf = export.componer([marcado], False, tachado=tachado)
     texto = _texto_pdf(pdf)
     assert tachado and export.AVISO_TACHADO in texto and "Juan" in texto
+
+
+def test_tabla_del_editor_se_sanea_y_sale_en_el_pdf():
+    html, texto = richtext.sanear(
+        '<p>Antes</p><table><tbody><tr><td><b>A</b></td><td>B</td></tr>'
+        '<tr><td colspan="2">C</td></tr></tbody></table><p>Después</p><script>x()</script>')
+    assert "<table>" in html and 'colspan="2"' in html and "script" not in html
+    assert texto == "Antes\nA\tB\nC\nDespués"  # celdas con tabulador, filas con salto
+    salida = _texto_pdf(export.componer(["texto plano"], False, {"1": html}))
+    assert "Antes" in salida and "A" in salida and "C" in salida and "Después" in salida
