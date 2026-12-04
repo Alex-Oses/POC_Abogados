@@ -50,6 +50,8 @@ Resto:
 
 ## Hecho
 
+- [x] **Imágenes libres, tablas que no son imágenes y OCR sin el reverso transparentado** (04/12): arrastrar, redimensionar y quitar imágenes en el visor y en el PDF; bordes negros en las tablas; `sin_transparencia` antes del OCR y páginas en blanco sin transcribir · [[2026-12-04-ia-claude-alex]] · @ia-claude-alex
+
 - [x] **Visor tipo Word** (04/12): tablas OCR editables dentro del texto, imágenes en su sitio y tamaño como en el escaneo, y un documento en curso se abre directo en revisión si ya tiene páginas hechas · [[2026-12-04-ia-claude-alex]] · @ia-claude-alex
 
 - [x] Hito **«Entrega lunes 30/11»** (pasado y cerrado): BBDD, backend, frontend, OCR y Presidio en verde, con el detalle en los puntos de abajo; de lo que seguía abierto, el despliegue en el servidor de prueba, la conexión del frontend, yagmail y sharepoint/checkpoint pasaron a **Pendiente** el 04/12.

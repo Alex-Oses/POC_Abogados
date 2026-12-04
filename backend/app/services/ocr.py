@@ -229,6 +229,37 @@ def leer(png: bytes, temperatura: float = 0, capa: str = "", prompt: str = "OCR:
     return time.time() - inicio, respuesta.get("response", "").strip()
 
 
+TINTA_MAX = 165  # gris más claro que se considera tinta de la propia cara (0 negro, 255 blanco)
+BLANCA = 0.0005  # fracción de píxeles de tinta por debajo de la cual la página está en blanco
+
+
+def sin_transparencia(png: bytes) -> tuple[bytes, bool]:
+    """Escaneo sin el texto del reverso que se transparenta: ese texto sale gris claro y el
+    modelo lo leía como si fuera de esta cara. Se blanquea todo lo que es más claro que la
+    tinta real (umbral entre papel y tinta, nunca por encima de TINTA_MAX). Devuelve el PNG
+    limpio y si la página ha quedado en blanco (solo había transparencia o nada)."""
+    from PIL import Image
+
+    im = Image.open(io.BytesIO(png)).convert("L")
+    hist, total = im.histogram(), im.width * im.height
+
+    def percentil(q: float) -> int:
+        acumulado = 0
+        for valor, n in enumerate(hist):
+            acumulado += n
+            if acumulado >= q * total:
+                return valor
+        return 255
+
+    papel, tinta = percentil(0.9), percentil(0.002)
+    corte = min(tinta + 0.55 * (papel - tinta), papel - 60, TINTA_MAX)
+    limpia = im.point(lambda v: 255 if v > corte else v)
+    oscuros = sum(hist[: int(corte) + 1])
+    salida = io.BytesIO()
+    limpia.save(salida, "PNG")
+    return salida.getvalue(), oscuros < BLANCA * total
+
+
 def variante(png: bytes) -> bytes:
     """Misma página preparada de otra forma para la segunda lectura."""
     from PIL import Image, ImageOps
@@ -382,9 +413,18 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
     escaneo = legible and not pagina["capa"].strip()
     if escaneo:
         calentar(pagina["png"])  # en paralelo con el modelo: no frena el flujo
-    if legible:  # página mala: el modelo inventaría texto, así que no se lee
+    png_ocr, en_blanco = pagina["png"], False
+    if escaneo:  # lo que se transparenta del reverso no se lee (con capa de texto no hace falta)
         try:
-            t, texto = leer(pagina["png"], 0, pagina["capa"])
+            png_ocr, en_blanco = sin_transparencia(pagina["png"])
+        except Exception:  # noqa: BLE001 - sin limpieza se lee la imagen tal cual
+            log.warning("transparencia_fallo", extra={"detalle": f"pagina {numero}"})
+    if legible and en_blanco:
+        avisos.append({"tipo": "pagina_en_blanco",
+                       "mensaje": "Página en blanco (como mucho, texto del reverso transparentado): no se transcribe"})
+    elif legible:  # página mala: el modelo inventaría texto, así que no se lee
+        try:
+            t, texto = leer(png_ocr, 0, pagina["capa"])
         except BucleOcr:  # una página así no tumba el documento: queda para revisar
             avisos.append({"tipo": "ocr_bucle", "mensaje": "El modelo no pudo leer esta página (se "
                            "repetía en bucle): transcríbela a mano o vuelve a escanearla"})
@@ -393,7 +433,7 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
             # A-24: la segunda lectura es independiente: otra imagen (más resolución, gris y
             # contraste estirado). Con la misma imagen el modelo repite la lectura palabra a palabra.
             try:
-                t2, texto2 = leer(variante(pagina["png"]), 0.3, pagina["capa"])
+                t2, texto2 = leer(variante(png_ocr), 0.3, pagina["capa"])
                 t += t2
             except BucleOcr:
                 log.warning("ocr_bucle_segunda_lectura", extra={"detalle": f"pagina {numero}"})

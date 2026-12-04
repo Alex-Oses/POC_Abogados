@@ -54,6 +54,19 @@ def _es_texto(caja_texto: str, plano: str) -> bool:
     return m.size >= 0.6 * len(t)
 
 
+MAX_LINEAS = 3  # cajas de texto real dentro de la mancha a partir de las cuales es una tabla
+
+
+def _lineas_dentro(rapid: list, x: float, y: float, w: float, h: float) -> int:
+    """Cajas de texto (ya validadas) cuyo centro cae dentro del rectángulo."""
+    n = 0
+    for caja, _, _ in rapid:
+        cx = sum(p[0] for p in caja) / len(caja)
+        cy = sum(p[1] for p in caja) / len(caja)
+        n += x <= cx <= x + w and y <= cy <= y + h
+    return n
+
+
 def _escaneo(png: bytes, rapid: list, contenido: str) -> tuple[list[dict], list[tuple[str, float]]]:
     import cv2
     import numpy as np
@@ -82,8 +95,10 @@ def _escaneo(png: bytes, rapid: list, contenido: str) -> tuple[list[dict], list[
         total = int(np.count_nonzero(zona))
         if not total or np.count_nonzero(zona & ~rectas) < 0.3 * total:  # casi todo líneas: tabla o marco
             continue
+        if _lineas_dentro(rapid, x, y, w, h) >= MAX_LINEAS:  # tabla o bloque de texto, no foto/firma/sello
+            continue
         cajas.append(_caja(x, y, x + w, y + h))
-    texto = [(t, max(p[1] for p in caja)) for caja, t, _ in rapid]
+    texto =[(t, max(p[1] for p in caja)) for caja, t, _ in rapid]
     return cajas, texto
 
 

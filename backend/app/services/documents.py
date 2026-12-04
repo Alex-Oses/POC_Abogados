@@ -349,7 +349,8 @@ def paginas(conexion: Connection, doc: dict) -> list[dict]:
                   if isinstance(aj.get("i"), int)}
         fila["imagenes"] = [
             {"i": i, "bbox": im["bbox"],
-             "ancho_pct": layout.get(i, {}).get("ancho_pct", 1.0),
+             "w": layout.get(i, {}).get("w"), "x": layout.get(i, {}).get("x"),
+             "borrada": bool(layout.get(i, {}).get("borrada")),
              "offset": layout.get(i, {}).get("offset", im.get("offset", 0))}
             for i, im in enumerate(ocr_pag.get("imagenes") or [])]
         extra = por_pagina.get(str(fila["numero"]), {})
@@ -405,7 +406,7 @@ def _html_set(conexion: Connection, doc: dict, numero: int, html: str | None) ->
 
 
 def _imagenes_set(conexion: Connection, doc: dict, numero: int, imgs: list[dict]) -> None:
-    """Guarda tamaño (ancho_pct) y posición (offset) de las imágenes de una página."""
+    """Guarda tamaño (w), posición (offset, x) y si está borrada cada imagen de una página."""
     actuales = dict((doc["v_meta"] or {}).get("imagenes_layout", {}))
     actuales[str(numero)] = imgs
     conexion.execute(SQL["version_meta_set"], {"id": doc["v_id"], "ruta": ["imagenes_layout"],
@@ -431,12 +432,14 @@ def editar_pagina(conexion: Connection, doc: dict, numero: int, texto: str | Non
         for aj in imagenes[:20]:
             try:
                 i = int(aj.get("i"))
-                pct = min(max(float(aj.get("ancho_pct", 1.0)), 0.15), 1.0)
                 offset = min(max(int(aj.get("offset", 0)), 0), len(contenido))
+                # w: ancho como fracción de la columna de texto; x: margen izquierdo (fracción).
+                w = None if aj.get("w") is None else round(min(max(float(aj["w"]), 0.05), 1.0), 3)
+                x = None if aj.get("x") is None else round(min(max(float(aj["x"]), 0.0), 1.0 - (w or 0.05)), 3)
             except (AttributeError, TypeError, ValueError):
                 continue
             if 0 <= i < 20:
-                ajustes.append({"i": i, "ancho_pct": round(pct, 2), "offset": offset})
+                ajustes.append({"i": i, "offset": offset, "w": w, "x": x, "borrada": aj.get("borrada") is True})
         _imagenes_set(conexion, doc, numero, ajustes)
         detalle["imagenes"] = len(ajustes)
     # Editar (o dar formato) no mejora el OCR: el semáforo se conserva salvo validación explícita.

@@ -96,3 +96,26 @@ def test_semilla_un_usuario_por_rol_solo_en_desarrollo(monkeypatch):
     conexion = Conexion()
     users.sembrar_admin(conexion)
     assert [p["email"] for _, p in conexion.llamadas if "email" in p] == ["admin@icat.local"]
+def test_transparencia_del_reverso_no_se_lee():
+    import io
+
+    from PIL import Image, ImageDraw
+
+    from app.services import ocr
+
+    def png(con_texto: bool) -> bytes:
+        im = Image.new("L", (800, 1000), 245)  # papel
+        d = ImageDraw.Draw(im)
+        d.rectangle((100, 600, 700, 900), fill=200)  # texto del reverso transparentado
+        if con_texto:
+            d.rectangle((100, 100, 500, 130), fill=30)  # tinta de esta cara
+        b = io.BytesIO()
+        im.save(b, "PNG")
+        return b.getvalue()
+
+    limpio, blanca = ocr.sin_transparencia(png(True))
+    im = Image.open(io.BytesIO(limpio))
+    assert not blanca
+    assert im.getpixel((300, 750)) == 255  # el reverso desaparece
+    assert im.getpixel((300, 115)) == 30  # la tinta real se queda
+    assert ocr.sin_transparencia(png(False))[1]  # solo transparencia: página en blanco

@@ -8,7 +8,16 @@
 - Al abrir desde la bandeja un documento que todavía se transcribe, entra directo a revisar la primera página hecha si ya hay alguna; si no, va al progreso.
 - Probado en Docker, en la página 1 del documento de prueba: la imagen sale en su sitio. Tests: `73 passed, 12 skipped`.
 
+- Segunda rama, `fix/imagenes-libres-tablas-transparencia`:
+  - Imágenes libres en la hoja: se arrastran (cae en la línea más cercana y con el margen donde se suelta), se redimensionan desde la esquina y se quitan (✕) o recuperan. En `imagenes_layout` se guardan `w` (ancho como fracción de la columna), `x` (margen) y `borrada`, y el PDF los aplica. Sustituyen a `ancho_pct`.
+  - El detector de imágenes descarta las manchas con 3 o más líneas de texto real dentro (`_lineas_dentro`): eran tablas.
+  - Bordes de las celdas en negro, en el visor y en el PDF.
+  - Texto del reverso transparentado: `ocr.sin_transparencia` blanquea antes del OCR el gris más claro que la tinta (corte ≤ 165). Una página que solo tenía transparencia se marca `pagina_en_blanco` y no se transcribe.
+  - Tests: `77 passed, 12 skipped`.
+
 ## Siguiente
+
+- Ajustar `TINTA_MAX` si algún original con tinta muy clara pierde texto.
 
 - Probar con un PDF que tenga tablas detectadas: no había ninguno.
 - Probar la revisión en tiempo real con un OCR en marcha.

@@ -110,14 +110,16 @@ def paginas_marcadas(conexion: Connection, version_id, bloques_version_id) -> tu
             im = dict(im)
             for aj in layout_de.get(n) or []:
                 if aj.get("i") == idx:
-                    im["ancho_pct"] = aj.get("ancho_pct", 1.0)
+                    im.update(w=aj.get("w"), x=aj.get("x"), borrada=aj.get("borrada"))
                     if aj.get("offset") is not None:
                         im["offset"] = aj["offset"]
                         im["hash_contenido"] = tablas.huella(contenido)
             # Texto editado tras el OCR: el offset ya no vale y la imagen va al final de la página.
             sitio = im["offset"] if im.get("hash_contenido") == tablas.huella(contenido) else len(contenido)
             sitio = min(sitio, len(contenido))
-            cortes.append((sitio, sitio, {"imagen": {"pagina": n, "bbox": im["bbox"]}}))
+            if im.get("borrada"):  # el revisor la quitó
+                continue
+            cortes.append((sitio, sitio, {"imagen": {"pagina": n, "bbox": im["bbox"], "w": im.get("w"), "x": im.get("x")}}))
         elementos: list = []
         pos = 0
         for inicio, fin, elemento in sorted(cortes, key=lambda c: c[0]):
@@ -142,7 +144,7 @@ def _tabla(filas: list[list[str]], estilo, ancho: float, Paragraph, Table, Table
     """Rejilla con cabecera repetida si salta de página. Las celdas ya vienen marcadas."""
     t = Table([[Paragraph(c or "&nbsp;", estilo) for c in f] for f in filas],
               colWidths=[ancho / len(filas[0])] * len(filas[0]), repeatRows=1, hAlign="LEFT")
-    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.5, colors.black),
                            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#EEEEEE")),
                            ("VALIGN", (0, 0), (-1, -1), "TOP")]
                           + [("SPAN", (c0, f), (c1, f)) for f, c0, c1 in spans or []]))
@@ -155,9 +157,18 @@ def _imagen(im: dict, recorte, estilo, ancho: float, Paragraph):
         from reportlab.platypus import Image
         try:
             png = recorte(im["pagina"], im["bbox"])
-            pct = min(max(float(im.get("ancho_pct") or 1.0), 0.15), 1.0)
-            escala = min(ancho * pct / im["bbox"]["ancho"], 220 / im["bbox"]["alto"], 72 / 150)
-            return Image(io.BytesIO(png), im["bbox"]["ancho"] * escala, im["bbox"]["alto"] * escala, hAlign="LEFT")
+            b = im["bbox"]
+            if im.get("w"):  # tamaño y margen que dejó el revisor en el visor (fracciones de la columna)
+                escala = min(ancho * float(im["w"]) / b["ancho"], 640 / b["alto"])
+            else:  # tamaño real del escaneo (150 ppp), con tope para firmas o sellos enormes
+                escala = min(ancho / b["ancho"], 220 / b["alto"], 72 / 150)
+            foto = Image(io.BytesIO(png), b["ancho"] * escala, b["alto"] * escala, hAlign="LEFT")
+            margen = min(float(im.get("x") or 0), 1.0) * ancho
+            if margen > 0.5:
+                from reportlab.platypus import Table
+                foto = Table([[foto]], colWidths=[margen + b["ancho"] * escala], hAlign="LEFT",
+                             style=[("LEFTPADDING", (0, 0), (-1, -1), margen), ("RIGHTPADDING", (0, 0), (-1, -1), 0)])
+            return foto
         except Exception:  # noqa: BLE001 - sin recorte, el rótulo
             log.warning("export_recorte_fallido", extra={"detalle": f"pagina {im['pagina']}"})
     return Paragraph('<font color="#666666" backColor="#EEEEEE">&nbsp;[Imagen]&nbsp;</font>', estilo)
