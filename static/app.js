@@ -647,14 +647,14 @@ function insertAt(el, ini, fin, nodo) {
 function placeExtras(el, d, p) {
     const ops = [];
     if (!p.html) (p.tablas || []).forEach(tb => { if (tb.rango) ops.push([tb.rango.inicio, tb.rango.fin, () => tablaNode(tb)]); });
-    (p.imgs || []).forEach((im, i) => { if (p.ancho) ops.push([im.offset || 0, im.offset || 0, () => imgNode(d, p, im, i)]); });
+    (p.imgs || []).forEach((im, i) => { if (p.ancho && !im.borrada) ops.push([im.offset || 0, im.offset || 0, () => imgNode(d, p, im, i)]); });
     ops.sort((a, b) => b[0] - a[0]).forEach(([a, b, mk]) => insertAt(el, a, b, mk()));
 }
 function rePlaceImgs(d, p) {
     const el = document.getElementById('txt');
     if (!el) return;
     el.querySelectorAll('[data-img]').forEach(x => x.remove());
-    p.imgs.forEach((im, i) => insertAt(el, im.offset || 0, im.offset || 0, imgNode(d, p, im, i)));
+    p.imgs.forEach((im, i) => { if (!im.borrada) insertAt(el, im.offset || 0, im.offset || 0, imgNode(d, p, im, i)); });
 }
 // Texto del editor sin las imágenes (son bloques: innerText les sumaría saltos de línea).
 function plainOf(el) {
@@ -665,37 +665,92 @@ function plainOf(el) {
 }
 
 // Fotos, firmas y sellos detectados: recorte de la imagen de la página (bbox en px de esa imagen).
-// El revisor ajusta tamaño (ancho_pct) y posición (offset); se guarda por página y lo usa el PDF.
+// El revisor la arrastra (offset = línea donde cae, x = margen), la redimensiona desde la esquina (w)
+// o la borra; todo en fracciones de la columna de texto, igual que en el PDF.
 function cortesTexto(p) {
     const txt = p.edit !== undefined ? p.edit : (p.text || '');
-    const cortes = [0, ...Array.from(txt.matchAll(/\n/g), m => m.index + 1), txt.length];
+    const cortes = [0, ...Array.from(txt.matchAll(/\n/g), m => m.index), txt.length];
     return { txt, cortes: [...new Set(cortes)].sort((a, b) => a - b) };
 }
-function moverImagen(p, i, dir) {
-    const { txt, cortes } = cortesTexto(p);
-    const pos = p.imgs[i].offset || 0;
-    const otras = cortes.filter(x => dir < 0 ? x < pos : x > pos);
-    p.imgs[i].offset = dir < 0 ? (otras.length ? Math.max(...otras) : 0)
-                               : (otras.length ? Math.min(...otras) : txt.length);
+// Inverso de domPos: offset en el texto del punto [nodo, índice] del DOM.
+function textOff(el, node, off) {
+    let pos = 0, hit = null;
+    (function walk(n) {
+        const hijos = [...n.childNodes];
+        for (let k = 0; k < hijos.length && hit === null; k++) {
+            const c = hijos[k];
+            if (n === node && k === off) { hit = pos; return; }
+            if (c === node && c.nodeType === 3) { hit = pos + off; return; }
+            if (c.nodeType === 3) { pos += c.data.length; continue; }
+            if (c.nodeType !== 1 || c.dataset.img !== undefined) continue;
+            if (c.dataset.len || c.dataset.wid) {
+                if (c.contains(node)) { hit = pos; return; }
+                pos += c.dataset.len ? +c.dataset.len : c.textContent.length; continue;
+            }
+            walk(c);
+        }
+    })(el);
+    return hit ?? pos;
 }
+// Final de línea más cercano al punto de la hoja donde se suelta la imagen.
+function offsetEnPunto(el, p, x, y) {
+    const pt = document.caretPositionFromPoint ? document.caretPositionFromPoint(x, y) : null;
+    const r = pt ? [pt.offsetNode, pt.offset] : (() => { const g = document.caretRangeFromPoint && document.caretRangeFromPoint(x, y); return g ? [g.startContainer, g.startOffset] : null; })();
+    if (!r || !el.contains(r[0])) return null;
+    const off = textOff(el, r[0], r[1]);
+    const { cortes } = cortesTexto(p);
+    return cortes.reduce((a, c) => (Math.abs(c - off) < Math.abs(a - off) ? c : a), cortes[0]);
+}
+// Ancho y margen por defecto: los del escaneo (fracción de la página).
+const imgW = (p, im) => im.w ?? Math.min(1, im.bbox.ancho / p.ancho);
+const imgX = (p, im) => Math.min(im.x ?? im.bbox.x / p.ancho, 1 - imgW(p, im));
 function saveImagenes(d, p) {
     if (!editable(d)) return;
     clearTimeout(saveTimers['im' + p.n]);
     saveTimers['im' + p.n] = setTimeout(() => {
         sendJ(`/documents/${d.id}/pages/${p.n}`, 'PATCH', {
-            imagenes: p.imgs.map((x, i) => ({ i, ancho_pct: x.ancho_pct, offset: x.offset })),
+            imagenes: p.imgs.map((x, i) => ({ i, offset: x.offset, w: x.w ?? null, x: x.x ?? null, borrada: !!x.borrada })),
         }).catch(fail);
-    }, 600);
+    }, 400);
 }
-// Recorte de la página en el mismo sitio y a la misma escala que en el escaneo (x y ancho en % de la
-// hoja); no editable. El revisor lo agranda/achica o lo sube/baja una línea; se guarda por página.
+function cambiaImg(d, p) { saveImagenes(d, p); rePlaceImgs(d, p); up(); }
+// Arrastre con el puntero: `mover` mueve la imagen entera, `tam` cambia el ancho desde la esquina.
+function arrastre(ev, d, p, im, caja, modo) {
+    if (ev.button !== 0) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const el = document.getElementById('txt'), col = el.getBoundingClientRect(), r0 = caja.getBoundingClientRect();
+    const dx = ev.clientX - r0.left, dy = ev.clientY - r0.top;
+    caja.classList.add('arrastrando');
+    const mueve = e => {
+        if (modo === 'tam') {
+            caja.style.width = Math.max(0.05, Math.min(1 - imgX(p, im), (e.clientX - r0.left) / col.width)) * 100 + '%';
+        } else {
+            caja.style.transform = `translate(${e.clientX - ev.clientX}px, ${e.clientY - ev.clientY}px)`;
+        }
+    };
+    const suelta = e => {
+        removeEventListener('pointermove', mueve); removeEventListener('pointerup', suelta);
+        caja.classList.remove('arrastrando');
+        if (modo === 'tam') {
+            im.w = Math.round(Math.max(0.05, Math.min(1, caja.getBoundingClientRect().width / col.width)) * 1000) / 1000;
+            im.x = Math.min(imgX(p, im), 1 - im.w);
+        } else {
+            caja.style.visibility = 'hidden'; // que el punto de destino no caiga sobre la propia imagen
+            const off = offsetEnPunto(el, p, e.clientX, e.clientY - dy + Math.min(r0.height, 24) / 2);
+            if (off !== null) im.offset = off;
+            im.w = imgW(p, im);
+            im.x = Math.round(Math.max(0, Math.min(1 - im.w, (e.clientX - dx - col.left) / col.width)) * 1000) / 1000;
+        }
+        cambiaImg(d, p);
+    };
+    addEventListener('pointermove', mueve); addEventListener('pointerup', suelta);
+}
 function imgNode(d, p, im, i) {
-    const b = im.bbox, pct = im.ancho_pct || 1, NS = 'http://www.w3.org/2000/svg';
-    const ancho = Math.min(100, (b.ancho / p.ancho) * 100 * pct);
+    const b = im.bbox, NS = 'http://www.w3.org/2000/svg';
     const caja = document.createElement('span');
     caja.dataset.img = i; caja.contentEditable = 'false'; caja.className = 'img-pos';
-    caja.style.width = ancho + '%';
-    caja.style.marginLeft = Math.min((b.x / p.ancho) * 100, 100 - ancho) + '%';
+    caja.style.width = imgW(p, im) * 100 + '%';
+    caja.style.marginLeft = imgX(p, im) * 100 + '%';
     const svg = document.createElementNS(NS, 'svg'), img = document.createElementNS(NS, 'image');
     svg.setAttribute('viewBox', `${b.x} ${b.y} ${b.ancho} ${b.alto}`);
     svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', t('img_det'));
@@ -703,22 +758,32 @@ function imgNode(d, p, im, i) {
     img.setAttribute('width', p.ancho); img.setAttribute('height', p.alto);
     svg.append(img); caja.append(svg);
     if (editable(d)) {
+        caja.title = t('img_mou');
+        caja.onpointerdown = e => arrastre(e, d, p, im, caja, 'mover');
+        const asa = document.createElement('span');
+        asa.className = 'img-asa'; asa.title = t('img_tam');
+        asa.onpointerdown = e => arrastre(e, d, p, im, caja, 'tam');
         const barra = document.createElement('span');
         barra.className = 'img-bar';
         const boton = (txt, et, fn) => {
             const k = document.createElement('button');
             k.type = 'button'; k.textContent = txt; k.title = t(et); k.setAttribute('aria-label', t(et));
-            k.onclick = e => { e.preventDefault(); fn(); saveImagenes(d, p); rePlaceImgs(d, p); };
+            k.onpointerdown = e => e.stopPropagation();
+            k.onclick = e => { e.preventDefault(); fn(); cambiaImg(d, p); };
             barra.append(k);
         };
-        const tam = s => { im.ancho_pct = Math.min(1, Math.max(0.15, Math.round((pct + s) * 100) / 100)); };
-        boton('−', 'img_petit', () => tam(-0.15));
-        boton('+', 'img_gran', () => tam(0.15));
-        boton('↑', 'img_amunt', () => moverImagen(p, i, -1));
-        boton('↓', 'img_avall', () => moverImagen(p, i, 1));
-        caja.append(barra);
+        boton('↺', 'img_orig', () => { delete im.w; delete im.x; im.w = null; im.x = null; });
+        boton('✕', 'img_del', () => { im.borrada = true; });
+        caja.append(barra, asa);
     }
     return caja;
+}
+// Imágenes que el revisor quitó: se pueden recuperar.
+function ImgsBorradas({ d, p }) {
+    const n = (p.imgs || []).filter(x => x.borrada).length;
+    if (!n || !editable(d)) return null;
+    return html`<p className="doc-s tprev">${n} ${t('img_borr')} · <button type="button" className="btn"
+        onClick=${() => { p.imgs.forEach(x => { x.borrada = false; }); cambiaImg(d, p); }}>↺ ${t('img_rest')}</button></p>`;
 }
 
 function TextPane({ d, p }) {
@@ -1259,7 +1324,7 @@ function Revisio() {
                 : st === 'bad' || (p.quality === 'bad' && p.esc) ? html`<div style=${{ padding: '20px' }}><div className="banner bad"><b>✕ ${t('il_t')}</b> (${t('contrast').toLowerCase()} ${p.contrast + ' < 80'})<br />${t('il_s2')}</div>
                     ${p.esc && html`<div className="banner w">${t('marcar_esc')} ✓</div>`}</div>`
                 : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><div className="hoja-wrap"><div className="hoja"
-                    style=${p.ancho && p.alto ? { '--ratio': `${p.ancho} / ${p.alto}` } : undefined}><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${TablasCad} p=${p} /></div></div><//>`}
+                    style=${p.ancho && p.alto ? { '--ratio': `${p.ancho} / ${p.alto}` } : undefined}><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${TablasCad} p=${p} /><${ImgsBorradas} d=${d} p=${p} /></div></div><//>`}
                 ${hl === 'none' && html`<div className="tool foot doc-s">${t('no_capa')}</div>`}
             </div>
         </div>
