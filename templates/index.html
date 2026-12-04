@@ -58,12 +58,19 @@ tr.click{cursor:pointer}.click{cursor:pointer}tr.click:hover td{background:#FAF9
 .tile.done{cursor:pointer}
 .tile.done:hover{border-color:var(--p);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 /* revisión */
-.rev{display:grid;grid-template-columns:120px 1fr 1fr;gap:14px;height:calc(100vh - 210px);min-height:520px;grid-template-rows:minmax(0,1fr)}
+.rev{display:grid;grid-template-columns:120px 1.2fr 1fr;gap:14px;height:calc(100vh - 210px);min-height:520px;grid-template-rows:minmax(0,1fr)}
 .thumbs{overflow:auto;padding:8px}
 .thumb{width:100%;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px;margin-bottom:8px;display:flex;align-items:center;gap:8px;font-size:12px}
 .thumb.on{border:2px solid var(--p);background:var(--p-bg)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none}.dot.ok{background:var(--ok)}.dot.w{background:#E0A100}.dot.bad{background:var(--p)}.dot.v{background:var(--ok);box-shadow:0 0 0 2px var(--ok-bg)}
 .scan{background:#E9E7E3;overflow:auto;display:flex;justify-content:center;padding:18px}
+/* El original ocupa el ancho de su columna y se puede ampliar; el zoom vive en la cabecera del panel. */
+.rev .scan{display:block;padding:0}
+.zbar{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;justify-content:flex-end;padding:6px 10px;background:rgba(233,231,227,.96);border-bottom:1px solid var(--line)}
+.zbar button{border:1px solid var(--line);background:#fff;border-radius:6px;min-width:30px;height:28px;padding:0 8px;font-size:14px;color:var(--t)}
+.zbar .doc-s{min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.rev .scan .pimg{margin:18px auto}
+.rev .scan .pimg img{width:100%}
 .paper{background:#FDFCF9;width:100%;max-width:470px;padding:34px 30px;font:11px/1.6 Arial,sans-serif;color:#333;transform:rotate(-.5deg);box-shadow:0 1px 4px rgba(0,0,0,.2);filter:blur(.25px);background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 1px);background-size:3px 3px}
 .paper.ilegible{filter:blur(1.6px) contrast(.4);opacity:.6}
 .paper h4{font-size:11px;margin:0 0 10px}

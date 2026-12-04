@@ -12,6 +12,7 @@
 - Rama `feat/revisio-ampla-i-full-a4`.
 - `#revisio` usa más ancho: `main:has(.rev)` sube a `min(1760px, 96vw)`.
 - La hoja del visor es A4 (210 mm) y toma la proporción real de la página (`--ratio` con `ancho`/`alto` del OCR); en pantallas estrechas vuelve a ancho completo.
+- Reparto de la revisión: el original pesa más que el editor (`120px 1.2fr 1fr`, el editor queda ~10 % más estrecho) y el original llena su columna. Botones de zoom (−, %, +, 100 %) sobre el original: 50–300 % en pasos de 25, con la cabecera fija al desplazar.
 - Tablas: `richtext` admite `table/thead/tbody/tr/td/th` con `colspan`/`rowspan`, y el texto plano separa celdas con tabulador y filas con salto. El PDF reconstruye las tablas del editor con `richtext.a_flowables` (párrafos + tablas), no dentro de un párrafo.
 - Barra del editor: botón «Insertar tabla» (2×2; las celdas se editan como texto normal).
 - Las tablas detectadas por el OCR ya no se pierden al corregir el texto: cada celda guarda su texto y `tablas.vigentes` recoloca la tabla en el texto nuevo. El visor deja de ocultarlas en cuanto hay edición.
