@@ -17,6 +17,7 @@
 - Las tablas detectadas por el OCR ya no se pierden al corregir el texto: cada celda guarda su texto y `tablas.vigentes` recoloca la tabla en el texto nuevo. El visor deja de ocultarlas en cuanto hay edición.
 - Imágenes: el revisor puede hacerlas más grandes/pequeñas y moverlas arriba/abajo (offset de párrafo). Ajustes en `metadatos_proceso.imagenes_layout` por página; `PATCH /pages/{n}` acepta `imagenes`, y el PDF transcrito aplica tamaño y posición. Sin flujo de texto alrededor.
 - Tests: `test_richtext` cubre tabla saneada + PDF; `test_tablas` cubre la recolocación tras editar; `test_export` cubre el ancho ajustado de la imagen. Suite completa: `73 passed, 12 skipped`.
+- Solo admin: en la bandeja (y en la cola de OCR) aparece un botón «Eliminar» junto a «Reintentar» cuando el documento quedó en `Error de OCR` (`_err`); pide confirmación y llama al `DELETE /documents/{id}` que ya existía (estado `eliminado`, auditoría `DOCUMENTO_ELIMINADO`).
 
 ## Siguiente
 

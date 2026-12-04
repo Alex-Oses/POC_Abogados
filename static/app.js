@@ -210,6 +210,17 @@ async function loadList() {
         S.docs = j.items; up();
     } catch (e) { fail(e); }
 }
+// Solo admin: borra un documento que el OCR dejó en error (va al estado `eliminado`).
+async function borrarDoc(d) {
+    if (!confirm(`${t('del_doc_conf')}\n${d.nombre_original || d.title || ''}`)) return;
+    try {
+        await sendJ(`/documents/${d.id}`, 'DELETE');
+        S.docs = S.docs.filter(x => x.id !== d.id);
+        S.sel.delete(d.id); up();
+        toast('✓ ' + t('del_doc_ok'));
+        loadList();
+    } catch (e) { fail(e); }
+}
 async function loadArxiu() {
     try {
         const q = S.q.trim();
@@ -903,7 +914,11 @@ function QueueInfo({ d, wide }) {
     if (!d || !RUNNING.includes(d.estado)) return null;
     const stop = e => e.stopPropagation();
     const cancel = async e => { stop(e); try { await sendJ(`/documents/${d.id}/cancel`, 'POST'); toast(t('q_cancelat')); } catch (x) { fail(x); } loadList(); };
-    if (d._err) return html`<div className="doc-s">${errText(d._err)} <button type="button" className="btn" onClick=${e => { stop(e); retryDoc(d); }}>↻ ${t('q_retry')}</button></div>`;
+    if (d._err) {
+        const admin = !!(S.user && S.user.roles.includes('admin'));
+        return html`<div className="doc-s">${errText(d._err)} <button type="button" className="btn" onClick=${e => { stop(e); retryDoc(d); }}>↻ ${t('q_retry')}</button>
+            ${admin && html` <button type="button" className="btn" onClick=${e => { stop(e); borrarDoc(d); }}>🗑 ${t('b_del')}</button>`}</div>`;
+    }
     return html`<div className="row" style=${{ gap: '6px', marginTop: '4px' }}>
         ${d.estado === 'ocr_procesando' && html`<progress className=${wide ? 'qbar' : ''} max=${d.num_paginas || 1} value=${d.pages_done || 0} aria-label=${t('transcrivint')}></progress>`}
         ${d.estado === 'pendiente' && html`<button type="button" className="btn" onClick=${cancel}>${t('cancel')}</button>`}
