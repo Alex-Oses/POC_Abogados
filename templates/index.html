@@ -59,12 +59,20 @@ tr.click{cursor:pointer}.click{cursor:pointer}tr.click:hover td{background:#FAF9
 .tile.done:hover{border-color:var(--p);box-shadow:0 1px 3px rgba(0,0,0,.08)}
 /* revisión */
 .rev{display:grid;grid-template-columns:120px minmax(0,var(--a,1.2fr)) 8px minmax(0,var(--b,1fr));gap:14px;height:calc(100vh - 210px);min-height:520px;grid-template-rows:minmax(0,1fr)}
-.rev.nothumbs{grid-template-columns:minmax(0,var(--a,1.2fr)) 8px minmax(0,var(--b,1fr))}
+.rev.nothumbs{grid-template-columns:18px minmax(0,var(--a,1.2fr)) 8px minmax(0,var(--b,1fr))}
 .split{cursor:col-resize;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:4px}
 .split::before{content:"";width:2px;height:100%;background:var(--line);border-radius:2px}
 .split:hover::before,.split:focus-visible::before{background:var(--p);width:3px}
 .split:focus-visible{outline:none}
 .thumbs{overflow:auto;padding:8px}
+.thumbs-wrap{position:relative;display:flex;min-width:0;min-height:0}
+.thumbs-wrap .thumbs{flex:1;min-width:0}
+.thumbs-wrap.off .thumbs{display:none}
+/* Pestaña que sobresale del borde derecho de las miniaturas; al plegarlas queda sola. */
+.thumbs-tab{position:absolute;top:50%;right:-15px;transform:translateY(-50%);z-index:3;width:15px;height:46px;padding:0;border:1px solid var(--line);border-left:0;border-radius:0 6px 6px 0;background:#fff;color:var(--m);cursor:pointer;font:11px/1 Roboto;box-shadow:1px 0 3px rgba(0,0,0,.06)}
+.thumbs-wrap.off .thumbs-tab{right:auto;left:0;border-left:1px solid var(--line)}
+.thumbs-tab:hover,.thumbs-tab:focus-visible{border-color:var(--p);color:var(--p)}
+.thumbs-tab:focus-visible{outline:2px solid var(--f);outline-offset:1px}
 .thumb{width:100%;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px;margin-bottom:8px;display:flex;align-items:center;gap:8px;font-size:12px}
 .thumb.on{border:2px solid var(--p);background:var(--p-bg)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none}.dot.ok{background:var(--ok)}.dot.w{background:#E0A100}.dot.bad{background:var(--p)}.dot.v{background:var(--ok);box-shadow:0 0 0 2px var(--ok-bg)}
@@ -74,6 +82,8 @@ tr.click{cursor:pointer}.click{cursor:pointer}tr.click:hover td{background:#FAF9
 .zbar{position:sticky;top:0;z-index:2;display:flex;gap:6px;align-items:center;justify-content:flex-end;padding:6px 10px;background:rgba(233,231,227,.96);border-bottom:1px solid var(--line)}
 .zbar button{border:1px solid var(--line);background:#fff;border-radius:6px;min-width:30px;height:28px;padding:0 8px;font-size:14px;color:var(--t)}
 .zbar .doc-s{min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.zbar button.pct{background:transparent;border-color:transparent;color:var(--m)}
+.scan:fullscreen{background:#E9E7E3;overflow:auto}
 .rev .scan .pimg{margin:18px auto}
 .rev .scan .pimg img{width:100%}
 .paper{background:#FDFCF9;width:100%;max-width:470px;padding:34px 30px;font:11px/1.6 Arial,sans-serif;color:#333;transform:rotate(-.5deg);box-shadow:0 1px 4px rgba(0,0,0,.2);filter:blur(.25px);background-image:radial-gradient(rgba(0,0,0,.05) 1px,transparent 1px);background-size:3px 3px}
@@ -206,7 +216,7 @@ details[open] summary{margin-bottom:6px}
 .doubt{text-decoration:underline wavy var(--p) 2px;background-color:var(--p-bg);color:var(--p);cursor:pointer;border-radius:2px}
 .invalid{cursor:pointer}
 .doubt:focus,.invalid:focus{outline:2px solid var(--f);outline-offset:1px}
-@media(max-width:900px){header{flex-wrap:wrap;gap:12px}.kpis{grid-template-columns:repeat(2,1fr)}.rev,.rev.nothumbs{grid-template-columns:1fr;height:auto}.split{display:none}.thumbs{display:flex;gap:8px;overflow-x:auto}.thumb{min-width:110px}.grid2,.anon{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
+@media(max-width:900px){header{flex-wrap:wrap;gap:12px}.kpis{grid-template-columns:repeat(2,1fr)}.rev,.rev.nothumbs{grid-template-columns:1fr;height:auto}.split{display:none}.thumbs{display:flex;gap:8px;overflow-x:auto}.thumb{min-width:110px}.thumbs-wrap.off{height:30px}.thumbs-tab{top:0;right:0;transform:none;height:100%;min-height:30px}.grid2,.anon{grid-template-columns:1fr}table{display:block;overflow-x:auto}}
 /* Estado en móvil bajo el título (las columnas quedan fuera de la vista) */
 .mob{display:none;margin-top:4px}
 @media(max-width:900px){.mob{display:block}}

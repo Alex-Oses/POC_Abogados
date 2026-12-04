@@ -28,7 +28,7 @@ curl -s http://127.0.0.1:8010/health                  # {"estado":"ok",...}
 ```
 
 - El script construye la imagen, arranca BD y app, y al final imprime la URL y el `ADMIN_EMAIL`/`ADMIN_PASSWORD`. La siguiente vez, `bash scripts/arrancar_docker.sh --sin-build`.
-- Con `ENTORNO=desarrollo` (lo normal aquí) también se crean **transcriptor@icat.local** y **revisor@icat.local** con la misma contraseña del admin, para probar cada rol sin cambiar de cuenta. El admin conserva los tres roles. En el servidor (`ENTORNO=produccion`) solo existe el admin.
+- Con `ENTORNO=desarrollo` (lo normal aquí) también se crean **transcriptor@icat.local**, **revisor@icat.local** y **trabajador1..4@icat.local** (transcriptor + revisor, sin admin) con la misma contraseña del admin, para probar cada rol sin cambiar de cuenta. El admin conserva los tres roles. En el servidor (`ENTORNO=produccion`) solo existe el admin.
 - Para ver esas cuentas y la contraseña: `bash scripts/usuarios_dev.sh` (lee `backend/.env`; también vale pasando otra ruta: `bash scripts/usuarios_dev.sh /ruta/.env`).
 - A mano es lo mismo: `docker compose up -d --build`.
 - **Sin `--build` no se reconstruye la imagen.** Después de un `git pull`, `docker compose up -d` reutiliza la imagen vieja y el navegador sigue sirviendo el código anterior: hay que pasar `--build --force-recreate`.

@@ -12,8 +12,9 @@ def sembrar_admin(conexion: Connection) -> None:
 
     Lleva los tres roles para poder recorrer el flujo completo sin SSO. El
     arranque vuelve a dejarlo activo y con todos los roles. En `desarrollo`
-    también siembra un usuario por rol con la misma contraseña, para probar
-    cada perfil sin tocar el admin; en `produccion` no se crean.
+    también siembra un usuario por rol y cuatro trabajadores (transcriptor +
+    revisor, sin admin) con la misma contraseña, para probar cada perfil sin
+    tocar el admin; en `produccion` no se crean.
     """
     if not settings.admin_email or not settings.admin_password:
         return
@@ -31,17 +32,21 @@ def sembrar_admin(conexion: Connection) -> None:
     if settings.entorno != "desarrollo":
         return
     dominio = settings.admin_email.rsplit("@", 1)[-1] if "@" in settings.admin_email else "icat.local"
-    for rol, nombre in (("transcriptor", "Transcriptor de desarrollo"),
-                        ("revisor", "Revisor de desarrollo")):
+    cuentas = [("transcriptor", "Transcriptor de desarrollo", ("transcriptor",)),
+               ("revisor", "Revisor de desarrollo", ("revisor",))]
+    cuentas += [(f"trabajador{n}", f"Trabajador {n} de desarrollo",
+                 ("transcriptor", "revisor")) for n in range(1, 5)]
+    for usuario, nombre, roles in cuentas:
         fila = conexion.execute(
             SQL["sembrar_admin"],
             {
-                "email": f"{rol}@{dominio}",
+                "email": f"{usuario}@{dominio}",
                 "nombre": nombre,
                 "password_hash": hash_password(settings.admin_password),
             },
         ).fetchone()
-        conexion.execute(SQL["agregar_rol"], {"id": fila["id"], "rol": rol})
+        for rol in roles:
+            conexion.execute(SQL["agregar_rol"], {"id": fila["id"], "rol": rol})
 
 
 def listar(

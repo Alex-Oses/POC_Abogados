@@ -523,9 +523,74 @@ function fmtCmd(d, p, fn) {
     onTextInput(d, p, el);
 }
 const exec = (c, v) => () => document.execCommand(c, false, v);
-// Tabla 2×2; las celdas se editan como texto normal (Tab salta de celda).
-const insertTable = () => document.execCommand('insertHTML', false,
-    '<table><tbody><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
+// Con texto seleccionado la tabla se construye a partir de él: cada línea es una fila y las
+// columnas salen del espaciado (tabuladores, 2+ espacios, «|» o, si todas las líneas tienen las
+// mismas palabras, espacios simples). Sin selección, una tabla 2×2.
+// Las celdas se editan como texto normal (Tab salta de celda).
+const partir = l => l.includes('\t') ? l.split(/\t+/)
+    : /\s{2,}/.test(l) ? l.split(/\s{2,}/)
+    : l.includes('|') ? l.split(/\s*\|\s*/) : null;
+function insertTable() {
+    const sel = getSelection();
+    const lineas = (sel && sel.rangeCount ? sel.toString() : '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    let filas = lineas.map(partir);
+    if (lineas.length && filas.some(f => !f)) {
+        const porPalabra = lineas.map(l => l.split(/\s+/));
+        const n = porPalabra[0].length;
+        filas = n > 1 && porPalabra.every(f => f.length === n) ? porPalabra : lineas.map(l => [l]);
+    }
+    if (!filas.length) {
+        document.execCommand('insertHTML', false,
+            '<table><tbody><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
+        return;
+    }
+    const columnas = Math.max(...filas.map(f => f.length));
+    const tabla = document.createElement('table'), cuerpo = document.createElement('tbody');
+    for (const celdas of filas) {
+        const tr = document.createElement('tr');
+        for (let i = 0; i < columnas; i++) {
+            const td = document.createElement('td'), texto = (celdas[i] || '').trim();
+            if (texto) td.textContent = texto; else td.append(document.createElement('br'));
+            tr.append(td);
+        }
+        cuerpo.append(tr);
+    }
+    tabla.append(cuerpo);
+    document.execCommand('insertHTML', false, tabla.outerHTML + '<p><br></p>');
+}
+// Tabla donde está el cursor (los controles de columna solo salen con el cursor dentro).
+function tablaActual() {
+    const sel = getSelection();
+    if (!sel || !sel.rangeCount) return null;
+    const n = sel.anchorNode, el = n && (n.nodeType === 1 ? n : n.parentElement);
+    const celda = el && el.closest && el.closest('td,th');
+    const tabla = celda && celda.closest('table');
+    return tabla && document.getElementById('txt')?.contains(tabla) ? { tabla, col: celda.cellIndex } : null;
+}
+// Columnas: se opera sobre la columna del cursor; filas irregulares (colspan) se dejan quietas.
+function colAdd() {
+    const c = tablaActual(); if (!c) return;
+    for (const tr of c.tabla.rows) {
+        const ref = tr.cells[c.col], td = document.createElement(ref && ref.tagName === 'TH' ? 'th' : 'td');
+        td.append(document.createElement('br'));
+        tr.insertBefore(td, tr.cells[c.col + 1] || null);
+    }
+}
+function colDel() {
+    const c = tablaActual(); if (!c || c.tabla.rows[0].cells.length <= 1) return;
+    for (const tr of c.tabla.rows) if (tr.cells[c.col]) tr.deleteCell(c.col);
+}
+const colMove = dir => () => {
+    const c = tablaActual(); if (!c) return;
+    const j = c.col + dir;
+    if (j < 0 || c.tabla.rows.some(tr => !tr.cells[c.col] || !tr.cells[j])) return;
+    const [a, b] = dir > 0 ? [j, c.col] : [c.col, j];
+    for (const tr of c.tabla.rows) tr.insertBefore(tr.cells[a], tr.cells[b]);
+};
+const colBg = color => () => {
+    const c = tablaActual(); if (!c) return;
+    for (const tr of c.tabla.rows) if (tr.cells[c.col]) tr.cells[c.col].style.backgroundColor = color;
+};
 // execCommand fontSize solo admite 1-7: se aplica 7 y se cambia por la medida real.
 const setSize = v => el => {
     document.execCommand('fontSize', false, '7');
@@ -540,8 +605,10 @@ function FmtBar({ d, p, ed }) {
             fmtRange = sel.getRangeAt(0).cloneRange();
             const a = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
             const q = c => { try { return document.queryCommandState(c); } catch (e) { return false; } };
+            const celda = a.closest && a.closest('td,th');
             setSt({ b: q('bold'), i: q('italic'), u: q('underline'), s: q('strikeThrough'),
-                font: font1(document.queryCommandValue('fontName')), size: Math.round(parseFloat(getComputedStyle(a).fontSize)) });
+                font: font1(document.queryCommandValue('fontName')), size: Math.round(parseFloat(getComputedStyle(a).fontSize)),
+                tab: !!celda && !!celda.closest('table') });
         };
         document.addEventListener('selectionchange', on);
         return () => { document.removeEventListener('selectionchange', on); fmtRange = null; };
@@ -580,6 +647,13 @@ function FmtBar({ d, p, ed }) {
             onClick=${() => run(exec('hiliteColor', 'transparent'))}>⌀</button>
         <span className="sep" aria-hidden="true"></span>
         ${btn('▦', 'f_table', insertTable)}
+        ${st.tab ? html`<span key="tsep" className="sep" aria-hidden="true"></span>
+            ${btn('+▥', 'f_col_add', colAdd)}
+            ${btn('−▥', 'f_col_del', colDel)}
+            ${btn('⇠', 'f_col_left', colMove(-1))}
+            ${btn('⇢', 'f_col_right', colMove(1))}
+            <input key="tbg" type="color" aria-label=${t('f_col_bg')} title=${t('f_col_bg')} disabled=${!ed}
+                onChange=${e => run(colBg(e.target.value))} />` : null}
         ${btn('↶', 'f_undo', exec('undo'))}
         ${btn('↷', 'f_redo', exec('redo'))}
         ${btn('⨯', 'f_clear', exec('removeFormat'))}
@@ -1232,6 +1306,12 @@ function Revisio() {
     // La miniatura actual siempre a la vista (con 20+ páginas la columna no cabe entera).
     useEffect(() => { const el = document.querySelector('.thumbs .thumb.on'); if (el) el.scrollIntoView({ block: 'nearest' }); }, [S.cur, S.curDoc && S.curDoc.id]);
     useEffect(() => { const d = S.curDoc; if (d && d.id && d.pages) [S.cur, S.cur + 1].forEach(k => prefetchBoxes(d, d.pages[k])); });
+    // Esc sale de pantalla completa sin pasar por el botón: hay que repintar el estado.
+    useEffect(() => {
+        const on = () => up();
+        document.addEventListener('fullscreenchange', on);
+        return () => document.removeEventListener('fullscreenchange', on);
+    }, []);
     if (!d || !d.total || !d.id) return html`<${NoDoc} />`;
     const n = Math.min(S.cur, d.total), p = d.pages[n] || newPage(n), st = pstate(p), pend = pending(p);
     const totalW = docPages(d).reduce((a, x) => a + pending(x).length, 0), allDone = docAllDone(d);
@@ -1278,11 +1358,18 @@ function Revisio() {
         window.addEventListener('pointerup', fin);
         window.addEventListener('pointercancel', fin);
     };
+    // Pantalla completa del original (el navegador exige un clic; si falla, se queda igual).
+    const full = document.fullscreenElement && document.fullscreenElement.classList.contains('scan');
+    const toggleFull = e => {
+        const el = e.currentTarget.closest('.scan');
+        const p = document.fullscreenElement ? document.exitFullscreen?.() : el && el.requestFullscreen?.();
+        if (p && p.catch) p.catch(() => {});
+    };
     return html`<${Shell} active="safata">
         <div className="card row wrap" style=${{ padding: '10px 14px', marginBottom: '12px' }}>
             <a href="#safata" className="btn">‹ ${t('safata')}</a><b>${d.name}</b><span>(${t('pag')} ${n} ${t('de')} ${d.total})</span>
-            <button type="button" className="btn" aria-expanded=${S.thumbs} aria-controls="rev-thumbs"
-                onClick=${() => { S.thumbs = !S.thumbs; up(); }}>${S.thumbs ? '◀' : '▶'} ${t('th_pag')}</button>
+            <button type="button" className="btn" disabled=${n >= d.total}
+                onClick=${() => setCur(Math.min(d.total, n + 1))}>${t('next_pag')} →</button>
             ${RUNNING.includes(d.estado) && html`<a href="#processant" className="btn">${t('proc_t')} →</a>`}
             ${totalW > 0 && chip('w', `! ${t('revisar_n')}: ${totalW} ${t('avisos')}`)}
             <span className="sp"></span>
@@ -1297,17 +1384,22 @@ function Revisio() {
             <a className="btn" href="#safata">${t('nova')}</a><a className="btn" href="#jg" onClick=${() => { S.jgId = d.id; S.jg = null; }}>${t('comprovar')} →</a>
             <a className="btn pri" href="#anonimitzar">${t('an_t')} →</a></div>`}
         <div className=${'rev' + (S.thumbs ? '' : ' nothumbs')} style=${{ '--a': S.revSplit + 'fr', '--b': (1 - S.revSplit) + 'fr' }}>
-            ${S.thumbs && html`<div className="card thumbs" id="rev-thumbs" role="list" aria-label=${t('th_pag')}>
-                <div className="thumbs-h">${d.total} ${t('pag')} · ${docPages(d).filter(x => x.status === 'done').length} ${t('th_fetes')}</div>
-                ${range(d.total).map(k => { const s = pstate(d.pages[k]); return html`<button key=${k} type="button" data-p=${k} className=${'thumb' + (k === n ? ' on' : '')} aria-current=${k === n ? 'page' : undefined}
-                    onClick=${() => setCur(k)} onKeyDown=${e => thumbKey(e, k)}><span className=${'dot ' + dot(s)}></span>${t('pag')} ${k}${s === 'v' ? ' ✓' : ''}</button>`; })}
-            </div>`}
+            <div className=${'thumbs-wrap' + (S.thumbs ? '' : ' off')}>
+                <button type="button" className="thumbs-tab" aria-expanded=${S.thumbs} aria-controls="rev-thumbs"
+                    aria-label=${t(S.thumbs ? 'th_hide' : 'th_show')} title=${t(S.thumbs ? 'th_hide' : 'th_show')}
+                    onClick=${() => { S.thumbs = !S.thumbs; up(); }}>${S.thumbs ? '◀' : '▶'}</button>
+                <div className="card thumbs" id="rev-thumbs" role="list" aria-label=${t('th_pag')}>
+                    <div className="thumbs-h">${d.total} ${t('pag')} · ${docPages(d).filter(x => x.status === 'done').length} ${t('th_fetes')}</div>
+                    ${range(d.total).map(k => { const s = pstate(d.pages[k]); return html`<button key=${k} type="button" data-p=${k} className=${'thumb' + (k === n ? ' on' : '')} aria-current=${k === n ? 'page' : undefined}
+                        onClick=${() => setCur(k)} onKeyDown=${e => thumbKey(e, k)}><span className=${'dot ' + dot(s)}></span>${t('pag')} ${k}${s === 'v' ? ' ✓' : ''}</button>`; })}
+                </div>
+            </div>
             <div className="scan card">
                 <div className="zbar">
                     <button type="button" aria-label=${t('zoom_out')} title=${t('zoom_out')} onClick=${() => zoom(S.zoom - 0.25)}>−</button>
-                    <span className="doc-s" aria-live="polite">${Math.round(S.zoom * 100)}%</span>
+                    <button type="button" className="doc-s pct" aria-label=${t('zoom_fit')} title=${t('zoom_fit')} onClick=${() => zoom(1)}>${Math.round(S.zoom * 100)}%</button>
                     <button type="button" aria-label=${t('zoom_in')} title=${t('zoom_in')} onClick=${() => zoom(S.zoom + 0.25)}>+</button>
-                    <button type="button" aria-label=${t('zoom_fit')} title=${t('zoom_fit')} onClick=${() => zoom(1)}>⤢</button>
+                    <button type="button" aria-pressed=${!!full} aria-label=${t(full ? 'full_off' : 'full_on')} title=${t(full ? 'full_off' : 'full_on')} onClick=${toggleFull}>⤢</button>
                 </div>
                 <div className=${'pimg' + (hl === 'none' ? ' outline' : hl === 'wait' ? ' wait' : '') + (st === 'bad' ? ' ilegible' : '')}
                     style=${{ width: Math.round(S.zoom * 100) + '%', maxWidth: S.zoom > 1 ? 'none' : '100%' }}>
