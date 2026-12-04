@@ -210,6 +210,17 @@ async function loadList() {
         S.docs = j.items; up();
     } catch (e) { fail(e); }
 }
+// Solo admin: borra un documento que el OCR dejó en error (va al estado `eliminado`).
+async function borrarDoc(d) {
+    if (!confirm(`${t('del_doc_conf')}\n${d.nombre_original || d.title || ''}`)) return;
+    try {
+        await sendJ(`/documents/${d.id}`, 'DELETE');
+        S.docs = S.docs.filter(x => x.id !== d.id);
+        S.sel.delete(d.id); up();
+        toast('✓ ' + t('del_doc_ok'));
+        loadList();
+    } catch (e) { fail(e); }
+}
 async function loadArxiu() {
     try {
         const q = S.q.trim();
@@ -434,7 +445,8 @@ const FONTS = ['Georgia', 'Times New Roman', 'Arial', 'Verdana', 'Courier New', 
 const SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32];
 const COLORS = ['#1F2328', '#B2051B', '#1A5FB4', '#26A269', '#C64600', '#613583'];
 const MARKS = ['#FFF3A3', '#C6F6C6', '#CDE4FF', '#FFD6E0'];
-const TAGS = new Set(['P', 'DIV', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'MARK', 'SPAN', 'FONT']);
+const TAGS = new Set(['P', 'DIV', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'MARK', 'SPAN', 'FONT',
+    'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'CAPTION']);
 const font1 = v => (v || '').split(',')[0].replace(/["']/g, '').trim();
 // Copia solo los estilos permitidos (misma lista que el backend).
 function cleanStyle(src, dst) {
@@ -454,6 +466,12 @@ function cleanNode(n, out) {
         if (!TAGS.has(c.tagName)) { cleanNode(c, out); continue; }
         const e = document.createElement(c.tagName === 'FONT' ? 'span' : c.tagName.toLowerCase());
         cleanStyle(c.style, e.style);
+        if (c.tagName === 'TD' || c.tagName === 'TH') {
+            ['colspan', 'rowspan'].forEach(a => {
+                const v = c.getAttribute(a);
+                if (v && /^\d{1,2}$/.test(v)) e.setAttribute(a, v);
+            });
+        }
         if (c.tagName === 'FONT') {
             if (FONTS.includes(font1(c.getAttribute('face')))) e.style.fontFamily = font1(c.getAttribute('face'));
             if (c.getAttribute('color')) e.style.color = c.getAttribute('color');
@@ -499,6 +517,9 @@ function fmtCmd(d, p, fn) {
     onTextInput(d, p, el);
 }
 const exec = (c, v) => () => document.execCommand(c, false, v);
+// Tabla 2×2; las celdas se editan como texto normal (Tab salta de celda).
+const insertTable = () => document.execCommand('insertHTML', false,
+    '<table><tbody><tr><td><br></td><td><br></td></tr><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
 // execCommand fontSize solo admite 1-7: se aplica 7 y se cambia por la medida real.
 const setSize = v => el => {
     document.execCommand('fontSize', false, '7');
@@ -552,6 +573,7 @@ function FmtBar({ d, p, ed }) {
         <button type="button" className="sw" disabled=${!ed} aria-label=${t('f_none')} title=${t('f_none')} onMouseDown=${keep}
             onClick=${() => run(exec('hiliteColor', 'transparent'))}>⌀</button>
         <span className="sep" aria-hidden="true"></span>
+        ${btn('▦', 'f_table', insertTable)}
         ${btn('↶', 'f_undo', exec('undo'))}
         ${btn('↷', 'f_redo', exec('redo'))}
         ${btn('⨯', 'f_clear', exec('removeFormat'))}
@@ -566,7 +588,6 @@ const celdasFila = (tb, f) => tb.filas[f].flatMap((c, j) => {
     return sp && j > sp[1] ? [] : [[c, j, sp ? sp[2] - sp[1] + 1 : 1]];
 });
 function Tablas({ p }) {
-    if (p.edit !== undefined) return null;
     if ((!p.tablas || !p.tablas.length) && p.tcad) return html`<p className="doc-s tprev">${t('tab_cad')}</p>`;
     if (!p.tablas || !p.tablas.length) return null;
     return html`${p.tablas.map((tb, i) => html`<figure key=${i} className="tprev">
@@ -577,15 +598,49 @@ function Tablas({ p }) {
 }
 
 // Fotos, firmas y sellos detectados: recorte de la imagen de la página (bbox en px de esa imagen).
+// El revisor ajusta tamaño (ancho_pct) y posición (offset); se guarda por página y lo usa el PDF.
+function cortesTexto(p) {
+    const txt = p.edit !== undefined ? p.edit : (p.text || '');
+    const cortes = [0, ...Array.from(txt.matchAll(/\n/g), m => m.index + 1), txt.length];
+    return { txt, cortes: [...new Set(cortes)].sort((a, b) => a - b) };
+}
+function moverImagen(p, i, dir) {
+    const { txt, cortes } = cortesTexto(p);
+    const pos = p.imgs[i].offset || 0;
+    const otras = cortes.filter(x => dir < 0 ? x < pos : x > pos);
+    p.imgs[i].offset = dir < 0 ? (otras.length ? Math.max(...otras) : 0)
+                               : (otras.length ? Math.min(...otras) : txt.length);
+}
+function saveImagenes(d, p) {
+    if (!editable(d)) return;
+    clearTimeout(saveTimers['im' + p.n]);
+    saveTimers['im' + p.n] = setTimeout(() => {
+        sendJ(`/documents/${d.id}/pages/${p.n}`, 'PATCH', {
+            imagenes: p.imgs.map((x, i) => ({ i, ancho_pct: x.ancho_pct, offset: x.offset })),
+        }).catch(fail);
+    }, 600);
+}
 function Imagenes({ d, n, p }) {
     if (!d.id || !p.imgs || !p.imgs.length || !p.ancho) return null;
     const src = `${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`;
+    const ed = editable(d);
+    const ancho = (im, s) => { im.ancho_pct = Math.min(1, Math.max(0.15, Math.round((im.ancho_pct + s) * 100) / 100)); saveImagenes(d, p); up(); };
     // 150 ppp de la imagen → 96 ppp de pantalla (0,64): tamaño real, con tope para firmas o sellos enormes.
-    return html`${p.imgs.map(({ bbox: b }, i) => { const k = Math.min(0.64, 480 / b.ancho, 220 / b.alto); return html`<figure key=${'i' + i} className="tprev timg">
+    return html`${p.imgs.map((im, i) => { const b = im.bbox, pct = im.ancho_pct || 1, k = Math.min(0.64, 480 / b.ancho, 220 / b.alto) * pct; return html`<figure key=${'i' + i} className="tprev timg">
         <figcaption className="doc-s">${t('img_det')} · ${t('img_anon')}</figcaption>
         <svg viewBox=${`${b.x} ${b.y} ${b.ancho} ${b.alto}`} role="img" aria-label=${t('img_det')}
             style=${{ width: Math.round(b.ancho * k) + 'px', height: Math.round(b.alto * k) + 'px', maxWidth: '100%', display: 'block' }}>
             <image href=${src} width=${p.ancho} height=${p.alto} /></svg>
+        ${ed && html`<div className="row" style=${{ gap: '4px', marginTop: '4px' }}>
+            <button type="button" aria-label=${t('img_petit')} title=${t('img_petit')} onClick=${() => ancho(im, -0.15)}>−</button>
+            <span className="doc-s">${Math.round(pct * 100)}%</span>
+            <button type="button" aria-label=${t('img_gran')} title=${t('img_gran')} onClick=${() => ancho(im, 0.15)}>+</button>
+            <span className="sep" aria-hidden="true"></span>
+            <button type="button" aria-label=${t('img_amunt')} title=${t('img_amunt')}
+                onClick=${() => { moverImagen(p, i, -1); saveImagenes(d, p); up(); }}>↑</button>
+            <button type="button" aria-label=${t('img_avall')} title=${t('img_avall')}
+                onClick=${() => { moverImagen(p, i, 1); saveImagenes(d, p); up(); }}>↓</button>
+        </div>`}
     </figure>`; })}`;
 }
 
@@ -859,7 +914,11 @@ function QueueInfo({ d, wide }) {
     if (!d || !RUNNING.includes(d.estado)) return null;
     const stop = e => e.stopPropagation();
     const cancel = async e => { stop(e); try { await sendJ(`/documents/${d.id}/cancel`, 'POST'); toast(t('q_cancelat')); } catch (x) { fail(x); } loadList(); };
-    if (d._err) return html`<div className="doc-s">${errText(d._err)} <button type="button" className="btn" onClick=${e => { stop(e); retryDoc(d); }}>↻ ${t('q_retry')}</button></div>`;
+    if (d._err) {
+        const admin = !!(S.user && S.user.roles.includes('admin'));
+        return html`<div className="doc-s">${errText(d._err)} <button type="button" className="btn" onClick=${e => { stop(e); retryDoc(d); }}>↻ ${t('q_retry')}</button>
+            ${admin && html` <button type="button" className="btn" onClick=${e => { stop(e); borrarDoc(d); }}>🗑 ${t('b_del')}</button>`}</div>`;
+    }
     return html`<div className="row" style=${{ gap: '6px', marginTop: '4px' }}>
         ${d.estado === 'ocr_procesando' && html`<progress className=${wide ? 'qbar' : ''} max=${d.num_paginas || 1} value=${d.pages_done || 0} aria-label=${t('transcrivint')}></progress>`}
         ${d.estado === 'pendiente' && html`<button type="button" className="btn" onClick=${cancel}>${t('cancel')}</button>`}
@@ -1079,7 +1138,8 @@ function Revisio() {
                 ${!done ? html`<div style=${{ padding: '20px' }} className="doc-s">${p.status === 'run' ? html`<span className="spin" aria-hidden="true"></span> ${t('pend_pag')}` : t('en_cua')}</div>`
                 : st === 'bad' || (p.quality === 'bad' && p.esc) ? html`<div style=${{ padding: '20px' }}><div className="banner bad"><b>✕ ${t('il_t')}</b> (${t('contrast').toLowerCase()} ${p.contrast + ' < 80'})<br />${t('il_s2')}</div>
                     ${p.esc && html`<div className="banner w">${t('marcar_esc')} ✓</div>`}</div>`
-                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><div className="hoja-wrap"><div className="hoja"><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><${Imagenes} d=${d} n=${n} p=${p} /></div></div><//>`}
+                : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><div className="hoja-wrap"><div className="hoja"
+                    style=${p.ancho && p.alto ? { '--ratio': `${p.ancho} / ${p.alto}` } : undefined}><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${Tablas} p=${p} /><${Imagenes} d=${d} n=${n} p=${p} /></div></div><//>`}
                 ${hl === 'none' && html`<div className="tool foot doc-s">${t('no_capa')}</div>`}
             </div>
         </div>

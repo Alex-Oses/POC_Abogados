@@ -26,6 +26,8 @@ nav a.on{color:var(--p);background:var(--p-bg)}
 .user{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--m)}
 .avatar{width:32px;height:32px;border-radius:50%;background:var(--p);color:#fff;display:grid;place-items:center;font-weight:700;font-size:12px}
 main{max-width:1280px;margin:0 auto;padding:24px 28px 80px}
+/* Revisión: el visor necesita más ancho (dos columnas de trabajo). */
+main:has(.rev){max-width:min(1760px,96vw)}
 h1{font-size:22px;font-weight:500;margin:0 0 4px}
 .sub{color:var(--m);font-size:13px;margin:0 0 20px}
 .card{background:#fff;border:1px solid var(--line);border-radius:8px}
@@ -159,14 +161,16 @@ details[open] summary{margin-bottom:6px}
 .text:focus{box-shadow:inset 0 0 0 2px var(--p-bg)}
 .tool.foot{border-bottom:0;border-top:1px solid var(--line)}
 .hoja-wrap{flex:1;min-height:0;overflow:auto;background:#e9ecef;padding:20px 16px}
-.hoja{background:#fff;max-width:760px;min-height:100%;margin:0 auto;padding:44px 52px;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 18px rgba(0,0,0,.07);border-radius:2px}
+.hoja{background:#fff;width:210mm;max-width:100%;aspect-ratio:var(--ratio,210/297);box-sizing:border-box;margin:0 auto;padding:20mm;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 18px rgba(0,0,0,.07);border-radius:2px}
 .hoja .text{overflow:visible;flex:none;padding:0;min-height:120px;color:#1b1b1b}
 .hoja .text:focus{box-shadow:none;outline:none}
+.hoja .text table{border-collapse:collapse;margin:8px 0;width:100%;white-space:normal}
+.hoja .text td,.hoja .text th{border:1px solid #999;padding:4px 6px;vertical-align:top;min-width:40px}
 .hoja .tprev{margin:18px 0 0}
 .timg{display:inline-block;margin-right:12px!important;vertical-align:top}
 .timg figcaption{max-width:260px}
 .timg svg{background:#fafafa;border:1px solid var(--line)}
-@media (max-width:900px){.hoja{padding:24px 20px}}
+@media (max-width:900px){.hoja{width:100%;min-height:0;padding:24px 20px}}
 .pimg.wait{animation:hlwait 1s ease-in-out infinite alternate}
 @keyframes hlwait{from{outline:2px dashed transparent;outline-offset:3px}to{outline:2px dashed var(--p);outline-offset:3px}}
 @media (prefers-reduced-motion:reduce){.pimg.wait{animation:none;outline:2px dashed var(--p);outline-offset:3px}}
