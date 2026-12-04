@@ -173,7 +173,8 @@ details[open] summary{margin-bottom:6px}
 .text:focus{box-shadow:inset 0 0 0 2px var(--p-bg)}
 .tool.foot{border-bottom:0;border-top:1px solid var(--line)}
 .hoja-wrap{flex:1;min-height:0;overflow:auto;background:#e9ecef;padding:20px 16px}
-.hoja{background:#fff;width:210mm;max-width:100%;aspect-ratio:var(--ratio,210/297);box-sizing:border-box;margin:0 auto;padding:20mm;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 18px rgba(0,0,0,.07);border-radius:2px}
+/* Ancho A4 fijo: al mover el separador la hoja no se encoge ni refluye; si no cabe, el panel hace scroll. */
+.hoja{background:#fff;width:210mm;aspect-ratio:var(--ratio,210/297);box-sizing:border-box;margin:0 auto;padding:20mm;box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 18px rgba(0,0,0,.07);border-radius:2px}
 .hoja .text{overflow:visible;flex:none;padding:0;min-height:120px;color:#1b1b1b}
 .hoja .text:focus{box-shadow:none;outline:none}
 .hoja .text table{border-collapse:collapse;margin:8px 0;width:100%;white-space:normal}
