@@ -29,7 +29,7 @@ const RE_ID = /\b(?:\d{8}|[XYZ]\d{7})[A-Z]\b|\bES\d{2}(?: ?\d{4}){5}\b/g;
 
 // ---------- estado ----------
 const S = {
-    user: null, booting: true, docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
+    user: null, booting: true, apiErr: '', docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
     hl: null, pop: null, modal: null, toast: '',
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
     anNota: null,
@@ -44,8 +44,20 @@ const remember = id => { try { sessionStorage.setItem('icat_doc', id); } catch (
 
 // ---------- API ----------
 // Cookie HttpOnly `icat_token` (misma origen): no hace falta guardar el token en JS.
+// `timeout` (ms) solo para peticiones que deben contestar ya: si el puerto reenviado está muerto,
+// sin esto el navegador se queda «pensando» hasta que el sistema corta la conexión.
 async function api(path, opts = {}) {
-    const r = await fetch(API + path, { credentials: 'same-origin', ...opts });
+    const { timeout = 0, signal, ...resto } = opts;
+    const senal = timeout ? (signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout)) : signal;
+    let r;
+    try {
+        r = await fetch(API + path, { credentials: 'same-origin', ...resto, ...(senal ? { signal: senal } : {}) });
+    } catch (e) {
+        if (e.name === 'TimeoutError') {
+            const x = new Error(t('api_timeout')); x.code = 'API_TIMEOUT'; throw x;
+        }
+        throw e;
+    }
     if (r.status === 401 && !path.startsWith('/user/login')) { S.user = null; go('#login'); up(); throw new Error(t('sessio_cad')); }
     if (!r.ok) {
         const j = await r.json().catch(() => ({}));
@@ -55,7 +67,7 @@ async function api(path, opts = {}) {
     }
     return r;
 }
-const getJ = async p => (await api(p)).json();
+const getJ = async (p, opts) => (await api(p, opts)).json();
 const sendJ = async (p, method, body, headers = {}) => {
     const r = await api(p, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
     return r.status === 204 ? null : r.json();
@@ -137,16 +149,19 @@ function nextAttention(d, from) {
 // ---------- sesión ----------
 async function boot() {
     try {
-        S.user = await getJ('/user/me');
+        // Con tope: si el servidor no responde, mejor un aviso y botón que el logo girando siempre.
+        S.user = await getJ('/user/me', { timeout: 10000 });
+        S.apiErr = '';
         let id = null;
         try { id = sessionStorage.getItem('icat_doc'); } catch (e) { /* sin storage */ }
         if (id) await loadDoc(id).catch(() => null);
-    } catch (e) { S.user = null; }
+    } catch (e) { S.user = null; if (e.code === 'API_TIMEOUT') S.apiErr = e.message; }
     S.booting = false;
-    if (!S.user) go('#login');
+    if (!S.user && !S.apiErr) go('#login');
     up();
 }
 async function logout() {
+    stopFollow();
     try { await api('/user/logout', { method: 'POST' }); } catch (e) { /* ya caducada */ }
     S.user = null; S.curDoc = null; S.an = null; S.jg = null; S.exp = null;
     try { sessionStorage.removeItem('icat_doc'); } catch (e) { /* sin storage */ }
@@ -230,12 +245,18 @@ async function retryDoc(d) {
     } catch (e) { fail(e); }
 }
 // Reanuda el progreso de un documento en cola o en proceso (tras recargar o al abrirlo desde la safata).
+// Un solo flujo abierto: al abrir otro documento se corta el anterior. Sin esto cada visita dejaba
+// una conexión NDJSON viva y el navegador (6 por origen) se quedaba sin sockets: la app no respondía.
+let followCtl = null;
+function stopFollow() { if (followCtl) { followCtl.abort(); followCtl = null; } }
 function followDoc(d) {
     if (d._follow) return;
+    stopFollow();
+    followCtl = new AbortController();
     d._follow = true; d.done = false;
-    api(`/documents/${d.id}/stream`, { headers: { Accept: 'application/x-ndjson' } })
+    api(`/documents/${d.id}/stream`, { headers: { Accept: 'application/x-ndjson' }, signal: followCtl.signal })
         .then(r => readNd(r, d))
-        .catch(e => { d.error = e.message; })
+        .catch(e => { if (e.name !== 'AbortError') d.error = e.message; })
         .then(() => { d.done = true; d._follow = false; up(); });
 }
 // Varios ficheros: se encolan sin stream (202) y se sigue el progreso desde la safata.
@@ -254,6 +275,7 @@ function startUpload(file) {
     if (!file) return;
     if (!/\.(pdf|png|jpe?g)$/i.test(file.name)) return toast(t('err_pdf'));
     if (file.size > MAX_MB * 1024 * 1024) return toast(t('err_size'));
+    stopFollow();
     const doc = { id: null, name: file.name, mode: S.mode, estado: 'ocr_procesando', total: 0, pages: {}, stats: null, error: '', done: false };
     S.curDoc = doc; S.cur = 1;
     go('#processant'); up();
@@ -1653,6 +1675,9 @@ function App() {
         return () => { removeEventListener('hashchange', onHash); document.removeEventListener('keydown', onKey); document.removeEventListener('click', onDocClick); };
     }, []);
     if (S.booting) return html`<div className="card login"><${Logo} /><p><span className="spin" aria-hidden="true"></span></p></div>`;
+    if (S.apiErr) return html`<div className="card login"><${Logo} />
+        <p style=${{ margin: '22px 0' }}>${S.apiErr}</p>
+        <button className="btn pri wide" onClick=${() => location.reload()}>${t('q_retry')}</button></div>`;
     let r = location.hash.slice(1) || (S.user ? 'safata' : 'login');
     if (r === 'landing') { history.replaceState(null, '', '#safata'); r = 'safata'; } // ruta antigua: la safata es ahora la portada
     if (!VIEWS[r] || !S.user) r = 'login';
