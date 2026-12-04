@@ -47,6 +47,18 @@ def test_ubicar_da_tramos_del_texto_original():
     assert editado[otra["rango"]["inicio"]:otra["rango"]["fin"]].startswith("Concepto")
 
 
+def test_con_tabs_separa_las_celdas_y_recoloca_los_tramos():
+    t = tablas.ubicar(OCR, tablas.filas_otsl(OTSL))
+    texto, [otra] = tablas.con_tabs(OCR, [t])
+    assert "Concepto\tUnidades\tPrecio\tDevengos\tDeducciones" in texto
+    assert "Salario base\t30\t38,00\t1.140,00\t" in texto
+    for c in otra["celdas"]:
+        if c["inicio"] is not None:
+            assert texto[c["inicio"]:c["fin"]] == c["texto"]  # tramos válidos en el texto nuevo
+    assert tablas.vigentes([otra], texto) == [otra]
+    assert "1.140,00" in texto
+
+
 def test_ubicar_sin_coincidencia_no_inventa_tabla():
     assert tablas.ubicar(OCR, [["Concepto", "Importe"], ["Otra cosa", "99,99"]]) is None
 

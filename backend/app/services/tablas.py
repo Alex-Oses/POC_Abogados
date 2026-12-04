@@ -205,6 +205,46 @@ def _filas_de(t: dict) -> list[list[str]]:
     return filas
 
 
+def con_tabs(contenido: str, halladas: list[dict]) -> tuple[str, list[dict]]:
+    """Sustituye el hueco entre celdas por un tabulador y recoloca los tramos en el texto nuevo.
+    Así la tabla de la transcripción se copia en columnas (Excel, Word) sin perder la rejilla."""
+    if not halladas:
+        return contenido, halladas
+    piezas, salida, pos = [], [], 0
+    for t in sorted(halladas, key=lambda x: x["rango"]["inicio"]):
+        ini, fin = t["rango"]["inicio"], t["rango"]["fin"]
+        if ini < pos:  # solapadas: no debería ocurrir, se queda la primera
+            continue
+        piezas.append(contenido[pos:ini])
+        base = sum(len(x) for x in piezas)
+        filas = [["" for _ in range(t["columnas"])] for _ in range(t["filas"])]
+        for c in t["celdas"]:
+            if c["inicio"] is not None:
+                filas[c["f"]][c["c"]] = contenido[c["inicio"]:c["fin"]].strip()
+        celdas, lineas, cursor = [], [], base
+        for f, fila in enumerate(filas):
+            if f:
+                lineas.append("\n")
+                cursor += 1
+            for c, texto in enumerate(fila):
+                if c:
+                    lineas.append("\t")
+                    cursor += 1
+                celdas.append({"f": f, "c": c, "texto": texto,
+                               "inicio": cursor if texto else None,
+                               "fin": cursor + len(texto) if texto else None})
+                lineas.append(texto)
+                cursor += len(texto)
+        piezas.append("".join(lineas))
+        salida.append({**t, "celdas": celdas, "rango": {"inicio": base, "fin": cursor}})
+        pos = fin
+    piezas.append(contenido[pos:])
+    nuevo = "".join(piezas)
+    for t in salida:
+        t["hash_contenido"] = huella(nuevo)
+    return nuevo, salida
+
+
 def vigentes(tablas: list[dict] | None, contenido: str) -> list[dict]:
     """Tablas que siguen valiendo. Si el texto se editó, se recolocan las celdas (guardadas en el
     metadato) en el texto nuevo; las que ya no casan se descartan."""

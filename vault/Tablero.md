@@ -74,6 +74,8 @@ Resto:
 
 - [x] Tabla desde la selección y columnas editables (04/12): «Insertar tabla» con texto seleccionado crea filas/columnas según el espaciado y coloca el texto dentro; con el cursor en una tabla se añaden/borran/mueven columnas y se cambia su fondo, que el PDF también pinta · `static/app.js`, `static/i18n.js`, `backend/app/services/richtext.py` · @ia-opencode-ruben
 
+- [x] Tablas OCR separadas por tabuladores (04/12): al detectar una tabla, la transcripción sustituye el hueco entre celdas por un tabulador y recoloca los tramos, así se copia a Excel en columnas; la rejilla y el PDF siguen funcionando al editar · `backend/app/services/tablas.py`, `backend/app/services/ocr.py`, `backend/tests/test_tablas.py` · @ia-opencode-ruben
+
 - [x] `cpVer` ya no se queda sin aviso (03/12): si el navegador bloquea la pestaña, `open` devuelve `null`; ahora se comprueba antes de usarla y sale el mensaje `cp_perm` · `static/app.js` · @ia-opencode-ruben
 - [x] **#80** mergeado (`310c1b7`): visor con localización aproximada de avisos y sin la guía de la demo · @Alex-Oses
 - [x] IA generativa con Spark AI (03/12): **chat** flotante con Qwen3 32B (`POST /api/v1/chat`, puede preguntar sobre el documento abierto) y, en justicia gratuita, **resumen** del expediente y datos extraídos por Qwen que completan los de las expresiones regulares. Clave en `LLM_API_KEY` de `backend/.env`; sin clave todo sigue como antes · @ia-claude-alex
