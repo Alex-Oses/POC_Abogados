@@ -89,8 +89,10 @@ def test_semilla_un_usuario_por_rol_solo_en_desarrollo(monkeypatch):
     users.sembrar_admin(conexion)
     emails = [p["email"] for _, p in conexion.llamadas if "email" in p]
     roles = [p["rol"] for _, p in conexion.llamadas if "rol" in p]
-    assert emails == ["admin@icat.local", "transcriptor@icat.local", "revisor@icat.local"]
-    assert roles == ["transcriptor", "revisor", "admin", "transcriptor", "revisor"]
+    trabajadores = [f"trabajador{n}@icat.local" for n in range(1, 5)]
+    assert emails == ["admin@icat.local", "transcriptor@icat.local", "revisor@icat.local"] + trabajadores
+    assert roles == (["transcriptor", "revisor", "admin", "transcriptor", "revisor"]
+                     + ["transcriptor", "revisor"] * 4)
 
     monkeypatch.setattr(users.settings, "entorno", "produccion")
     conexion = Conexion()
