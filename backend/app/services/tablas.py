@@ -22,6 +22,34 @@ MAX_SALTO = 200  # caracteres máximos entre una celda y la siguiente en el text
 PARECIDO = 0.8  # las dos pasadas del modelo difieren a veces en una letra («dedicibles»)
 
 
+_COLUMNAS = re.compile(r"\t+| {3,}")
+
+
+def bloques_columnas(texto: str) -> list[dict]:
+    """Tablas que el OCR ya deja alineadas en columnas (tabulador o 3+ espacios entre celdas):
+    3+ líneas seguidas con el mismo número (2+) de celdas. Sin pasada extra del modelo y con el
+    texto exacto de cada celda."""
+    bloques: list[dict] = []
+    actual: list[list[str]] = []
+
+    def cerrar():
+        if len(actual) >= 3:
+            bloques.append({"filas": [list(f) for f in actual]})
+
+    for linea in texto.splitlines():
+        celdas = [c.strip() for c in _COLUMNAS.split(linea.strip())]
+        if len(celdas) < 2 or not all(celdas):
+            cerrar()
+            actual = []
+            continue
+        if actual and len(celdas) != len(actual[0]):
+            cerrar()
+            actual = []
+        actual.append(celdas)
+    cerrar()
+    return bloques
+
+
 def huella(contenido: str) -> str:
     return "sha256:" + hashlib.sha256(contenido.encode()).hexdigest()
 
@@ -160,6 +188,9 @@ def detectar(png: bytes, contenido: str, leer, pdf: bytes | None = None, numero:
             halladas = []
         if halladas:
             return halladas
+    halladas = _encadenar(contenido, bloques_columnas(contenido), "columnas")
+    if halladas:
+        return halladas
     if not parece_tabla(contenido):
         return []
     _, otsl = leer(png, PROMPT)
