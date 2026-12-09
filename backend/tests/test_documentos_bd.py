@@ -194,6 +194,13 @@ def test_flujo_completo(usuario):
                 "ANONIMIZACION_IA", "PDF_EXPORTADO"} <= eventos_aud
         # Quién lo hizo: nombre visible y user-agent en el detalle.
         assert aud and all(a["usuario_id"] == aud[0]["usuario_id"] for a in aud)
+        # Filtro por tipo de evento (varios valores) y paginación.
+        tip = cliente.get("/api/v1/audit", headers=h, params=[
+            ("entidad_id", doc_id), ("eventos", "PDF_EXPORTADO"),
+            ("eventos", "ANONIMIZACION_IA"), ("limit", 1)]).json()
+        assert 0 < len(tip["items"]) <= 1
+        assert {a["evento"] for a in tip["items"]} <= {"PDF_EXPORTADO", "ANONIMIZACION_IA"}
+        assert tip["total"] >= len(tip["items"]) and tip["page"] == 1
         assert aud[0]["usuario_nombre"] == "Flujo" and "user_agent" in aud[0]
         # La IP solo la ve el admin.
         assert "ip_origen" not in aud[0]

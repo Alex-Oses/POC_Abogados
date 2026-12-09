@@ -25,6 +25,7 @@ SELECT a.id, a.evento, a.entidad_tipo, a.entidad_id, a.usuario_id,
  WHERE (%(entidad_tipo)s::text IS NULL OR a.entidad_tipo = %(entidad_tipo)s)
    AND (%(entidad_id)s::uuid IS NULL OR a.entidad_id = %(entidad_id)s)
    AND (%(usuario_id)s::uuid IS NULL OR a.usuario_id = %(usuario_id)s)
+   AND (%(eventos)s::text[] IS NULL OR a.evento = ANY(%(eventos)s))
    AND (%(desde)s::timestamptz IS NULL OR a.creado_en >= %(desde)s)
    AND (%(hasta)s::timestamptz IS NULL OR a.creado_en < %(hasta)s)
  ORDER BY a.id DESC

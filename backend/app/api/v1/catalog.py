@@ -195,7 +195,8 @@ def configurar(clave: str, datos: ConfigIn, request: Request, usuario: dict = De
 
 @router.get("/audit")
 def auditoria(entidad_tipo: str | None = None, entidad_id: UUID | None = None,
-              usuario_id: UUID | None = None, desde: datetime | None = None,
+              usuario_id: UUID | None = None, eventos: list[str] | None = Query(None),
+              desde: datetime | None = None,
               hasta: datetime | None = None, page: int = Query(1, ge=1),
               limit: int = Query(50, ge=1, le=200),
               usuario: dict = Depends(require_role("revisor", "admin")),
@@ -206,7 +207,8 @@ def auditoria(entidad_tipo: str | None = None, entidad_id: UUID | None = None,
         usuario_id = usuario["usuario_id"]
     filas = conexion.execute(SQL["auditoria_listar"], {
         "entidad_tipo": entidad_tipo, "entidad_id": entidad_id, "usuario_id": usuario_id,
-        "desde": desde, "hasta": hasta, "limit": limit, "offset": (page - 1) * limit}).fetchall()
+        "eventos": eventos or None, "desde": desde, "hasta": hasta,
+        "limit": limit, "offset": (page - 1) * limit}).fetchall()
     total = filas[0]["total"] if filas else 0
     for fila in filas:
         fila.pop("total")

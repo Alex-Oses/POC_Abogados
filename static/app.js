@@ -33,7 +33,7 @@ const S = {
     hl: null, pop: null, modal: null, toast: '',
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
     anNota: null, zoom: 1, revSplit: 0.55, thumbs: true,
-    exp: null, audit: [], auditUser: '', auditUsers: [], summary: null, arxiu: [],
+    exp: null, audit: [], auditUser: '', auditUsers: [], auditTotal: 0, auditPage: 0, auditDesde: '', auditHasta: '', auditTipo: '', summary: null, arxiu: [],
 };
 let rerender = () => {};
 const up = () => rerender();
@@ -1888,12 +1888,46 @@ function Anonimitzar() {
 }
 // Código de evento → texto: con traducción si existe; si no, el código en minúsculas y sin guiones bajos.
 const evName = ev => (t('ev_' + ev) === 'ev_' + ev ? ev.toLowerCase().replace(/_/g, ' ') : t('ev_' + ev));
-function AuditCard({ style }) {
+// Filtro por tipo de consulta: cada tipo agrupa los eventos que lo componen.
+const EV_TIPOS = {
+    exportar: ['PDF_EXPORTADO', 'PDF_TRANSCRITO_EXPORTADO'],
+    anonimitzar: ['ANONIMIZACION_IA'],
+    revisio: ['REVISION_ABIERTA', 'REVISION_ASIGNADA', 'REVISION_TOMADA', 'PAGINA_EDITADA',
+        'PAGINA_REESCANEADA', 'ENTIDAD_ANADIDA', 'ENTIDAD_ELIMINADA', 'ENTIDAD_REVISADA',
+        'DOCUMENTO_VISTO_BUENO', 'ORIGINAL_CONSULTADO'],
+    ocr: ['OCR_COMPLETADO', 'OCR_FALLIDO', 'OCR_CANCELADO', 'OCR_REINTENTADO'],
+    documents: ['DOCUMENTO_SUBIDO', 'DOCUMENTO_ELIMINADO', 'DOCUMENTO_REABIERTO'],
+    jg: ['JG_ENVIADO', 'JG_COMPROBADO'],
+    ia: ['IA_CONSULTA'],
+};
+// Consulta de /audit con los filtros activos; 100 eventos por página.
+function auditQs(page) {
+    const q = new URLSearchParams({ limit: '100', page: String(page) });
+    if (S.auditUser) q.set('usuario_id', S.auditUser);
+    if (S.auditDesde) q.set('desde', S.auditDesde + 'T00:00:00');
+    if (S.auditHasta) q.set('hasta', S.auditHasta + 'T23:59:59');
+    (EV_TIPOS[S.auditTipo] || []).forEach(e => q.append('eventos', e));
+    return q.toString();
+}
+let auditSeq = 0; // respuestas viejas de filtros que se cambian rápido no deben pisar la última
+async function cargarAudit(primera) {
+    const page = primera ? 1 : S.auditPage + 1, seq = ++auditSeq;
+    try {
+        const r = await getJ('/audit?' + auditQs(page));
+        if (seq !== auditSeq) return;
+        S.audit = primera ? r.items : S.audit.concat(r.items);
+        S.auditPage = r.page; S.auditTotal = r.total;
+        up();
+    } catch (e) { if (seq === auditSeq) fail(e); }
+}
+function AuditCard({ style, mas }) {
+    const quedan = mas && S.audit.length < S.auditTotal;
     return html`<div className="card" style=${style}><div className="box-h">${t('registre')}</div>
         <div className="audit">${S.audit.length ? S.audit.map(a => html`<button type="button" key=${a.id} className="audit-row" title=${t('audit_veure')}
             onClick=${() => { S.modal = { type: 'audit', a }; up(); }}>
             <span>${hhmm(a.creado_en)}</span><b>${a.usuario_nombre || t('sistema')}</b><span>${evName(a.evento)}</span>
-            <span>${a.detalle && a.detalle.pagina ? t('pag') + ' ' + a.detalle.pagina : ''}</span></button>`) : t('cap')}</div></div>`;
+            <span>${a.detalle && a.detalle.pagina ? t('pag') + ' ' + a.detalle.pagina : ''}</span></button>`) : t('cap')}</div>
+        ${quedan && html`<div className="audit-mas"><button type="button" className="btn" onClick=${mas}>${t('audit_mes')} (${S.auditTotal - S.audit.length})</button></div>`}</div>`;
 }
 function Exportat() {
     const E = S.exp;
@@ -1912,14 +1946,15 @@ function Exportat() {
 function Informes() {
     const admin = !!(S.user && S.user.roles.includes('admin'));
     useEffect(() => {
-        Promise.all([getJ('/reports/summary'), getJ('/audit?limit=200'),
+        Promise.all([getJ('/reports/summary'),
             admin ? getJ('/admin/users?limit=100') : Promise.resolve(null)])
-            .then(([s, a, u]) => { S.summary = s; S.audit = a.items; S.auditUsers = u ? u.items : []; S.auditUser = ''; up(); }).catch(fail);
+            .then(([s, u]) => {
+                S.summary = s; S.auditUsers = u ? u.items : [];
+                S.auditUser = S.auditDesde = S.auditHasta = S.auditTipo = '';
+                up(); cargarAudit(true);
+            }).catch(fail);
     }, []);
-    const filtrar = async v => {
-        S.auditUser = v;
-        try { S.audit = (await getJ('/audit?limit=200' + (v ? '&usuario_id=' + v : ''))).items; up(); } catch (e) { fail(e); }
-    };
+    const filtro = (k, v) => { S[k] = v; cargarAudit(true); };
     const s = S.summary;
     return html`<${Shell} active="informes">
         <h1>${t('inf_t')}</h1><p className="sub">${t('inf_s2')}</p>
@@ -1933,12 +1968,21 @@ function Informes() {
         </div>
         <div className="card row wrap" style=${{ padding: '12px 18px', marginBottom: '16px' }}>${Object.entries(s.documentos_por_estado || {}).map(([k, v]) => html`<span key=${k}>${chip((EST[k] || ['n'])[0], `${t((EST[k] || [0, k])[1])}: ${v}`)}</span>`)}</div>
         <//>`}
-        ${admin && html`<div className="row wrap" style=${{ marginBottom: '12px' }}>
-            <select className="search fsel" aria-label=${t('audit_filtre')} value=${S.auditUser} onChange=${e => filtrar(e.target.value)}>
+        <div className="row wrap audit-filtros" style=${{ marginBottom: '12px' }}>
+            ${admin && html`<select className="search fsel" aria-label=${t('audit_filtre')} value=${S.auditUser} onChange=${e => filtro('auditUser', e.target.value)}>
                 <option value="">${t('audit_filtre')}: ${t('tots')}</option>
                 ${S.auditUsers.map(u => html`<option key=${u.id} value=${u.id}>${`${u.nombre} ${u.apellidos}`.trim() || u.email}</option>`)}
-            </select></div>`}
-        <${AuditCard} />
+            </select>`}
+            <select className="search fsel" aria-label=${t('audit_tipus')} value=${S.auditTipo} onChange=${e => filtro('auditTipo', e.target.value)}>
+                <option value="">${t('audit_tipus')}: ${t('tots')}</option>
+                ${Object.keys(EV_TIPOS).map(k => html`<option key=${k} value=${k}>${t('audit_t_' + k)}</option>`)}
+            </select>
+            <label className="row" style=${{ gap: '6px', fontSize: '13px' }}>${t('audit_desde')}
+                <input type="date" className="search fsel" value=${S.auditDesde} onChange=${e => filtro('auditDesde', e.target.value)} /></label>
+            <label className="row" style=${{ gap: '6px', fontSize: '13px' }}>${t('audit_fins')}
+                <input type="date" className="search fsel" value=${S.auditHasta} onChange=${e => filtro('auditHasta', e.target.value)} /></label>
+        </div>
+        <${AuditCard} mas=${() => cargarAudit(false)} />
     <//>`;
 }
 
