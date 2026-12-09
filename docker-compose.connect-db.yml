@@ -5,8 +5,7 @@
 # Se configura en el .env de la raíz (no se sube al repo):
 #   DATABASE_URL=postgresql://postgres:CLAVE@IP_PRIVADA:5433/icat   # la BD del otro
 #   STORAGE_KEY=<la misma clave que usa quien tiene la BD>           # backend/.env del otro
-#   STORAGE_VOLUME=/srv/icat/storage   # carpeta compartida, fuera del /home de nadie y
-#                                      # escribible por los dos usuarios (chmod 777 en la VM)
+#   STORAGE_VOLUME=/home/ruben/icat-storage   # ruta absoluta del host, con chmod 777
 #   OLLAMA_URL=http://IP_DEL_OLLAMA:11434
 #   APP_PUERTO=8010                    # puerto local; cámbialo si está ocupado
 #
@@ -36,7 +35,7 @@ services:
     ports:
       - "127.0.0.1:${APP_PUERTO:-8010}:8000"
     volumes:
-      # La misma carpeta absoluta que monta quien tiene la BD. Tiene que estar fuera del
-      # /home de la otra persona (p. ej. /srv/icat/storage) y ser escribible por los dos:
-      # los contenedores corren como uid 10001 en daemons distintos.
+      # La misma ruta absoluta del host que monta quien tiene la BD (p. ej. su
+      # /home/ruben/icat-storage). Tiene que ser escribible por los dos: los contenedores
+      # corren como uid 10001 con subuids distintos. Un volumen con nombre no se comparte.
       - ${STORAGE_VOLUME:?Falta STORAGE_VOLUME (ruta compartida)}:/app/storage

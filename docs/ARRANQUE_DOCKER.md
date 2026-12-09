@@ -178,7 +178,9 @@ SharePoint no hace falta para probar la entrada automática: si `SHAREPOINT_*` e
 
 ## Dos frontends en la misma VM: una sola base de datos
 
-Cada usuario tiene su propio daemon de Docker, así que los contenedores **no comparten red**: el `db:5432` de un compose no existe en el otro. Para que dos personas tengan su propio front pero los mismos usuarios, documentos y ficheros, se comparte el PostgreSQL por la **IP privada de la VM** y la carpeta de ficheros por el disco. No se comparte el daemon de Docker ni el `home` de nadie: cada uno clona el repo en su usuario y entra por **VS Code Remote-SSH**.
+Cada usuario tiene su propio daemon de Docker, así que los contenedores **no comparten red**: el `db:5432` de un compose no existe en el otro. Para que dos personas tengan su propio front pero los mismos usuarios, documentos y ficheros, se comparte el PostgreSQL por la **IP privada de la VM** y la carpeta de ficheros por el disco. No se comparte el daemon de Docker; cada uno clona el repo en su usuario y entra por **VS Code Remote-SSH**.
+
+La carpeta compartida puede ser una de Rubén (`~/icat-storage`). No hace falta `sudo` ni `/srv`: basta con dejar que cualquiera **atraviese** su `home` y dar `777` a esa carpeta. Un ACL `u:alex` **no** sirve: el contenedor de Alex no corre como el uid de `alex`, sino con un *subuid* que le asigna su Docker rootless.
 
 ### Quien tiene la base (Rubén)
 
@@ -188,18 +190,17 @@ En el `.env` de la raíz:
 DB_HOST=<IP_PRIVADA_DE_LA_VM>     # hostname -I; no se abre en el firewall/NSG
 DB_PUERTO=5433
 DB_CLAVE=<clave_de_la_bd>
-STORAGE_VOLUME=/srv/icat/storage  # fuera de /home, para que la otra persona llegue
+STORAGE_VOLUME=/home/ruben/icat-storage
 ```
 
 ```bash
-# La carpeta la crea Rubén con sudo; 777 para que el contenedor de Alex escriba.
-sudo mkdir -p /srv/icat/storage
-sudo chown "$USER": /srv/icat/storage
-chmod 777 /srv/icat/storage
+mkdir -p ~/icat-storage
+chmod o+x ~                 # atravesar el home (sin poder listarlo); no hace falta sudo
+chmod 777 ~/icat-storage    # lo leen/escriben los dos contenedores (uids mapeados distintos)
 
 # Solo si ya había ficheros en el volumen antiguo: copiarlos antes de arrancar
 docker volume ls | grep '_icat_storage$'     # nombre real del volumen
-docker run --rm -v NOMBRE_DEL_VOLUMEN:/from -v /srv/icat/storage:/to alpine sh -c 'cp -a /from/. /to/'
+docker run --rm -v NOMBRE_DEL_VOLUMEN:/from -v ~/icat-storage:/to alpine sh -c 'cp -a /from/. /to/'
 
 bash scripts/arrancar_docker.sh
 ```
@@ -208,17 +209,17 @@ Y le pasa a Alex, por un canal privado (no por el repo ni por el chat del proyec
 
 - La `DB_CLAVE` (o directamente `DATABASE_URL=postgresql://postgres:CLAVE@<IP_PRIVADA>:5433/icat`).
 - La `STORAGE_KEY` de su `backend/.env`; sin ella Alex no puede descifrar los ficheros.
-- La ruta `/srv/icat/storage`.
+- La ruta real, p. ej. `/home/ruben/icat-storage`.
 - Su IP privada de la VM.
 
 ### Quien consume la base (Alex)
 
-Alex solo entra por VS Code Remote-SSH con **su** usuario: no tiene permiso para leer el `home` de Rubén. Por eso la carpeta compartida va en `/srv` y los datos se los pasa Rubén. En el `.env` de la raíz de su clon:
+Alex solo entra por VS Code Remote-SSH con **su** usuario: no puede listar el `home` de Rubén, pero sí atravesarlo y montar la carpeta compartida. En el `.env` de la raíz de su clon:
 
 ```bash
 DATABASE_URL=postgresql://postgres:CLAVE@<IP_PRIVADA>:5433/icat
 STORAGE_KEY=<la misma que backend/.env de Rubén>
-STORAGE_VOLUME=/srv/icat/storage
+STORAGE_VOLUME=/home/ruben/icat-storage
 OLLAMA_URL=http://<IP_DEL_OLLAMA>:11434
 APP_PUERTO=8010
 ```
@@ -232,7 +233,7 @@ Ese compose arranca **solo la app** (sin PostgreSQL, sin caddy): no siembra el a
 
 - Los dos ven los mismos usuarios y documentos; lo que sube uno lo ve el otro. Alex entra con un usuario que ya exista en la BD (los que ve Rubén); no se crea uno nuevo.
 - `STORAGE_KEY` tiene que ser **idéntica**: si no, los ficheros cifrados dan `FICHERO_ILEGIBLE`.
-- La carpeta `/srv/icat/storage` debe ser escribible por los dos contenedores (uid 10001 en daemons distintos; por eso `777` en desarrollo). Los ficheros que crea uno quedan legibles para el otro.
+- La carpeta `/home/ruben/icat-storage` debe ser escribible por los dos contenedores (uid 10001 con subuids distintos; por eso `777` en desarrollo). Los ficheros que crea uno quedan legibles para el otro. `chmod o+x` en el home solo permite atravesarlo, no listar su contenido.
 - El 8010 de cada uno es local a su usuario; no chocan aunque los dos usen el mismo número.
 - Si el Docker rootless no deja publicar la BD en la IP privada, revisa `ss -ltn`; como último recurso `DB_HOST=0.0.0.0` con el puerto **cerrado** en el NSG.
 - Nunca se comparte el socket/daemon de Docker: se pisarían volúmenes y proyectos.
