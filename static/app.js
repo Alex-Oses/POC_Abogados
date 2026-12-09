@@ -97,6 +97,7 @@ function setPageData(p, ev) {
         status: 'done', text: txt, diff, time: ev.tiempo, contrast: ev.contraste_bruto ?? ev.contraste,
         quality: ev.estado === 'ilegible' ? 'bad' : 'ok', fixes: {}, edit: undefined,
         validated: !!ev.validada, esc: false, tablas: ev.tablas || [], tcad: ev.tablas_caducadas || 0, imgs: ev.imagenes || [], ancho: ev.ancho, alto: ev.alto, _segs: null, _loc: null, img: Date.now(), html: ev.html || null, fmt: !!ev.html,
+        _undo: [], _redo: [],
     });
     p.ver++;
 }
@@ -381,7 +382,8 @@ function buildText(el, p) {
     }
     if (changed) setTimeout(up);
 }
-function onTextInput(d, p, el, ev) {
+function onTextInput(d, p, el, ev, sinHistorial) {
+    if (!sinHistorial && !histCmd) histGuardar(p, ev && /^format/.test(ev.inputType || '') ? 'cmd' : 'texto');
     if (ev && /^format/.test(ev.inputType || '')) p.fmt = true; // Ctrl+B/I/U nativos
     p.edit = plainOf(el);
     if (p.fmt) p.html = toHtml(el);
@@ -396,6 +398,7 @@ function openWarn(el, p) {
 }
 function applyFix(p, id, val, manual) {
     const tx = document.getElementById('txt');
+    histGuardar(p, 'cmd');
     const el = tx && tx.querySelector(`[data-wid="${id}"]`);
     // El tramo dudoso lleva pegado el espacio o salto de línea siguiente: se conserva al corregir.
     const s = pageSegs(p).find(x => x.id === id), orig = s ? s.t : '';
@@ -512,15 +515,51 @@ function markWarns(el, p) {
     if (changed) setTimeout(up);
 }
 let fmtRange = null; // última selección dentro del texto: los controles de la barra la roban al recibir foco
+// Historial por página para Ctrl+Z / Ctrl+Y: texto, formato, tablas y correcciones de avisos.
+// Se guarda el estado antes de cada cambio; al escribir seguido se agrupa en un solo paso.
+const HIST_MAX = 100;
+let histCmd = false, histUltimo = null;
+const histSnap = p => ({ fmt: !!p.fmt, html: p.html, edit: p.edit, fixes: { ...p.fixes } });
+function histGuardar(p, tipo) {
+    if (tipo === 'texto' && histUltimo && histUltimo.p === p && Date.now() - histUltimo.t < 800) {
+        histUltimo.t = Date.now();
+        return;
+    }
+    (p._undo || (p._undo = [])).push(histSnap(p));
+    if (p._undo.length > HIST_MAX) p._undo.shift();
+    p._redo = [];
+    histUltimo = tipo === 'texto' ? { p, t: Date.now() } : null;
+}
+function undoRedo(d, p, rehacer) {
+    if (!editable(d) || !p) return;
+    const desde = rehacer ? '_redo' : '_undo', hacia = rehacer ? '_undo' : '_redo';
+    if (!p[desde] || !p[desde].length) return;
+    (p[hacia] || (p[hacia] = [])).push(histSnap(p));
+    const s = p[desde].pop();
+    p.fmt = s.fmt; p.html = s.html; p.edit = s.edit; p.fixes = { ...s.fixes };
+    histUltimo = null;
+    const el = document.getElementById('txt');
+    if (el) {
+        buildText(el, p);
+        placeExtras(el, d, p);
+        el.focus();
+        const r = document.createRange(); r.selectNodeContents(el); r.collapse(false);
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
+    saveText(d, p);
+    up();
+}
 function fmtCmd(d, p, fn) {
     const el = document.getElementById('txt');
     if (!el) return;
     el.focus();
     if (fmtRange) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(fmtRange); }
+    histGuardar(p, 'cmd');
     document.execCommand('styleWithCSS', false, true);
-    fn(el);
+    histCmd = true;
+    try { fn(el); } finally { histCmd = false; }
     p.fmt = true;
-    onTextInput(d, p, el);
+    onTextInput(d, p, el, null, true);
 }
 const exec = (c, v) => () => document.execCommand(c, false, v);
 // Con texto seleccionado la tabla se construye a partir de él: cada línea es una fila y las
@@ -615,6 +654,8 @@ function FmtBar({ d, p, ed }) {
     }, []);
     const run = fn => fmtCmd(d, p, fn);
     const keep = e => e.preventDefault(); // que el botón no quite la selección del texto
+    const hbtn = (k, label, rehacer) => html`<button key=${label} type="button" disabled=${!ed} aria-label=${t(label)} title=${t(label)}
+        onMouseDown=${keep} onClick=${() => undoRedo(d, p, rehacer)}>${k}</button>`;
     const btn = (k, label, fn, pressed, style, cls) => html`<button key=${label} type="button" className=${cls} disabled=${!ed} aria-label=${t(label)} title=${t(label)}
         aria-pressed=${pressed} style=${style} onMouseDown=${keep} onClick=${() => run(fn)}>${k}</button>`;
     const sw = (c, label, cmd) => html`<button key=${cmd + c} type="button" className="sw" disabled=${!ed} aria-label=${label + ' ' + c} title=${label + ' ' + c}
@@ -659,8 +700,8 @@ function FmtBar({ d, p, ed }) {
             ${btn('⇢', 'f_col_right', colMove(1))}
             <input key="tbg" type="color" aria-label=${t('f_col_bg')} title=${t('f_col_bg')} disabled=${!ed}
                 onChange=${e => run(colBg(e.target.value))} />` : null}
-        ${btn('↶', 'f_undo', exec('undo'))}
-        ${btn('↷', 'f_redo', exec('redo'))}
+        ${hbtn('↶', 'f_undo', false)}
+        ${hbtn('↷', 'f_redo', true)}
         ${btn('⨯', 'f_clear', exec('removeFormat'))}
     </div>`;
 }
@@ -1991,6 +2032,17 @@ function Modal() {
 const VIEWS = { login: Login, safata: Safata, processant: Processant, revisio: Revisio, jg: JG, anonimitzar: Anonimitzar, exportat: Exportat, arxiu: Arxiu, informes: Informes };
 function onKey(ev) {
     if (ev.key === 'Escape' && (S.pop || S.modal)) { S.pop = null; S.modal = null; up(); return; }
+    const mod = ev.ctrlKey || ev.metaKey;
+    if (mod && !ev.altKey && location.hash === '#revisio' && S.curDoc && !S.modal) {
+        const k = (ev.key || '').toLowerCase(), objetivo = ev.target;
+        const tag = objetivo && objetivo.tagName ? objetivo.tagName.toUpperCase() : '';
+        const escribiendo = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || (objetivo && objetivo.isContentEditable && !objetivo.closest('#txt'));
+        if ((k === 'z' || k === 'y') && !escribiendo) {
+            ev.preventDefault();
+            undoRedo(S.curDoc, S.curDoc.pages[S.cur], k === 'y' || ev.shiftKey);
+            return;
+        }
+    }
     if (ev.ctrlKey && ev.key === 'ArrowRight' && location.hash === '#revisio' && S.curDoc) {
         ev.preventDefault();
         const w = document.querySelector('#txt .doubt, #txt .invalid'), p = S.curDoc.pages[S.cur];
