@@ -1966,7 +1966,8 @@ function Modal() {
                 <button type="button" className="btn pri" onClick=${() => { close(); navigator.clipboard.writeText(txt).then(() => toast('✓ ' + t('req_copiat')), () => toast(t('req_nocopia'))); }}>${t('copiar')}</button></div>`;
     } else if (M.type === 'audit') {
         const a = M.a, fila = (l, v) => html`<span>${l}</span><b style=${{ wordBreak: 'break-word' }}>${v}</b>`;
-        body = html`<h2>${evName(a.evento)}</h2>
+        body = html`<div className="row wrap" style=${{ alignItems: 'flex-start' }}><h2 style=${{ margin: 0 }}>${evName(a.evento)}</h2><span className="sp"></span>
+                <button type="button" className="btn" onClick=${close}>${t('tancar')}</button></div>
             <div className="kv" style=${{ padding: 0 }}>
                 ${fila(t('audit_u'), a.usuario_nombre || a.usuario_id || t('sistema'))}
                 ${fila(t('audit_data'), hhmm(a.creado_en))}
@@ -1974,8 +1975,7 @@ function Modal() {
                 ${a.ip_origen && fila(t('audit_ip'), a.ip_origen)}${fila(t('audit_ua'), a.user_agent || '—')}
             </div>
             <div className="box-h" style=${{ padding: '10px 0 4px' }}>${t('audit_det')}</div>
-            <pre style=${{ maxHeight: '40vh', overflow: 'auto', background: 'var(--bg)', padding: '10px', borderRadius: '6px', fontSize: '12px' }}>${a.detalle ? JSON.stringify(a.detalle, null, 2) : '—'}</pre>
-            <div className="row" style=${{ marginTop: '14px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('tancar')}</button></div>`;
+            <pre style=${{ maxHeight: '40vh', overflow: 'auto', background: 'var(--bg)', padding: '10px', borderRadius: '6px', fontSize: '12px' }}>${a.detalle ? JSON.stringify(a.detalle, null, 2) : '—'}</pre>`;
     } else {
         const pend = S.an ? S.an.anns.filter(a => !a.decision_revisor).length : 0;
         body = html`<h2>${t('conf_t')}</h2><p>${t('conf_1')}</p>

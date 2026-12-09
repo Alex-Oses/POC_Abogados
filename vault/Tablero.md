@@ -50,6 +50,8 @@ Resto:
 
 ## Hecho
 
+- [x] **Modal de registro que no cabe en pantalla** (09/12): el botón «Tancar» pasa a la cabecera y todos los modales se limitan al alto de la ventana con scroll interno; ya no se pierde el cierre con logs largos ni a 125-150 % de zoom · `templates/index.html`, `static/app.js` · [[2026-12-09-ia-opencode-ruben]] · @ia-opencode-ruben
+
 - [x] **Imágenes libres, tablas que no son imágenes y OCR sin el reverso transparentado** (04/12): arrastrar, redimensionar y quitar imágenes en el visor y en el PDF; bordes negros en las tablas; `sin_transparencia` antes del OCR y páginas en blanco sin transcribir · [[2026-12-04-ia-claude-alex]] · @ia-claude-alex
 
 - [x] **Visor tipo Word** (04/12): tablas OCR editables dentro del texto, imágenes en su sitio y tamaño como en el escaneo, y un documento en curso se abre directo en revisión si ya tiene páginas hechas · [[2026-12-04-ia-claude-alex]] · @ia-claude-alex
