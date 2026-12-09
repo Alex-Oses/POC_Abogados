@@ -91,12 +91,62 @@ def _tramos(lineas: list[str]) -> list[list[str]]:
     return tramos
 
 
+def _partir_celda(linea: str) -> list[str] | None:
+    """«≡ Congruente con» → [«≡», «Congruente con»]: corta en el primer espacio fuera de
+    paréntesis, solo si el prefijo es corto. None si no hay dónde partir."""
+    fondo = 0
+    for i, c in enumerate(linea):
+        if c in "([{":
+            fondo += 1
+        elif c in ")]}":
+            fondo = max(0, fondo - 1)
+        elif c == " " and not fondo:
+            if i <= 15 and linea[i + 1:].strip():
+                return [linea[:i], linea[i + 1:].strip()]
+            return None
+    return None
+
+
+def _filas_por_tramos(tramos: list[list[str]]) -> list[list[str]] | None:
+    """Tabla con un enter entre columnas y una línea en blanco entre filas: cada tramo es una
+    fila. El número de columnas sale del tramo más ancho; si una fila trae una celda pegada a la
+    anterior (el OCR une dos celdas cortas en la misma línea), se parte por la etiqueta corta."""
+    if not 4 <= len(tramos) <= 200:
+        return None
+    cols = max(len(t) for t in tramos)
+    if not 2 <= cols <= 5:
+        return None
+    if sum(1 for t in tramos if len(t) in (cols, cols - 1)) < 4:
+        return None
+    if sum(1 for t in tramos if len(t[-1].split()) >= 8) < 3:  # columna de prosa
+        return None
+    if sum(1 for t in tramos if len(t[0].split()) <= 5) < 4:  # primera columna corta
+        return None
+    filas = []
+    for t in tramos:
+        fila = list(t)
+        if len(t) == cols - 1:
+            partes = _partir_celda(t[0])
+            if not partes:
+                return None
+            fila = partes + t[1:]
+        if len(fila) != cols:
+            return None
+        filas.append(fila)
+    return filas
+
+
 def rejilla(texto: str) -> list[dict]:
     """Tablas que el OCR aplana con una celda por línea (un enter entre columnas): infiere el
     número de columnas por el patrón de cifras (cada fila son N líneas seguidas) en vez de
-    suponer 2. Cubre lo que el OTSL devuelve en una sola columna."""
+    suponer 2. Cubre lo que el OTSL devuelve en una sola columna. Antes, una tabla con las filas
+    separadas por una línea en blanco: cada tramo es una fila."""
+    tramos = _tramos([l.strip() for l in texto.splitlines()])
+    filas = _filas_por_tramos(tramos)
+    if filas:
+        return [{"filas": filas}]
     bloques: list[dict] = []
-    for tramo in _tramos([l.strip() for l in texto.splitlines()]):
+    for tramo in tramos:
         n = len(tramo)
         mejor: tuple[int, list[list[str]]] | None = None
         for p in range(2, min(6, n) + 1):
