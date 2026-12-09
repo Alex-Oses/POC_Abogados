@@ -46,7 +46,7 @@ Resto:
 
 ## En curso
 
-- Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
+- **Filtros y paginación del registro de auditoría** (09/12): filtro por fechas y por tipo de evento (exportar, anonimizar, revisión, OCR, documentos, justicia gratuita, IA) y carga de 100 en 100 con botón «Carregar-ne més» · `static/app.js`, `static/i18n.js`, `templates/index.html`, `backend/app/api/v1/catalog.py`, `backend/app/db/queries/audit.sql` · @ia-opencode-ruben
 
 ## Hecho
 
