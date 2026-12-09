@@ -41,6 +41,13 @@ fi
 # Carpeta personal: la app corre como uid 10001 y tiene que poder mover y escribir ahí.
 mkdir -p "${CARPETA_ENTRADA_HOST:-./entrada}" && chmod 777 "${CARPETA_ENTRADA_HOST:-./entrada}"
 
+# Ficheros compartidos: si STORAGE_VOLUME es una ruta (no un volumen de Docker), la app
+# (uid 10001) tiene que poder escribir. Con el Docker de otra persona se monta la misma ruta.
+STORAGE="${STORAGE_VOLUME:-$(del_env STORAGE_VOLUME)}"
+case "$STORAGE" in
+  /*) mkdir -p "$STORAGE" 2>/dev/null; chmod 777 "$STORAGE" 2>/dev/null || true ;;
+esac
+
 # OCR: dentro del contenedor 127.0.0.1 es el propio contenedor, no la máquina, así que
 # hay que darle la IP privada donde escucha el Ollama ya instalado. Se anota en el .env
 # de la raíz (OLLAMA_URL_DOCKER) para no tocarlo nunca más.

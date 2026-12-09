@@ -1,0 +1,41 @@
+# App de desarrollo conectada a la BD de otra persona: sin PostgreSQL propio, sin caddy.
+# Sirve para que dos usuarios de la misma VM tengan su propio front (cada uno compila el
+# suyo) pero compartan usuarios, documentos y ficheros.
+#
+# Se configura en el .env de la raíz (no se sube al repo):
+#   DATABASE_URL=postgresql://postgres:CLAVE@IP_PRIVADA:5433/icat   # la BD del otro
+#   STORAGE_KEY=<la misma clave que usa quien tiene la BD>           # backend/.env del otro
+#   STORAGE_VOLUME=/home/ruben/icat-storage   # ruta absoluta del host, con chmod 777
+#   OLLAMA_URL=http://IP_DEL_OLLAMA:11434
+#   APP_PUERTO=8010                    # puerto local; cámbialo si está ocupado
+#
+#   docker compose -f docker-compose.connect-db.yml up -d --build
+#   (y el puerto APP_PUERTO se reenvía desde VS Code)
+name: icat-connect-db
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      # Sin ADMIN_EMAIL/ADMIN_PASSWORD a propósito: la cuenta ya existe en la BD compartida y
+      # sembrar_admin cambiaría su contraseña al arrancar.
+      ENTORNO: desarrollo
+      DATABASE_URL: ${DATABASE_URL:?Falta DATABASE_URL (la BD del otro)}
+      STORAGE_KEY: ${STORAGE_KEY:?Falta STORAGE_KEY (la clave de quien tiene la BD)}
+      STORAGE_DIR: /app/storage
+      OLLAMA_URL: ${OLLAMA_URL:-http://10.0.0.4:11434}
+      OCR_MODEL: ${OCR_MODEL:-hf.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF:latest}
+      LLM_URL: ${LLM_URL:-https://www.vidalibarraquer.cat/ia/api/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen32}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_TIMEOUT_SEG: ${LLM_TIMEOUT_SEG:-300}
+    ports:
+      - "127.0.0.1:${APP_PUERTO:-8010}:8000"
+    volumes:
+      # La misma ruta absoluta del host que monta quien tiene la BD (p. ej. su
+      # /home/ruben/icat-storage). Tiene que ser escribible por los dos: los contenedores
+      # corren como uid 10001 con subuids distintos. Un volumen con nombre no se comparte.
+      - ${STORAGE_VOLUME:?Falta STORAGE_VOLUME (ruta compartida)}:/app/storage
