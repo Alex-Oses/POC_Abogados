@@ -46,7 +46,7 @@ Resto:
 
 ## En curso
 
-- **Filtros y paginación del registro de auditoría** (09/12): filtro por fechas y por tipo de evento (exportar, anonimizar, revisión, OCR, documentos, justicia gratuita, IA) y carga de 100 en 100 con botón «Carregar-ne més» · `static/app.js`, `static/i18n.js`, `templates/index.html`, `backend/app/api/v1/catalog.py`, `backend/app/db/queries/audit.sql` · @ia-opencode-ruben
+- **Tablas de texto sin cifras** (09/12): el filtro `parece_tabla` no dejaba llegar al modelo las tablas de 3 columnas de prosa (captura de congruencias); nueva regla de líneas cortas + larga, con test de una tabla inventada · `backend/app/services/tablas.py`, `backend/tests/test_tablas.py` · @ia-opencode-ruben
 
 ## Hecho
 

@@ -22,6 +22,20 @@ OTSL = ("<fcel>Nómina enero 2026<lcel><lcel><lcel><lcel><nl>"
         "<fcel>Líquido a percibir: 1.187,40 €<lcel><lcel><lcel><lcel><nl>")
 # Tabla sin importes, con datos inventados: el OCR deja cada celda en una línea.
 HORARIO = "Bloque\nHorario\nA\n9:00 – 10:00\nB\n9:00 – 10:00\nC\n9:00 – 10:00"
+# Tabla de texto inventada (3 columnas de prosa, sin cifras por celda): el OCR aplana una celda
+# por línea y el filtro barato debe pedir la rejilla al modelo.
+TABLA_TEXTO = (
+    "Clave\nDefinición breve\nDetalle de uso\n"
+    "alfa\nContrato de prueba\nSe usa cuando el cliente necesita una descripción larga que ocupa "
+    "varias palabras en una sola celda.\n"
+    "beta\nAnexo simple\nSirve para enlazar documentos y se cita en la cláusula segunda del "
+    "acuerdo marco.\n"
+    "gamma\nResumen corto\nAgrupa varios anexos bajo un mismo identificador y se revisa cada "
+    "trimestre.\n"
+    "delta\nNota final\nCierra el expediente y se archiva junto al resto de la documentación "
+    "del caso.")
+TABLA_TEXTO_FILAS = [TABLA_TEXTO.splitlines()[i:i + 3]
+                     for i in range(0, len(TABLA_TEXTO.splitlines()), 3)]
 
 
 def test_parece_tabla_solo_con_varias_lineas_de_importes():
@@ -37,6 +51,19 @@ def test_parece_tabla_con_horarios_aunque_no_haya_importes():
 def test_parece_tabla_con_horas_escritas_con_punto():
     texto = "A\n1.00 – 2.00\nB\n1.00 – 2.00\nC\n1.00 – 2.00"
     assert tablas.parece_tabla(texto)
+
+
+def test_detectar_tabla_de_texto_sin_cifras():
+    # Tabla de 3 columnas de prosa: antes la descartaba el filtro barato y nunca se preguntaba al
+    # modelo. Con la rejilla del modelo, las celdas se ubican en el texto aplanado.
+    assert tablas.parece_tabla(TABLA_TEXTO)
+    otsl = "".join("".join(f"<fcel>{c}" for c in fila) + "<nl>" for fila in TABLA_TEXTO_FILAS)
+    [t] = tablas.detectar(b"", TABLA_TEXTO, lambda *_: (0, otsl))
+    assert t["origen"] == "paddleocr-vl" and (t["filas"], t["columnas"]) == (5, 3)
+    texto, [otra] = tablas.con_tabs(TABLA_TEXTO, [t])
+    assert "alfa\tContrato de prueba\tSe usa cuando el cliente necesita" in texto
+    assert "gamma\tResumen corto\tAgrupa varios anexos" in texto
+    assert tablas.vigentes([otra], texto) == [otra]
 
 
 def test_detectar_empareja_etiqueta_y_valor_si_el_otsl_da_una_columna():

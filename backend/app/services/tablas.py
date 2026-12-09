@@ -57,16 +57,22 @@ def huella(contenido: str) -> str:
 
 def parece_tabla(texto: str) -> bool:
     """Candidata a tabla si hay 3+ líneas con 2+ importes, porcentajes, códigos u horarios en una
-    ventana de 6, o 6+ líneas cortas (una celda por línea) y 3+ con cifras en una ventana de 8.
+    ventana de 6; 6+ líneas cortas (una celda por línea) y 3+ con cifras en una ventana de 8; o
+    5+ líneas cortas junto a una larga (tabla de texto: columna de etiquetas y celdas de prosa).
     Lo segundo cubre las tablas que el OCR aplana con un enter entre columnas."""
     densas: list[bool] = []
     cortas: list[tuple[bool, bool]] = []
+    mezcla: list[tuple[bool, bool]] = []
     for linea in texto.splitlines():
         densas = (densas + [len(_NUMERO.findall(linea)) >= 2])[-6:]
         if sum(densas) >= 3:
             return True
-        cortas = (cortas + [(len(linea.split()) <= 4, bool(_CIFRA.search(linea)))])[-8:]
+        palabras = len(linea.split())
+        cortas = (cortas + [(palabras <= 4, bool(_CIFRA.search(linea)))])[-8:]
         if len(cortas) == 8 and sum(c for c, _ in cortas) >= 6 and sum(n for _, n in cortas) >= 3:
+            return True
+        mezcla = (mezcla + [(palabras <= 5, palabras >= 8)])[-8:]
+        if len(mezcla) == 8 and sum(c for c, _ in mezcla) >= 5 and any(l for _, l in mezcla):
             return True
     return False
 
