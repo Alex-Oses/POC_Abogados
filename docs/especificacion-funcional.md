@@ -228,8 +228,7 @@ control inválido.
 
 **Qué debe hacer.** Mostrar, página a página, la imagen del escaneo y el texto editable con las dudas
 marcadas. Permitir corregir el texto, guardar el formato, **validar** la página y marcar una página
-como ilegible para reescanear. Al señalar un aviso se marca la misma zona en la imagen. Debajo del
-texto se muestran, en solo lectura, la tabla detectada y los recortes de fotos, firmas y sellos.
+como ilegible para reescanear. Al señalar un aviso se marca la misma zona en la imagen. La tabla detectada se pinta dentro del texto y se puede editar; debajo van los recortes de fotos, firmas y sellos.
 
 **Reglas.** A-03, A-09, A-10, A-23, E-21/E-25 (offsets por bloque).
 
@@ -251,8 +250,9 @@ curl -s -X POST "$BASE/documents/$ID/pages/1/locate" -H "Authorization: Bearer $
 2. Una página aún no transcrita da `409 PAGINA_EN_PROCESO`; tras anonimizar, `409 DOCUMENTO_NO_EDITABLE`.
 3. `GET /documents/{id}/pages/{n}/image` devuelve el PNG y cada acceso queda auditado.
 4. Los avisos se pintan también con el teclado (foco visible), no solo con el ratón.
-5. Las tablas detectadas salen con su rejilla y sus celdas; si se edita el texto, la tabla deja de
-   mostrarse y `tablas_caducadas` avisa de que ya no vale.
+5. Las tablas detectadas salen con su rejilla y sus celdas, editables dentro del texto, y las celdas se
+   copian separadas por tabuladores; si se edita el texto, cada celda se recoloca por su texto y
+   `tablas_caducadas` cuenta las que ya no se pudieron recolocar.
 
 ---
 

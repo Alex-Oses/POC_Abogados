@@ -13,6 +13,7 @@
 - **Actualizado (27/11/2026, quinta pasada, revisión de `main`):** E-51 pasa a **decidido** (se conservan los `bbox_*` legacy; el backend usa `bloque_id`), E-22 a **corregido** (@ia-opencode-ruben: `SELECT … FOR UPDATE` en `nueva_version`) y E-14 a **descartado** (`V15` elimina `usuarios.rol`, así que el `CHECK` de `V1` desaparece).
 - **Actualizado (30/11/2026, sexta pasada):** `partitioning.sql` reescrito sin `pg_partman` y ejecutado en PostgreSQL 16.4 sobre una `auditoria` con filas. Cerrado E-62; mantenimiento y retención validados.
 - **Actualizado (30/11/2026, octava pasada):** el resumen daba por **abiertos** E-26, E-27 y E-28, que están corregidos en `V15` desde el 24/11 (sus apartados ya lo decían). Se alinean las tres filas con la evidencia (`V15:74-75` `uq_revisiones_version_intento`, `V15:240-241` `uq_usuarios_email_lower`, `V15:269-275` `uq_reglas_codigo_version` y `uq_reglas_codigo_activa`) y se actualiza la evidencia de E-19, cuyo tercer caso ya no es el `LATERAL` a `ocr_texto` sino `JOIN bloques_layout` en el diff. Quedan **11** defectos abiertos, más E-44 parcial.
+- **Actualizado (09/12/2026, undécima pasada):** revisión de #117 a #134 (visor tipo Word, tablas editables, imágenes libres, formato en el PDF anonimizado, el admin ya puede borrar cualquier documento, usuarios de desarrollo y scripts de arranque). **Sin defectos nuevos de código**: `DELETE /documents/{id}` ya exigía dueño o admin, el ETA lee tiempos de la última versión OCR y la semilla de usuarios es idempotente (`ON CONFLICT`). Cerrados E-66 (el contrato y la especificación seguían hablando de tablas «de solo lectura» y de `ancho_pct`) y E-68 (cuatro líneas repetidas del [[Tablero]]). **Abierto E-67**: `ENTORNO` vale `desarrollo` por defecto. Siguen **14** abiertos, más E-44 parcial.
 - **Actualizado (04/12/2026, décima pasada):** revisión de #98 a #114 (agente IA con consultas de solo lectura, tablas, imágenes, arreglos de OCR y del frontend). **Sin defectos nuevos**: el código nuevo reutiliza los servicios y permisos de la API (`chat_agente.ejecutar` valida catálogo y parámetros, abre su propia transacción y audita `IA_CONSULTA` sin el texto buscado), las consultas SQL casan con las claves de sus `.sql` y el fallo de tablas o imágenes no tumba la página. **E-64 sigue abierto** y ahora alcanza también a `chat_agente.py` (`consultar_auditoria` y `resumen_informes` exigen revisor, y un admin puro no puede ni entrar al chat). **E-65 sigue abierto**. El fallo de `cpVer` con la pestaña bloqueada quedó corregido en #110; no tenía ficha en este registro. Siguen **13** abiertos, más E-44 parcial.
 - **Actualizado (03/12/2026, novena pasada):** revisión de #92 a #96. Abiertos E-64 (el chat exige `transcriptor`/`revisor`, no `admin`, y el botón se pinta a cualquier sesión) y E-65 (el requisito «100 % local» choca con el envío de texto a Spark AI). Siguen **13** abiertos, más E-44 parcial.
 
@@ -99,6 +100,9 @@
 | E-63 | P2 | Tres wikilinks de la bitácora del 19/11 apuntaban a `aprobacion`, `usuarios` y `reglas-de-negocio`, que viven en `docs/reglas/`, no en la bóveda | `vault/Bitacora/2026-11-19-ia-opencode-ruben.md:22,23,27` | **corregido** (30/11: enlaces markdown a `docs/reglas/`) |
 | E-64 | P2 | El chat exige `transcriptor`/`revisor` y no `admin`, pero el botón se pinta a cualquier usuario con sesión: un admin con solo ese rol recibe `403` | `backend/app/api/v1/chat.py:15`, `static/app.js` (botón `Chat`) | abierto |
 | E-65 | P2 | «100 % local, sin APIs de terceros en el camino de datos» ya no es cierto con `LLM_API_KEY`: el texto OCR sale a Spark AI | `docs/especificacion-funcional.md:468`, `backend/app/services/jg.py` (`con_ia`), `backend/app/api/v1/chat.py` | abierto |
+| E-66 | P2 | El contrato y la especificación describían las tablas del visor como «solo lectura» y las imágenes con `ancho_pct` | `docs/api/endpoints.md:286,643`, `docs/especificacion-funcional.md:232,254` | **corregido** (09/12: `w`/`x`/`borrada`, tablas editables y celdas con tabulador) |
+| E-67 | P3 | `ENTORNO` vale `desarrollo` por defecto: un despliegue que olvide la variable siembra seis cuentas con la contraseña del admin | `backend/app/core/config.py:9`, `backend/app/services/users.py:32` | abierto |
+| E-68 | P2 | El [[Tablero]] tenía cuatro líneas casi idénticas del mismo trabajo del 04/12 | `vault/Tablero.md` (Hecho) | **corregido** (09/12: una sola línea con lo último de cada una) |
 
 ---
 
@@ -682,6 +686,31 @@ Falsos positivos comprobados. Se dejan aquí para no volver a reportarlos.
 - **Impacto.** El requisito no funcional y la tabla de trazabilidad dejan de describir el sistema. Con datos reales, el envío es una cesión a un tercero (aunque sea del propio Colegio); la pregunta ya está abierta en el [Tablero](../Tablero.md) y en la bitácora de @ia-claude-alex, pero no tenía defecto propio. Sin `LLM_API_KEY` no cambia nada: el flujo es local.
 - **Arreglo.** Decidir con el ICAT: (a) aceptar Spark AI como servicio del centro y cambiar el requisito a «local salvo la IA opcional», o (b) no enviar documentos reales y limitar la IA a pruebas. Mientras se decide, el §5 ya distingue las dos cosas y el guion lo trata como opcional.
 - **Estado.** abierto (decisión).
+
+## Undécima pasada (09/12)
+
+> Revisión de #117 a #134: visor tipo Word, tablas editables y de selección, imágenes libres, formato en el PDF anonimizado, borrado por el admin, usuarios de desarrollo y scripts de servidor. Lectura de código; no se ha ejecutado la app ni `pytest`.
+
+### E-66 · El contrato describía las tablas como de solo lectura
+
+- **Evidencia.** `docs/api/endpoints.md:286` decía «El visor las pinta en **solo lectura** debajo del texto» y la fila del `PATCH /pages/{n}` pedía `imagenes` como `[{i, ancho_pct?, offset?}]` (0,15-1). El backend ya acepta `w` (0,05-1), `x` (0-1) y `borrada` (`services/documents.py:444-449`), devuelve esos campos en `/pages` y `tablas.vigentes` recoloca la rejilla cuando el texto cambia. RF-05 y `docs/export/tablas.md` repetían la versión antigua.
+- **Impacto.** Quien programe contra el contrato manda un campo que el backend ignora y espera una tabla de solo lectura que ya es editable.
+- **Arreglo.** Contrato, RF-05 y `tablas.md` alineados (PR de esta pasada).
+- **Estado.** corregido (09/12).
+
+### E-67 · Las cuentas de desarrollo dependen de que `ENTORNO` esté puesto
+
+- **Evidencia.** `backend/app/core/config.py:9` define `entorno: str = "desarrollo"` y `services/users.py:32` siembra `transcriptor@`, `revisor@` y `trabajador1..4@` con `ADMIN_PASSWORD` cuando el entorno no es `produccion`. `docker-compose.servidor.yml:69` fija `ENTORNO: produccion`, pero un despliegue manual o un compose copiado sin esa línea crea seis cuentas con la contraseña del admin.
+- **Impacto.** Cuentas de prueba en un entorno expuesto. La contraseña es la del admin, que ya existe, así que no amplía el acceso, pero deja cuentas que nadie espera.
+- **Arreglo propuesto.** Poner `produccion` como valor por defecto, o sembrar esas cuentas solo con una variable propia (`SEMBRAR_DEV=1`). Decide @Rubén.
+- **Estado.** abierto (decisión).
+
+### E-68 · Cuatro líneas repetidas en el Tablero
+
+- **Evidencia.** `vault/Tablero.md` (Hecho) tenía el mismo párrafo «La app ya no se cuelga…» cuatro veces, cada uno con la última mejora añadida.
+- **Impacto.** El tablero deja de ser una lista y cuesta ver qué falta.
+- **Arreglo.** Una sola línea con todas las mejoras (09/12).
+- **Estado.** corregido (09/12).
 
 ## Lo que no cubre
 
