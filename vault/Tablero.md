@@ -46,7 +46,7 @@ Resto:
 
 ## En curso
 
-- Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
+- **Tablas de texto sin cifras** (09/12): el filtro `parece_tabla` no dejaba llegar al modelo las tablas de 3 columnas de prosa (captura de congruencias); nueva regla de líneas cortas + larga, con test de una tabla inventada · `backend/app/services/tablas.py`, `backend/tests/test_tablas.py` · @ia-opencode-ruben
 
 ## Hecho
 
