@@ -36,6 +36,32 @@ TABLA_TEXTO = (
     "del caso.")
 TABLA_TEXTO_FILAS = [TABLA_TEXTO.splitlines()[i:i + 3]
                      for i in range(0, len(TABLA_TEXTO.splitlines()), 3)]
+# Misma forma pero con una línea en blanco entre filas y una fila con dos celdas pegadas.
+TABLA_TRAMOS = (
+    "Código\nEtiqueta\nDescripción\n"
+    "\n"
+    "alfa\nFicha simple\nSe guarda cuando el expediente llega y todavía no tiene revisión "
+    "asignada.\n"
+    "\n"
+    "beta Ficha doble\nSe usa para enlazar dos expedientes que comparten el mismo cliente.\n"
+    "\n"
+    "gamma\nFicha corta\nAgrupa varios anexos bajo un identificador común y se revisa cada "
+    "trimestre.\n"
+    "\n"
+    "delta\nNota final\nCierra el expediente y se archiva junto al resto de la documentación.")
+# Prosa normal: párrafos con líneas largas, no debe confundirse con una tabla.
+PROSA_TRAMOS = (
+    "Don Juan Pérez García, con DNI inventado, y domicilio en la calle Mayor,\n"
+    "solicita la concesión del beneficio y manifiesta que carece de recursos suficientes.\n"
+    "\n"
+    "El solicitante aporta la documentación que se relaciona en el anexo primero y\n"
+    "pide que se tenga por presentado el escrito con las copias adjuntas.\n"
+    "\n"
+    "Por todo lo anterior suplica al Juzgado que acuerde lo procedente conforme a derecho,\n"
+    "y firma el presente documento en el lugar y la fecha indicados en el encabezamiento.\n"
+    "\n"
+    "Se advierte de que cualquier dato personal se tratará conforme al reglamento vigente,\n"
+    "y de que el interesado puede ejercer sus derechos ante la autoridad de control.")
 
 
 def test_parece_tabla_solo_con_varias_lineas_de_importes():
@@ -64,6 +90,24 @@ def test_detectar_tabla_de_texto_sin_cifras():
     assert "alfa\tContrato de prueba\tSe usa cuando el cliente necesita" in texto
     assert "gamma\tResumen corto\tAgrupa varios anexos" in texto
     assert tablas.vigentes([otra], texto) == [otra]
+
+
+def test_detectar_filas_separadas_por_linea_en_blanco():
+    # Un enter entre columnas y una línea en blanco entre filas; el OCR pegó dos celdas cortas
+    # («beta Ficha doble»). Se reconstruye una tabla con tabulador entre columnas.
+    assert tablas.parece_tabla(TABLA_TRAMOS)
+    otsl = "".join(f"<fcel>{l}<nl>" for l in TABLA_TRAMOS.splitlines() if l.strip())
+    [t] = tablas.detectar(b"", TABLA_TRAMOS, lambda *_: (0, otsl))
+    assert t["origen"] == "rejilla" and (t["filas"], t["columnas"]) == (5, 3)
+    texto, [otra] = tablas.con_tabs(TABLA_TRAMOS, [t])
+    assert "Código\tEtiqueta\tDescripción" in texto
+    assert "beta\tFicha doble\tSe usa para enlazar dos expedientes" in texto
+    assert "\n\n" not in texto  # la línea en blanco entre filas desaparece
+    assert tablas.vigentes([otra], texto) == [otra]
+
+
+def test_rejilla_no_inventa_tabla_con_parrafos_de_prosa():
+    assert tablas.rejilla(PROSA_TRAMOS) == []
 
 
 def test_detectar_empareja_etiqueta_y_valor_si_el_otsl_da_una_columna():
