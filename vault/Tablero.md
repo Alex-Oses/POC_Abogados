@@ -50,6 +50,8 @@ Resto:
 
 ## Hecho
 
+- [x] **Deshacer/rehacer en el editor y borde del color** (09/12): `Ctrl+Z`/`Ctrl+Y` (y botones ↶ ↷) recorren texto, formato, tablas y correcciones de avisos; el selector de color ya no muestra doble reborde · `static/app.js`, `templates/index.html` · [[2026-12-09-ia-opencode-ruben]] · @ia-opencode-ruben
+
 - [x] **Modal de registro que no cabe en pantalla** (09/12): el botón «Tancar» pasa a la cabecera y todos los modales se limitan al alto de la ventana con scroll interno; ya no se pierde el cierre con logs largos ni a 125-150 % de zoom · `templates/index.html`, `static/app.js` · [[2026-12-09-ia-opencode-ruben]] · @ia-opencode-ruben
 
 - [x] **Imágenes libres, tablas que no son imágenes y OCR sin el reverso transparentado** (04/12): arrastrar, redimensionar y quitar imágenes en el visor y en el PDF; bordes negros en las tablas; `sin_transparencia` antes del OCR y páginas en blanco sin transcribir · [[2026-12-04-ia-claude-alex]] · @ia-claude-alex
