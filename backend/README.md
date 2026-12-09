@@ -9,6 +9,7 @@ docker compose up -d db        # desde la raíz: PostgreSQL 16 con V1..V15 + vie
 #   Si el 5432 ya está ocupado (pasa en el servidor):
 #   DB_PUERTO=5433 docker compose up -d db
 #   y DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/icat
+#   (la clave es DB_CLAVE del .env de la raíz; sin ella, `postgres`)
 cd backend
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"

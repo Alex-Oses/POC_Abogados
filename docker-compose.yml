@@ -10,7 +10,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_PASSWORD: ${DB_CLAVE:-postgres}
       POSTGRES_DB: icat
     ports:
       - "127.0.0.1:${DB_PUERTO:-5432}:5432"   # solo local: Docker se salta ufw; DB_PUERTO si el 5432 está ocupado
@@ -46,7 +46,7 @@ services:
     environment:
       # Estos tres no pueden venir de backend/.env: dentro del contenedor
       # 127.0.0.1 es el propio contenedor, no la máquina. Pisan lo que diga el fichero.
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/icat
+      DATABASE_URL: postgresql://postgres:${DB_CLAVE:-postgres}@db:5432/icat
       # OCR: usa el Ollama que ya hay en la máquina. Dentro del contenedor hace falta una
       # dirección que no sea localhost; scripts/arrancar_docker.sh pone la IP privada en
       # OLLAMA_URL_DOCKER del .env de la raíz. Si no hay nada, services/ocr.py prueba las
