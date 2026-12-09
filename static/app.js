@@ -519,7 +519,7 @@ let fmtRange = null; // última selección dentro del texto: los controles de la
 // Se guarda el estado antes de cada cambio; al escribir seguido se agrupa en un solo paso.
 const HIST_MAX = 100;
 let histCmd = false, histUltimo = null;
-const histSnap = p => ({ fmt: !!p.fmt, html: p.html, edit: p.edit, fixes: { ...p.fixes } });
+const histSnap = p => ({ fmt: !!p.fmt, html: p.html, edit: p.edit, fixes: { ...p.fixes }, imgs: p.imgs && p.imgs.map(im => ({ ...im })) });
 function histGuardar(p, tipo) {
     if (tipo === 'texto' && histUltimo && histUltimo.p === p && Date.now() - histUltimo.t < 800) {
         histUltimo.t = Date.now();
@@ -537,6 +537,7 @@ function undoRedo(d, p, rehacer) {
     (p[hacia] || (p[hacia] = [])).push(histSnap(p));
     const s = p[desde].pop();
     p.fmt = s.fmt; p.html = s.html; p.edit = s.edit; p.fixes = { ...s.fixes };
+    p.imgs = s.imgs && s.imgs.map(im => ({ ...im }));
     histUltimo = null;
     const el = document.getElementById('txt');
     if (el) {
@@ -547,6 +548,7 @@ function undoRedo(d, p, rehacer) {
         const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
     }
     saveText(d, p);
+    if (p.imgs) saveImagenes(d, p);
     up();
 }
 function fmtCmd(d, p, fn) {
@@ -839,6 +841,7 @@ function cambiaImg(d, p) { saveImagenes(d, p); rePlaceImgs(d, p); up(); }
 // Arrastre con el puntero: `mover` mueve la imagen entera, `tam` cambia el ancho desde la esquina.
 function arrastre(ev, d, p, im, caja, modo) {
     if (ev.button !== 0) return;
+    histGuardar(p, 'cmd');
     ev.preventDefault(); ev.stopPropagation();
     const el = document.getElementById('txt'), col = el.getBoundingClientRect(), r0 = caja.getBoundingClientRect();
     const dx = ev.clientX - r0.left, dy = ev.clientY - r0.top;
@@ -891,7 +894,7 @@ function imgNode(d, p, im, i) {
             const k = document.createElement('button');
             k.type = 'button'; k.textContent = txt; k.title = t(et); k.setAttribute('aria-label', t(et));
             k.onpointerdown = e => e.stopPropagation();
-            k.onclick = e => { e.preventDefault(); fn(); cambiaImg(d, p); };
+            k.onclick = e => { e.preventDefault(); histGuardar(p, 'cmd'); fn(); cambiaImg(d, p); };
             barra.append(k);
         };
         boton('↺', 'img_orig', () => { delete im.w; delete im.x; im.w = null; im.x = null; });
@@ -905,7 +908,7 @@ function ImgsBorradas({ d, p }) {
     const n = (p.imgs || []).filter(x => x.borrada).length;
     if (!n || !editable(d)) return null;
     return html`<p className="doc-s tprev">${n} ${t('img_borr')} · <button type="button" className="btn"
-        onClick=${() => { p.imgs.forEach(x => { x.borrada = false; }); cambiaImg(d, p); }}>↺ ${t('img_rest')}</button></p>`;
+        onClick=${() => { histGuardar(p, 'cmd'); p.imgs.forEach(x => { x.borrada = false; }); cambiaImg(d, p); }}>↺ ${t('img_rest')}</button></p>`;
 }
 
 function TextPane({ d, p }) {
