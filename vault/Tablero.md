@@ -147,6 +147,7 @@ Resto:
 - [x] `expira_en` fuera del expediente (B6): A-21 lo limita a los temporales del OCR y el contrato deja de devolver `404` por caducidad · @Rubén
 - [x] Geometría del PDF: se elige por documento (capa de texto → modelo de layout → secuencial); escrito en `docs/export/pdf.md` · @Rubén
 - [x] Servidor definitivo decidido: NVIDIA DGX Spark (GB10, 128 GB unificados, Arm64) · [[Servidor definitivo]] · @Alex
+- [x] BD de desarrollo compartida sin abrirla a internet (09/12): túnel SSH documentado para que Alex use la base `icat` del servidor; `DB_CLAVE` configurable en el `.env` (por defecto `postgres`) y el puerto sigue solo en `127.0.0.1` · `docker-compose.yml`, `.env.example`, `docs/ARRANQUE_DOCKER.md`, `docs/GUIA_SERVIDOR.md`, `backend/README.md` · [[2026-12-09-ia-opencode-ruben]] · @ia-opencode-ruben
 
 ## Preguntas abiertas
 

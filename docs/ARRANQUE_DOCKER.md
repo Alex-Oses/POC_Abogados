@@ -148,7 +148,33 @@ SharePoint no hace falta para probar la entrada automática: si `SHAREPOINT_*` e
   ```
 
 - **Servidor**: `https://IP_DE_LA_VM:8443`. Si desde dentro de la VM funciona y desde fuera se queda cargando, el que corta es el firewall/NSG, no Docker.
-- Nunca se abren el 5432, el 8000 ni el 11434: son internos.
+- **Base de datos de desarrollo**: otra persona puede usar tu PostgreSQL con su propia app, también por túnel. El puerto de la BD no se abre nunca al exterior.
+
+  ```bash
+  # en el portátil de la otra persona; el 5433 de la izquierda es el puerto local (puede ser otro)
+  ssh -L 5433:127.0.0.1:5433 TU_USUARIO@IP_DE_LA_VM
+  ```
+
+  Y en su `backend/.env` (la clave es la `DB_CLAVE` del `.env` del servidor):
+
+  ```bash
+  DATABASE_URL=postgresql://postgres:LA_DB_CLAVE@127.0.0.1:5433/icat
+  ```
+
+  El puerto de la derecha es el `DB_PUERTO` del `.env` del servidor (`5433` en la VM compartida; `5432` por defecto) y el de la izquierda es el que quede libre en su portátil. Con el túnel abierto, su app habla con `127.0.0.1:5433` como si la BD estuviera en su máquina. Sin túnel no hay acceso: por eso el puerto se publica solo en `127.0.0.1` y no hace falta abrir el 5432/5433 en el firewall/NSG. Alex usa la misma base `icat`: comparte tus documentos y usuarios.
+
+- **Cambiar la `DB_CLAVE`** (el usuario `postgres` es superusuario; una clave débil solo se compensa con el túnel):
+
+  ```bash
+  cd ~/POC_Abogados
+  docker compose exec db psql -U postgres -c "ALTER USER postgres PASSWORD 'NUEVA_CLAVE'"
+  # añade DB_CLAVE=NUEVA_CLAVE al .env de la raíz (o edítalo) y recrea la app
+  docker compose up -d
+  ```
+
+  En una base recién creada basta con poner `DB_CLAVE` en el `.env` antes del primer `up`; el `ALTER USER` solo hace falta si el volumen ya existía con la clave vieja. Usa solo letras y números para que la URL no se rompa.
+
+- Nunca se abren el 5432 (o `DB_PUERTO`), el 8000 ni el 11434: son internos.
 
 ## Cuando algo no va
 

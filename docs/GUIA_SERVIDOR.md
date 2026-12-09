@@ -124,6 +124,7 @@ cd ~/POC_Abogados
 cat > .env <<'EOF'
 DB_PUERTO=5433
 APP_PUERTO=8010
+#DB_CLAVE=una_clave_solo_letras_y_numeros   # sin ella se usa `postgres` (solo desarrollo)
 EOF
 docker compose up -d
 curl -s http://127.0.0.1:8010/health     # {"estado":"ok",...}
