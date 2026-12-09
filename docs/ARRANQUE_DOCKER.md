@@ -148,7 +148,7 @@ SharePoint no hace falta para probar la entrada automática: si `SHAREPOINT_*` e
   ```
 
 - **Servidor**: `https://IP_DE_LA_VM:8443`. Si desde dentro de la VM funciona y desde fuera se queda cargando, el que corta es el firewall/NSG, no Docker.
-- **Base de datos de desarrollo**: otra persona puede usar tu PostgreSQL con su propia app, también por túnel. El puerto de la BD no se abre nunca al exterior.
+- **Base de datos de desarrollo**: otra persona puede usar tu PostgreSQL con su propia app, también por túnel. El puerto de la BD no se abre nunca al exterior. (Si está en la misma VM con su propio Docker, no uses túnel: ver **«Dos frontends en la misma VM»** más abajo.)
 
   ```bash
   # en el portátil de la otra persona; el 5433 de la izquierda es el puerto local (puede ser otro)
@@ -175,6 +175,68 @@ SharePoint no hace falta para probar la entrada automática: si `SHAREPOINT_*` e
   En una base recién creada basta con poner `DB_CLAVE` en el `.env` antes del primer `up`; el `ALTER USER` solo hace falta si el volumen ya existía con la clave vieja. Usa solo letras y números para que la URL no se rompa.
 
 - Nunca se abren el 5432 (o `DB_PUERTO`), el 8000 ni el 11434: son internos.
+
+## Dos frontends en la misma VM: una sola base de datos
+
+Cada usuario tiene su propio daemon de Docker, así que los contenedores **no comparten red**: el `db:5432` de un compose no existe en el otro. Para que dos personas tengan su propio front pero los mismos usuarios, documentos y ficheros, se comparte el PostgreSQL por la **IP privada de la VM** y la carpeta de ficheros por el disco. No se comparte el daemon de Docker ni el `home` de nadie: cada uno clona el repo en su usuario y entra por **VS Code Remote-SSH**.
+
+### Quien tiene la base (Rubén)
+
+En el `.env` de la raíz:
+
+```bash
+DB_HOST=<IP_PRIVADA_DE_LA_VM>     # hostname -I; no se abre en el firewall/NSG
+DB_PUERTO=5433
+DB_CLAVE=<clave_de_la_bd>
+STORAGE_VOLUME=/srv/icat/storage  # fuera de /home, para que la otra persona llegue
+```
+
+```bash
+# La carpeta la crea Rubén con sudo; 777 para que el contenedor de Alex escriba.
+sudo mkdir -p /srv/icat/storage
+sudo chown "$USER": /srv/icat/storage
+chmod 777 /srv/icat/storage
+
+# Solo si ya había ficheros en el volumen antiguo: copiarlos antes de arrancar
+docker volume ls | grep '_icat_storage$'     # nombre real del volumen
+docker run --rm -v NOMBRE_DEL_VOLUMEN:/from -v /srv/icat/storage:/to alpine sh -c 'cp -a /from/. /to/'
+
+bash scripts/arrancar_docker.sh
+```
+
+Y le pasa a Alex, por un canal privado (no por el repo ni por el chat del proyecto):
+
+- La `DB_CLAVE` (o directamente `DATABASE_URL=postgresql://postgres:CLAVE@<IP_PRIVADA>:5433/icat`).
+- La `STORAGE_KEY` de su `backend/.env`; sin ella Alex no puede descifrar los ficheros.
+- La ruta `/srv/icat/storage`.
+- Su IP privada de la VM.
+
+### Quien consume la base (Alex)
+
+Alex solo entra por VS Code Remote-SSH con **su** usuario: no tiene permiso para leer el `home` de Rubén. Por eso la carpeta compartida va en `/srv` y los datos se los pasa Rubén. En el `.env` de la raíz de su clon:
+
+```bash
+DATABASE_URL=postgresql://postgres:CLAVE@<IP_PRIVADA>:5433/icat
+STORAGE_KEY=<la misma que backend/.env de Rubén>
+STORAGE_VOLUME=/srv/icat/storage
+OLLAMA_URL=http://<IP_DEL_OLLAMA>:11434
+APP_PUERTO=8010
+```
+
+```bash
+docker compose -f docker-compose.connect-db.yml up -d --build
+# y en VS Code: puerto 8010 reenviado -> http://127.0.0.1:8010
+```
+
+Ese compose arranca **solo la app** (sin PostgreSQL, sin caddy): no siembra el admin (`ADMIN_EMAIL`/`ADMIN_PASSWORD` vacíos) para no cambiar la contraseña de la base compartida.
+
+- Los dos ven los mismos usuarios y documentos; lo que sube uno lo ve el otro. Alex entra con un usuario que ya exista en la BD (los que ve Rubén); no se crea uno nuevo.
+- `STORAGE_KEY` tiene que ser **idéntica**: si no, los ficheros cifrados dan `FICHERO_ILEGIBLE`.
+- La carpeta `/srv/icat/storage` debe ser escribible por los dos contenedores (uid 10001 en daemons distintos; por eso `777` en desarrollo). Los ficheros que crea uno quedan legibles para el otro.
+- El 8010 de cada uno es local a su usuario; no chocan aunque los dos usen el mismo número.
+- Si el Docker rootless no deja publicar la BD en la IP privada, revisa `ss -ltn`; como último recurso `DB_HOST=0.0.0.0` con el puerto **cerrado** en el NSG.
+- Nunca se comparte el socket/daemon de Docker: se pisarían volúmenes y proyectos.
+- Si la app de Alex arranca antes de que la BD sea alcanzable, `/health` da 503 y no reintenta sola: `docker compose -f docker-compose.connect-db.yml restart app` cuando Rubén ya esté levantado.
 
 ## Cuando algo no va
 
