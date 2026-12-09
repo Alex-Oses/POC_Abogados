@@ -537,7 +537,7 @@ function undoRedo(d, p, rehacer) {
     (p[hacia] || (p[hacia] = [])).push(histSnap(p));
     const s = p[desde].pop();
     p.fmt = s.fmt; p.html = s.html; p.edit = s.edit; p.fixes = { ...s.fixes };
-    p.imgs = s.imgs && s.imgs.map(im => ({ ...im }));
+    p.imgs = (s.imgs || []).map(im => ({ ...im }));
     histUltimo = null;
     const el = document.getElementById('txt');
     if (el) {
