@@ -46,9 +46,13 @@ Resto:
 
 ## En curso
 
-- **Tablas de texto sin cifras** (09/12): el filtro `parece_tabla` no dejaba llegar al modelo las tablas de 3 columnas de prosa (captura de congruencias); nueva regla de líneas cortas + larga, y `rejilla` reconstruye las filas separadas por línea en blanco · `backend/app/services/tablas.py`, `backend/tests/test_tablas.py` · @ia-opencode-ruben
+- Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
 
 ## Hecho
+
+- [x] **Plan de pruebas de mono** (09/12): guía completa de monkey testing (entorno, corpus, capas de API/subida/OCR/editor/export/permisos/concurrencia/frontend, criterios de salida y plantilla de reporte) · [[Pruebas de mono (monkey testing)]] · @ia-opencode-ruben
+
+- [x] **Tablas de texto sin cifras** (09/12): el filtro `parece_tabla` no dejaba llegar al modelo las tablas de 3 columnas de prosa; nueva regla de líneas cortas + larga, y `rejilla` reconstruye las filas separadas por línea en blanco · `backend/app/services/tablas.py`, `backend/tests/test_tablas.py` · [[2026-12-09-ia-opencode-ruben-tablas]] · @ia-opencode-ruben
 
 - [x] **Deshacer/rehacer en el editor y borde del color** (09/12): `Ctrl+Z`/`Ctrl+Y` (y botones ↶ ↷) recorren texto, formato, tablas y correcciones de avisos; el selector de color ya no muestra doble reborde · `static/app.js`, `templates/index.html` · [[2026-12-09-ia-opencode-ruben]] · @ia-opencode-ruben
 
