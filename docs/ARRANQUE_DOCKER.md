@@ -14,7 +14,7 @@ Hay **dos** ficheros de Compose y no son intercambiables: uno es el de desarroll
 | Datos | volúmenes `poc_abogados_icat_pg` y `poc_abogados_icat_storage` | `icat_pg`, `icat_storage`, `icat_secretos`, `icat_caddy` |
 | Configuración | `.env` de la raíz (puertos y `OLLAMA_URL_DOCKER`) y `backend/.env` (opcional) | variables de entorno y el volumen `icat_secretos` |
 | Admin | `ADMIN_EMAIL` / `ADMIN_PASSWORD` de `backend/.env` | se genera solo; lo imprime el servicio `aviso` |
-| Usuarios de prueba | en `desarrollo`: `transcriptor@icat.local` y `revisor@icat.local`, con la misma contraseña del admin | no se crean (`ENTORNO=produccion`) |
+| Usuarios de prueba | en `desarrollo`: `transcriptor@icat.local`, `revisor@icat.local` y `trabajador1..4@icat.local`, con la misma contraseña del admin | no se crean (`ENTORNO=produccion`) |
 
 Los dos se llaman distinto **a propósito**: `docker compose down` solo apaga contenedores del proyecto de la carpeta donde estás. Por eso un `down` en `~/POC_Abogados` deja vivos los `icat-*` del servidor.
 

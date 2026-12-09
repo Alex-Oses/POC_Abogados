@@ -1,6 +1,6 @@
 # Tablas en la reconstrucción del PDF — plan
 
-**Estado:** implementado con el detector de la decisión [0023](../../vault/Decisiones/0023-tablas-detector-paddleocr-vl.md) (`pdfplumber` si la página tiene capa de texto; si no, PaddleOCR-VL `Table Recognition:`); almacenamiento, offsets, hash y export según este plan. Fase 3 (visor, solo lectura) hecha. Varias tablas por página y celdas combinadas en horizontal (`spans`) soportadas; las combinadas en vertical salen como celdas vacías.
+**Estado:** implementado con el detector de la decisión [0023](../../vault/Decisiones/0023-tablas-detector-paddleocr-vl.md) (`pdfplumber` si la página tiene capa de texto; si no, PaddleOCR-VL `Table Recognition:`); almacenamiento, offsets, hash y export según este plan. Fase 3 hecha y ampliada: el visor pinta la tabla **editable dentro del texto** (ya no en solo lectura), las celdas se copian separadas por tabuladores, `vigentes` recoloca la rejilla cuando el revisor corrige el texto y `parece_tabla`/`rejilla` reconocen también tablas de una celda por línea y etiqueta/valor. Varias tablas por página y celdas combinadas en horizontal (`spans`) soportadas; las combinadas en vertical salen como celdas vacías.
 **Fecha:** 03/12/2026.
 **Autor:** @ia-opencode-ruben (propuesta para @Rubén).
 **Decisión:** [0022](../../vault/Decisiones/0022-tablas-pdf.md).
