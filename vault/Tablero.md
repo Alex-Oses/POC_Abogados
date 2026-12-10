@@ -54,6 +54,8 @@ Resto:
 
 ## Hecho
 
+- [x] **Quitar formato deshace la tabla y la barra muestra el tamaño real** (10/12): el ⨯ con una tabla entera dentro de la selección la convierte en un párrafo por fila (celdas separadas por un espacio) sin perder el texto; con el cursor o media tabla dentro, el ⨯ solo quita el formato al texto. El desplegable de tamaño enseña siempre el tamaño real de lo seleccionado, también si no está en la lista (13, 15…) · `static/app.js` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
+
 - [x] **Segundos de la cola que avanzan cada segundo** (10/12): el tiempo transcurrido se repinta localmente cada segundo entre sondeos; en cuanto llega una respuesta, el valor del servidor vuelve a mandar (`elapsed` + `elapsedAt`) · `static/app.js` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
 
 - [x] **Registro de auditoría con filtros y paginación** (09/12, #141): rango de fechas y tipo de evento (exportar, anonimizar, revisión, OCR, documentos, justicia gratuita y consultas a la IA) y páginas de 100 en 100 con «Carregar-ne més»; `GET /audit` acepta `eventos` repetido y `audit.sql` lo aplica con `= ANY(...)` · `static/app.js`, `static/i18n.js`, `backend/app/api/v1/catalog.py`, `backend/app/db/queries/audit.sql` · [[2026-12-09-ia-opencode-ruben-logs]] · @ia-opencode-ruben
