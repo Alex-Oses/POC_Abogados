@@ -54,6 +54,8 @@ Resto:
 
 ## Hecho
 
+- [x] **httpx como dependencia de ejecución** (10/12): `llm.py` lo importa y la imagen no instalaba los extras, así que el contenedor moría al arrancar; pasa de `dev` a `dependencies` en `backend/pyproject.toml` · `backend/pyproject.toml` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
+
 - [x] **Tab, atajos y alineación en el editor** (10/12): `Tab` escribe un tabulador (Mayús+Tab sale), `Ctrl+B/I/U` se aplican sin mover el cursor ni el desplazamiento y pasan por el historial, y la barra gana L/C/R/J: alineación por párrafo (`text-align`) que sobrevive al saneado y se pinta en el PDF página a página · `static/app.js`, `static/i18n.js`, `backend/app/services/richtext.py` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
 
 - [x] **Quitar formato deshace la tabla y la barra muestra el tamaño real** (10/12): el ⨯ con una tabla entera dentro de la selección la convierte en un párrafo por fila (celdas separadas por un espacio) sin perder el texto; con el cursor o media tabla dentro, el ⨯ solo quita el formato al texto. El desplegable de tamaño enseña siempre el tamaño real de lo seleccionado, también si no está en la lista (13, 15…) · `static/app.js` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
