@@ -1,6 +1,6 @@
 # Tablas en la reconstrucción del PDF — plan
 
-**Estado:** implementado con el detector de la decisión [0023](../../vault/Decisiones/0023-tablas-detector-paddleocr-vl.md) (`pdfplumber` si la página tiene capa de texto; si no, PaddleOCR-VL `Table Recognition:`); almacenamiento, offsets, hash y export según este plan. Fase 3 hecha y ampliada: el visor pinta la tabla **editable dentro del texto** (ya no en solo lectura), las celdas se copian separadas por tabuladores, `vigentes` recoloca la rejilla cuando el revisor corrige el texto y `parece_tabla`/`rejilla` reconocen también tablas de una celda por línea y etiqueta/valor. Varias tablas por página y celdas combinadas en horizontal (`spans`) soportadas; las combinadas en vertical salen como celdas vacías.
+**Estado:** implementado con el detector de la decisión [0023](../../vault/Decisiones/0023-tablas-detector-paddleocr-vl.md) (`pdfplumber` si la página tiene capa de texto; si no, PaddleOCR-VL `Table Recognition:`); almacenamiento, offsets, hash y export según este plan. Fase 3 hecha y ampliada: el visor pinta la tabla **editable dentro del texto** (ya no en solo lectura), las celdas se copian separadas por tabuladores, `vigentes` recoloca la rejilla cuando el revisor corrige el texto y `parece_tabla`/`rejilla` reconocen también tablas de una celda por línea, etiqueta/valor y (desde el 09/12) tablas de prosa sin cifras y filas separadas por una línea en blanco. Varias tablas por página y celdas combinadas en horizontal (`spans`) soportadas; las combinadas en vertical salen como celdas vacías.
 **Fecha:** 03/12/2026.
 **Autor:** @ia-opencode-ruben (propuesta para @Rubén).
 **Decisión:** [0022](../../vault/Decisiones/0022-tablas-pdf.md).
@@ -61,7 +61,9 @@ Nuevo `backend/app/services/tablas.py` con `detectar(png, texto, pdf, numero)`. 
 1. **PDF con capa de texto:** `pdfplumber` (MIT) para localizar tablas por líneas y texto. Vía más fiable, sin OCR extra.
 2. **Escaneo con líneas:** OpenCV detecta líneas horizontales y verticales, construye la rejilla y rellena cada celda con las cajas de RapidOCR, ya instalado para localizar avisos.
 3. **Sin líneas o confianza baja:** no se inventa la tabla. Se guarda el texto como hasta ahora y se marca confianza baja.
-4. **Opcional, fuera de la primera versión:** segunda pasada de PaddleOCR-VL solo sobre la región de la tabla para transcribir celdas en markdown.
+4. **Escaneo sin líneas:** desde el 04/12 (0023) esta pasada ya no es opcional: si la página no tiene capa de texto y el filtro barato `parece_tabla` acepta el contenido, se pide `Table Recognition:` al modelo y la rejilla se reconstruye en OTSL.
+
+`parece_tabla` existe para no gastar una llamada por página: acepta importes u horarios en una ventana de 6 líneas, 6+ líneas cortas con cifras en una ventana de 8, 5+ líneas cortas junto a una larga (tabla de etiquetas y celdas de prosa) o, desde el 09/12, cada tramo con una fila y columnas de prosa separadas por líneas en blanco.
 
 Se ejecuta **en la ingesta**, después de `procesar_pagina` y antes de cerrar la página. Es coste de OCR, no de export.
 
