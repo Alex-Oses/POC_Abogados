@@ -462,6 +462,7 @@ function cleanStyle(src, dst) {
     const m = /^(\d+(?:\.\d+)?)(px|pt)$/.exec(src.fontSize || '');
     if (m && +m[1] >= 8 && +m[1] <= 48) dst.fontSize = src.fontSize;
     ['color', 'backgroundColor', 'fontWeight', 'fontStyle'].forEach(k => { if (src[k]) dst[k] = src[k]; });
+    if (['left', 'center', 'right', 'justify'].includes(src.textAlign)) dst.textAlign = src.textAlign;
     // execCommand escribe text-decoration-line; el backend solo admite text-decoration
     const td = src.textDecoration || src.textDecorationLine;
     if (td && td !== 'none') dst.textDecoration = td;
@@ -567,7 +568,7 @@ const exec = (c, v) => () => document.execCommand(c, false, v);
 // Con texto seleccionado la tabla se construye a partir de él: cada línea es una fila y las
 // columnas salen del espaciado (tabuladores, 2+ espacios, «|» o, si todas las líneas tienen las
 // mismas palabras, espacios simples). Sin selección, una tabla 2×2.
-// Las celdas se editan como texto normal (Tab salta de celda).
+// Las celdas se editan como texto normal (Tab escribe un tabulador dentro de la celda).
 const partir = l => l.includes('\t') ? l.split(/\t+/)
     : /\s{2,}/.test(l) ? l.split(/\s{2,}/)
     : l.includes('|') ? l.split(/\s*\|\s*/) : null;
@@ -670,6 +671,23 @@ function quitarFormato() {
     fmtRange = nuevo.cloneRange();
     document.execCommand('removeFormat');  // el texto que queda pierde negritas y tamaños
 }
+// Alinear (Left/Center/Right/Full) el párrafo de la selección. Si la página es texto plano, la
+// línea se envuelve antes en un <div>: si no, el navegador alinearía la página entera.
+function alinear(v) {
+    const el = document.getElementById('txt'), sel = getSelection();
+    if (!el || !sel || !sel.rangeCount) return;
+    const n = sel.anchorNode, a = n && (n.nodeType === 1 ? n : n.parentElement);
+    if (!(a && a !== el && el.contains(a) && a.closest('p,div,td,th')))
+        document.execCommand('formatBlock', false, 'div');
+    document.execCommand('justify' + v);
+    // El bloque nuevo ya da el salto de línea; el \n que queda en el texto de al lado lo duplicaría
+    // y el texto plano ganaría una línea en blanco por párrafo alineado.
+    el.querySelectorAll('div,p').forEach(b => {
+        [b.previousSibling, b.nextSibling].forEach((t, i) => {
+            if (t && t.nodeType === 3) t.data = t.data.replace(i ? /^\n/ : /\n$/, '');
+        });
+    });
+}
 // execCommand fontSize solo admite 1-7: se aplica 7 y se cambia por la medida real.
 const setSize = v => el => {
     document.execCommand('fontSize', false, '7');
@@ -717,6 +735,11 @@ function FmtBar({ d, p, ed }) {
         ${btn('I', 'f_italic', exec('italic'), !!st.i, { fontStyle: 'italic' })}
         ${btn('U', 'f_under', exec('underline'), !!st.u, { textDecoration: 'underline' })}
         ${btn('S', 'f_strike', exec('strikeThrough'), !!st.s, { textDecoration: 'line-through' })}
+        <span className="sep" aria-hidden="true"></span>
+        ${btn('L', 'f_align_left', () => alinear('Left'), false, { fontWeight: 600 })}
+        ${btn('C', 'f_align_center', () => alinear('Center'), false, { fontWeight: 600 })}
+        ${btn('R', 'f_align_right', () => alinear('Right'), false, { fontWeight: 600 })}
+        ${btn('J', 'f_align_justify', () => alinear('Full'), false, { fontWeight: 600 })}
         <span className="sep" aria-hidden="true"></span>
         <details className="clr">
             <summary aria-label=${t('f_color')} title=${t('f_color')}><span aria-hidden="true">A</span>▾</summary>
@@ -957,7 +980,23 @@ function TextPane({ d, p }) {
     return html`<div className="text" id="txt" ref=${ref} contentEditable=${ed ? 'true' : 'false'} spellCheck=${false}
         onInput=${e => onTextInput(d, p, ref.current, e.nativeEvent)}
         onClick=${e => { const w = e.target.closest('[data-wid]'); if (ed && w && !(w.dataset.wid in p.fixes)) openWarn(w, p); }}
-        onKeyDown=${e => { const w = e.target.dataset && e.target.dataset.wid; if (ed && w && (e.key === 'Enter' || e.key === ' ') && !(w in p.fixes)) { e.preventDefault(); openWarn(e.target, p); } }}
+        onKeyDown=${e => {
+            const w = e.target.dataset && e.target.dataset.wid;
+            if (ed && w && (e.key === 'Enter' || e.key === ' ') && !(w in p.fixes)) { e.preventDefault(); openWarn(e.target, p); return; }
+            if (!ed) return;
+            // Tab escribe un tabulador (espaciado) en vez de saltar el foco; Mayús+Tab sí sale.
+            if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '\t'); return; }
+            // Ctrl+B/I/U: se aplican aquí, no con el atajo del navegador, para que el cursor y el
+            // desplazamiento no se muevan y el cambio quede en el historial de la página.
+            const c = { b: 'bold', i: 'italic', u: 'underline' }[(e.key || '').toLowerCase()];
+            if (c && (e.ctrlKey || e.metaKey) && !e.altKey) {
+                e.preventDefault();
+                const sel = getSelection(), r = sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+                document.execCommand('styleWithCSS', false, true);
+                document.execCommand(c);
+                if (r) { sel.removeAllRanges(); sel.addRange(r); }
+            }
+        }}
         onMouseOver=${e => hoverWarn(e.target, p, d)} onMouseLeave=${() => { S.hlWant = null; setHl(null); }}
         onFocus=${e => hoverWarn(e.target, p, d)}></div>`;
 }

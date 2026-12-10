@@ -40,6 +40,7 @@ def _estilo(css: str) -> dict:
         elif ((prop == "font-size" and tamano and 8 <= float(tamano[1]) <= 48)
               or (prop in ("color", "background-color") and _COLOR.fullmatch(valor))
               or (prop == "text-decoration" and valor in ("underline", "line-through"))
+              or (prop == "text-align" and valor in ("left", "center", "right", "justify"))
               or (prop == "font-weight" and valor in ("bold", "700"))
               or (prop == "font-style" and valor == "italic")):
             salida[prop] = valor
@@ -231,6 +232,28 @@ def a_reportlab(html_saneado: str) -> tuple[str, float]:
     return "".join(p.out) or "&nbsp;", p.mayor
 
 
+# ParagraphStyle.alignment: 0 izquierda, 1 centro, 2 derecha, 4 justificado.
+_ALINEACION = {"left": 0, "center": 1, "right": 2, "justify": 4}
+_BLOQUE = re.compile(r"<(p|div)\b([^>]*)>(.*?)</\1>", re.DOTALL)
+_STYLE = re.compile(r'style="([^"]*)"')
+
+
+def _alineado(attrs: str) -> int:
+    m = _STYLE.search(attrs)
+    return _ALINEACION.get(_estilo(m.group(1) if m else "").get("text-align", ""), 0)
+
+
+def _parrafo(marcado: str, mayor: float, estilo, ParagraphStyle, alineacion: int = 0):
+    """Párrafo del PDF con el interlineado de la página y su alineación; None si no hay texto."""
+    from reportlab.platypus import Paragraph
+
+    if not marcado.replace("&nbsp;", "").strip():
+        return None
+    propio = ParagraphStyle("rico", parent=estilo, leading=max(estilo.leading, mayor * 1.2),
+                            alignment=alineacion)
+    return Paragraph(marcado, propio)
+
+
 # --- Tablas del editor --------------------------------------------------------
 
 _TABLA = re.compile(r"(<table>.*?</table>)", re.DOTALL)
@@ -242,11 +265,15 @@ _FONDO = re.compile(r'background-color:\s*(#[0-9a-f]{3,6}|rgb\(\s*\d{1,3}\s*,\s*
 
 def _tabla_flowable(fragmento: str, estilo, ancho: float, Paragraph, Table, TableStyle, colors):
     """Tabla HTML ya saneada -> flowable. Fila incompleta se rellena; colspan -> SPAN."""
+    from reportlab.lib.styles import ParagraphStyle
+
     filas, spans, fondos = [], [], []
     for f, fila in enumerate(_FILA.findall(fragmento)):
         celdas = []
         for m in _CELDA.finditer(fila):
             marcado, _ = a_reportlab(m.group(3))
+            alineacion = _alineado(m.group(2))
+            celda_estilo = ParagraphStyle("celda", parent=estilo, alignment=alineacion) if alineacion else estilo
             hallado = _COLSPAN.search(m.group(2))
             n = min(int(hallado.group(1)), 12) if hallado else 1
             col = len(celdas)
@@ -254,7 +281,7 @@ def _tabla_flowable(fragmento: str, estilo, ancho: float, Paragraph, Table, Tabl
                 spans.append((col, f, col + n - 1, f))
             if fondo := _FONDO.search(m.group(2)):
                 fondos.append((col, f, col + n - 1, f, _hex(fondo.group(1).lower())))
-            celdas.append(Paragraph(marcado, estilo))
+            celdas.append(Paragraph(marcado, celda_estilo))
             celdas += [""] * (n - 1)  # hueco de las columnas que cubre el colspan
         if celdas:
             filas.append(celdas)
@@ -285,10 +312,20 @@ def a_flowables(html_saneado: str, estilo, ancho: float) -> list:
             if tabla is not None:
                 salida += [Spacer(1, 6), tabla, Spacer(1, 6)]
             continue
-        marcado, mayor = a_reportlab(parte)
-        if marcado.replace("&nbsp;", "").strip():
-            propio = ParagraphStyle("rico", parent=estilo, leading=max(estilo.leading, mayor * 1.2))
-            salida.append(Paragraph(marcado, propio))
+        # Con alineación, cada bloque va en su propio Paragraph (el estilo es del párrafo entero).
+        trozos = [(parte, "")]
+        if "text-align" in parte:
+            trozos, pos = [], 0
+            for m in _BLOQUE.finditer(parte):
+                trozos += [(parte[pos:m.start()], ""), (m.group(3), m.group(2))]
+                pos = m.end()
+            trozos.append((parte[pos:], ""))
+        for html_trozo, attrs in trozos:
+            if not html_trozo.strip():
+                continue
+            propio = _parrafo(*a_reportlab(html_trozo), estilo, ParagraphStyle, _alineado(attrs))
+            if propio is not None:
+                salida.append(propio)
     return salida
 
 
