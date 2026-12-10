@@ -10,6 +10,7 @@
 - **Tab escribe espaciado**: `Tab` en el editor inserta un tabulador (`insertText`) en vez de saltar el foco; `Mayús+Tab` sigue saliendo, para que el teclado no quede atrapado. El texto plano guarda el tabulador; en el PDF ReportLab lo colapsa a un espacio.
 - **Ctrl+B/I/U sin mover el cursor**: los atajos de formato se aplican en el propio editor y se restaura la selección después, así que ni el cursor ni el desplazamiento cambian; el cambio pasa por el historial de la página.
 - **Alineación** (L, C, R, J en la barra): se alinea el párrafo de la selección. En una página de texto plano el navegador alinearía la página entera, así que la línea se envuelve antes en un `<div>` (`formatBlock`); después se borra el `\n` que el bloque duplica para que el texto plano no gane líneas en blanco. `text-align` se admite en el saneador (`richtext.py`), viaja al HTML y el PDF pinta cada bloque en su `Paragraph` con su `alignment`; las celdas de tabla también lo respetan.
+- **El contenedor no arrancaba** (`ModuleNotFoundError: No module named 'httpx'`): `backend/app/services/llm.py` importa `httpx`, pero estaba solo en el extra `dev` de `backend/pyproject.toml` y la imagen hace `pip install /app/backend` sin extras. Pasa a `dependencies` (es dependencia de ejecución: la usa el chat y `TestClient` de las pruebas) y sale del extra `dev`. Un solo fichero, sin cambios de código.
 
 ## Siguiente
 
@@ -18,5 +19,4 @@
 - Probar Tab, Ctrl+B y las cuatro alineaciones en una página de texto plano y en una con formato; ver el PDF exportado para confirmar que la alineación se pinta.
 
 ## Bloqueos / preguntas
-
 - No verificado en navegador: en este equipo no hay Docker ni la app arrancada.
