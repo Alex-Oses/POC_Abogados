@@ -119,3 +119,24 @@ def test_tabla_del_editor_con_fondo_de_columna():
                  if hasattr(f, "_bkgrndcmds"))
     rangos = [(c[1], c[2]) for c in tabla._bkgrndcmds if c[0] == "BACKGROUND"]
     assert rangos == [((0, 0), (0, 0)), ((0, 1), (0, 1))]
+
+def test_alineacion_se_conserva_y_llega_al_pdf():
+    from reportlab.lib.styles import ParagraphStyle
+
+    html, texto = richtext.sanear('<div style="text-align: center">Centrado</div>'
+                                  '<div>Izquierda</div>'
+                                  '<div style="text-align: justify">Justificado</div>')
+    assert html == ('<div style="text-align: center">Centrado</div><div>Izquierda</div>'
+                    '<div style="text-align: justify">Justificado</div>')
+    assert texto == "Centrado\nIzquierda\nJustificado"
+    flujo = richtext.a_flowables(html, ParagraphStyle("x"), 400)
+    assert [f.style.alignment for f in flujo] == [1, 0, 4]
+
+
+def test_alineacion_en_una_celda():
+    from reportlab.lib.styles import ParagraphStyle
+
+    html, _ = richtext.sanear('<table><tr><td style="text-align: right">A</td><td>B</td></tr></table>')
+    tabla = next(f for f in richtext.a_flowables(html, ParagraphStyle("x"), 400) if hasattr(f, "_cellvalues"))
+    assert tabla._cellvalues[0][0].style.alignment == 2
+    assert tabla._cellvalues[0][1].style.alignment == 0
