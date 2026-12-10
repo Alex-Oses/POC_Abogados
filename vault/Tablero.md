@@ -54,6 +54,8 @@ Resto:
 
 ## Hecho
 
+- [x] **`/docs` y el `openapi.json` presentables** (10/12): resumen en español en los 59 endpoints, título y descripción de la API, los 7 grupos documentados y el Bearer declarado en el esquema (sin él, «Authorize» no aparece y Swagger no puede llamar a nada) · `backend/app/api/v1/*.py`, `backend/app/main.py`, `backend/tests/test_routes_loaded.py` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
+
 - [x] **httpx como dependencia de ejecución** (10/12): `llm.py` lo importa y la imagen no instalaba los extras, así que el contenedor moría al arrancar; pasa de `dev` a `dependencies` en `backend/pyproject.toml` · `backend/pyproject.toml` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
 
 - [x] **Tab, atajos y alineación en el editor** (10/12): `Tab` escribe un tabulador (Mayús+Tab sale), `Ctrl+B/I/U` se aplican sin mover el cursor ni el desplazamiento y pasan por el historial, y la barra gana L/C/R/J: alineación por párrafo (`text-align`) que sobrevive al saneado y se pinta en el PDF página a página · `static/app.js`, `static/i18n.js`, `backend/app/services/richtext.py` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben

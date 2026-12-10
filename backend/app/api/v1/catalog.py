@@ -88,13 +88,13 @@ def _poner_categorias(conexion: Connection, regla_id, categorias: list[ReglaCate
             "configuracion": json.dumps(categoria.configuracion)})
 
 
-@router.get("/categories")
+@router.get("/categories", summary="Listar categorías")
 def categorias(activa: bool | None = None, _u: dict = Depends(TODOS),
                conexion: Connection = Depends(connection)):
     return {"items": conexion.execute(SQL["categorias_listar"], {"activa": activa}).fetchall()}
 
 
-@router.post("/categories", status_code=201)
+@router.post("/categories", status_code=201, summary="Crear categoría")
 def crear_categoria(datos: CategoriaIn, request: Request, usuario: dict = Depends(ADMIN),
                     conexion: Connection = Depends(connection)):
     _regex(datos.regex_patron)
@@ -110,7 +110,7 @@ def crear_categoria(datos: CategoriaIn, request: Request, usuario: dict = Depend
     return fila
 
 
-@router.patch("/categories/{categoria_id}")
+@router.patch("/categories/{categoria_id}", summary="Editar categoría")
 def editar_categoria(categoria_id: UUID, datos: CategoriaPatchIn, request: Request,
                      usuario: dict = Depends(ADMIN), conexion: Connection = Depends(connection)):
     _regex(datos.regex_patron)
@@ -129,13 +129,13 @@ def editar_categoria(categoria_id: UUID, datos: CategoriaPatchIn, request: Reque
     return fila
 
 
-@router.get("/rules")
+@router.get("/rules", summary="Listar reglas")
 def reglas(activa: bool | None = None, _u: dict = Depends(TODOS),
            conexion: Connection = Depends(connection)):
     return {"items": conexion.execute(SQL["reglas_listar"], {"activa": activa}).fetchall()}
 
 
-@router.post("/rules", status_code=201)
+@router.post("/rules", status_code=201, summary="Crear regla")
 def crear_regla(datos: ReglaIn, request: Request, usuario: dict = Depends(ADMIN),
                 conexion: Connection = Depends(connection)):
     previa = conexion.execute(SQL["regla_por_codigo"], {"codigo": datos.codigo}).fetchone()
@@ -153,7 +153,7 @@ def crear_regla(datos: ReglaIn, request: Request, usuario: dict = Depends(ADMIN)
     return fila
 
 
-@router.patch("/rules/{regla_id}")
+@router.patch("/rules/{regla_id}", summary="Editar regla")
 def editar_regla(regla_id: UUID, datos: ReglaPatchIn, request: Request,
                  usuario: dict = Depends(ADMIN), conexion: Connection = Depends(connection)):
     regla = conexion.execute(SQL["regla_por_id_completa"], {"id": regla_id}).fetchone()
@@ -176,12 +176,12 @@ def editar_regla(regla_id: UUID, datos: ReglaPatchIn, request: Request,
     return fila
 
 
-@router.get("/config")
+@router.get("/config", summary="Leer la configuración")
 def configuracion(_u: dict = Depends(ADMIN), conexion: Connection = Depends(connection)):
     return {"items": conexion.execute(SQL["config_listar"]).fetchall()}
 
 
-@router.put("/config/{clave}")
+@router.put("/config/{clave}", summary="Cambiar un valor de configuración")
 def configurar(clave: str, datos: ConfigIn, request: Request, usuario: dict = Depends(ADMIN),
                conexion: Connection = Depends(connection)):
     fila = conexion.execute(SQL["config_upsert"], {
@@ -193,7 +193,7 @@ def configurar(clave: str, datos: ConfigIn, request: Request, usuario: dict = De
     return fila
 
 
-@router.get("/audit")
+@router.get("/audit", summary="Historial de auditoría")
 def auditoria(entidad_tipo: str | None = None, entidad_id: UUID | None = None,
               usuario_id: UUID | None = None, eventos: list[str] | None = Query(None),
               desde: datetime | None = None,
@@ -217,7 +217,7 @@ def auditoria(entidad_tipo: str | None = None, entidad_id: UUID | None = None,
     return {"items": filas, "page": page, "limit": limit, "total": total}
 
 
-@router.get("/reports/summary")
+@router.get("/reports/summary", summary="Resumen de informes")
 def informe(_u: dict = Depends(require_role("revisor", "admin")),
             conexion: Connection = Depends(connection)):
     return conexion.execute(SQL["informe_resumen"]).fetchone()

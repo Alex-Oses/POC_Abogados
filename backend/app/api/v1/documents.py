@@ -36,7 +36,7 @@ class LocalizarIn(BaseModel):
 
 # --- Subida y transformaciones --------------------------------------------------------------
 
-@router.post("/transform/document", status_code=202)
+@router.post("/transform/document", status_code=202, summary="Subir documento (OCR)")
 async def subir(
     request: Request,
     file: UploadFile = File(...),
@@ -59,7 +59,7 @@ def _ndjson(eventos):
     return StreamingResponse(lineas, media_type="application/x-ndjson")
 
 
-@router.post("/transform/plain-text")
+@router.post("/transform/plain-text", summary="Texto plano del documento")
 def plain_text(datos: IdIn, usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     doc = service.obtener(conexion, datos.id, usuario)
     if not doc["v_id"]:
@@ -72,7 +72,7 @@ def plain_text(datos: IdIn, usuario: dict = Depends(TR), conexion: Connection = 
 
 # --- Documentos -----------------------------------------------------------------------------
 
-@router.get("/documents")
+@router.get("/documents", summary="Listar documentos")
 def listar(
     estado: str | None = None,
     q: str | None = Query(default=None, max_length=200),
@@ -91,19 +91,19 @@ def listar(
     return {"items": filas, "page": page, "limit": limit, "total": total}
 
 
-@router.get("/documents/{documento_id}")
+@router.get("/documents/{documento_id}", summary="Detalle del documento")
 def detalle(documento_id: UUID, usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     return service.detalle(service.obtener(conexion, documento_id, usuario))
 
 
-@router.get("/documents/{documento_id}/progress")
+@router.get("/documents/{documento_id}/progress", summary="Progreso del OCR")
 def progreso(documento_id: UUID, usuario: dict = Depends(TR),
              conexion: Connection = Depends(connection)):
     service.obtener(conexion, documento_id, usuario)
     return service.progreso(conexion, documento_id)
 
 
-@router.get("/documents/{documento_id}/stream")
+@router.get("/documents/{documento_id}/stream", summary="Seguir el OCR (NDJSON)")
 def seguir(documento_id: UUID, usuario: dict = Depends(TR)):
     """NDJSON de progreso de un documento ya subido (p. ej. tras recargar la página).
 
@@ -112,14 +112,14 @@ def seguir(documento_id: UUID, usuario: dict = Depends(TR)):
     return _ndjson(service.seguir_ocr(documento_id, usuario))
 
 
-@router.post("/documents/{documento_id}/cancel")
+@router.post("/documents/{documento_id}/cancel", summary="Cancelar el OCR")
 def cancelar(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
              conexion: Connection = Depends(connection)):
     return service.cancelar(conexion, service.obtener(conexion, documento_id, usuario),
                             usuario, request)
 
 
-@router.post("/documents/{documento_id}/retry")
+@router.post("/documents/{documento_id}/retry", summary="Reintentar el OCR")
 def reintentar(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
                conexion: Connection = Depends(connection)):
     """Vuelve a poner en cola un OCR fallido o cancelado (0017)."""
@@ -129,7 +129,7 @@ def reintentar(documento_id: UUID, request: Request, usuario: dict = Depends(TR)
     return estado
 
 
-@router.delete("/documents/{documento_id}", status_code=204)
+@router.delete("/documents/{documento_id}", status_code=204, summary="Eliminar documento")
 def eliminar(documento_id: UUID, request: Request,
              usuario: dict = Depends(require_role("transcriptor", "admin")),
              conexion: Connection = Depends(connection)) -> None:
@@ -142,7 +142,7 @@ def eliminar(documento_id: UUID, request: Request,
                     entidad_id=documento_id, detalle={"estado_anterior": doc["estado"]})
 
 
-@router.get("/documents/{documento_id}/original")
+@router.get("/documents/{documento_id}/original", summary="Descargar el original")
 def original(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
              conexion: Connection = Depends(connection)):
     doc = service.obtener(conexion, documento_id, usuario)
@@ -156,13 +156,14 @@ def original(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
 
 # --- Páginas --------------------------------------------------------------------------------
 
-@router.get("/documents/{documento_id}/pages")
+@router.get("/documents/{documento_id}/pages", summary="Páginas del documento")
 def paginas(documento_id: UUID, usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     doc = service.obtener(conexion, documento_id, usuario)
     return {"items": service.paginas(conexion, doc)}
 
 
-@router.patch("/documents/{documento_id}/pages/{numero}", status_code=204)
+@router.patch("/documents/{documento_id}/pages/{numero}", status_code=204,
+              summary="Editar una página")
 def editar_pagina(documento_id: UUID, numero: int, datos: PaginaIn, request: Request,
                   usuario: dict = Depends(TR), conexion: Connection = Depends(connection)) -> None:
     doc = service.obtener(conexion, documento_id, usuario)
@@ -170,7 +171,8 @@ def editar_pagina(documento_id: UUID, numero: int, datos: PaginaIn, request: Req
                           datos.html, datos.imagenes)
 
 
-@router.post("/documents/{documento_id}/pages/{numero}/ocr")
+@router.post("/documents/{documento_id}/pages/{numero}/ocr",
+              summary="Releer una página (OCR)")
 async def releer_pagina(documento_id: UUID, numero: int, request: Request,
                         file: UploadFile | None = File(None),
                         modo: Literal["simple", "doble"] = Form("doble"),
@@ -181,7 +183,7 @@ async def releer_pagina(documento_id: UUID, numero: int, request: Request,
                                  usuario, request)
 
 
-@router.get("/documents/{documento_id}/pages/{numero}/image")
+@router.get("/documents/{documento_id}/pages/{numero}/image", summary="Imagen de la página")
 def imagen_pagina(documento_id: UUID, numero: int, request: Request, usuario: dict = Depends(TR),
                   conexion: Connection = Depends(connection)):
     doc = service.obtener(conexion, documento_id, usuario)
@@ -192,7 +194,8 @@ def imagen_pagina(documento_id: UUID, numero: int, request: Request, usuario: di
     return Response(png, media_type="image/png", headers={"Cache-Control": "private, no-store"})
 
 
-@router.get("/documents/{documento_id}/pages/{numero}/locate")
+@router.get("/documents/{documento_id}/pages/{numero}/locate",
+              summary="Localizar un texto en la página")
 def localizar(documento_id: UUID, numero: int, q: str = Query(..., max_length=200),
               usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     """Caja (píxeles de la imagen a 150 dpi) de un texto en la página, o null."""
@@ -200,7 +203,8 @@ def localizar(documento_id: UUID, numero: int, q: str = Query(..., max_length=20
     return {"bbox": service.localizar(doc, numero, [q])[0]}
 
 
-@router.post("/documents/{documento_id}/pages/{numero}/locate")
+@router.post("/documents/{documento_id}/pages/{numero}/locate",
+              summary="Localizar varios textos en la página")
 def localizar_varios(documento_id: UUID, numero: int, datos: LocalizarIn,
                      usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     """Lote de `locate`: una caja (o null) por texto, en el mismo orden."""
@@ -210,7 +214,7 @@ def localizar_varios(documento_id: UUID, numero: int, datos: LocalizarIn,
 
 # --- Versiones y bloques --------------------------------------------------------------------
 
-@router.get("/documents/{documento_id}/versions")
+@router.get("/documents/{documento_id}/versions", summary="Versiones del documento")
 def versiones(documento_id: UUID, usuario: dict = Depends(R), conexion: Connection = Depends(connection)):
     service.obtener(conexion, documento_id, usuario)
     return {"items": conexion.execute(SQL["versiones_listar"],
@@ -226,13 +230,14 @@ def _version(conexion, documento_id, numero, usuario):
     return fila
 
 
-@router.get("/documents/{documento_id}/versions/{numero}")
+@router.get("/documents/{documento_id}/versions/{numero}", summary="Una versión")
 def version(documento_id: UUID, numero: int, usuario: dict = Depends(R),
             conexion: Connection = Depends(connection)):
     return _version(conexion, documento_id, numero, usuario)
 
 
-@router.get("/documents/{documento_id}/versions/{numero}/blocks")
+@router.get("/documents/{documento_id}/versions/{numero}/blocks",
+              summary="Bloques de una versión")
 def bloques(documento_id: UUID, numero: int, page: int = Query(1, ge=1),
             limit: int = Query(100, ge=1, le=500), pagina: int | None = None,
             usuario: dict = Depends(R), conexion: Connection = Depends(connection)):
@@ -253,27 +258,29 @@ def bloques(documento_id: UUID, numero: int, page: int = Query(1, ge=1),
 
 # --- Justicia gratuita (fuera del contrato) -------------------------------------------------
 
-@router.post("/documents/{documento_id}/justicia-gratuita")
+@router.post("/documents/{documento_id}/justicia-gratuita",
+              summary="Comprobar justicia gratuita")
 def comprobar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR)):
     bd_disponible(request)
     return jg.comprobar(documento_id, usuario, request)  # abre sus transacciones: la IA va fuera
 
 
-@router.post("/documents/{documento_id}/justicia-gratuita/send")
+@router.post("/documents/{documento_id}/justicia-gratuita/send",
+              summary="Enviar a justicia gratuita")
 def enviar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
               conexion: Connection = Depends(connection)):
     return jg.enviar(conexion, service.obtener(conexion, documento_id, usuario), usuario, request)
 
 
 
-@router.get("/sharepoint/carpeta")
+@router.get("/sharepoint/carpeta", summary="Mi carpeta de entrada")
 def ver_carpeta(usuario: dict = Depends(TR)):
     """Carpeta personal del usuario (si ya la tiene) con lo que hay en cada subcarpeta."""
     return {"configurada": bool(sharepoint.configurado() or sharepoint.settings.carpeta_entrada),
             "carpeta": sharepoint.mi_carpeta(usuario)}
 
 
-@router.post("/sharepoint/carpeta", status_code=201)
+@router.post("/sharepoint/carpeta", status_code=201, summary="Crear mi carpeta de entrada")
 def crear_carpeta(request: Request, usuario: dict = Depends(TR),
                   conexion: Connection = Depends(connection)):
     """Carpeta personal (SharePoint o carpeta compartida): lo que se deja en ella entra solo en la cola de OCR.

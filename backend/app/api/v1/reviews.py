@@ -33,7 +33,7 @@ class VistoBuenoIn(BaseModel):
     comentario: str | None = Field(default=None, max_length=5000)
 
 
-@router.get("/reviews")
+@router.get("/reviews", summary="Listar revisiones")
 def listar(estado: str | None = None, asignado_a: str | None = None,
            page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=100),
            usuario: dict = Depends(R), conexion: Connection = Depends(connection)):
@@ -47,34 +47,35 @@ def listar(estado: str | None = None, asignado_a: str | None = None,
     return {"items": filas, "page": page, "limit": limit, "total": total}
 
 
-@router.post("/documents/{documento_id}/reviews", status_code=201)
+@router.post("/documents/{documento_id}/reviews", status_code=201,
+              summary="Abrir una revisión")
 def abrir(documento_id: UUID, request: Request, usuario: dict = Depends(R),
           conexion: Connection = Depends(connection)):
     doc = documents.obtener(conexion, documento_id, usuario)
     return service.abrir(conexion, doc, usuario, request)
 
 
-@router.post("/reviews/{revision_id}/claim")
+@router.post("/reviews/{revision_id}/claim", summary="Tomar la revisión")
 def tomar(revision_id: UUID, request: Request, usuario: dict = Depends(R),
           conexion: Connection = Depends(connection)):
     return service.tomar(conexion, revision_id, usuario, request)
 
 
-@router.patch("/reviews/{revision_id}/assign")
+@router.patch("/reviews/{revision_id}/assign", summary="Asignar la revisión")
 def asignar(revision_id: UUID, datos: AsignarIn, request: Request, usuario: dict = Depends(R),
             conexion: Connection = Depends(connection)):
     return service.asignar(conexion, revision_id, datos.asignado_a, datos.comentario,
                            usuario, request)
 
 
-@router.post("/documents/{documento_id}/sign-off")
+@router.post("/documents/{documento_id}/sign-off", summary="Dar el visto bueno")
 def visto_bueno(documento_id: UUID, datos: VistoBuenoIn, request: Request,
                 usuario: dict = Depends(R), conexion: Connection = Depends(connection)):
     doc = documents.obtener(conexion, documento_id, usuario)
     return service.visto_bueno(conexion, doc, datos.comentario, usuario, request)
 
 
-@router.patch("/reviews/{revision_id}")
+@router.patch("/reviews/{revision_id}", summary="Cerrar la revisión")
 def cerrar(revision_id: UUID, datos: CierreIn, request: Request,
            if_match: str | None = Header(default=None), usuario: dict = Depends(R),
            conexion: Connection = Depends(connection)):
@@ -82,7 +83,8 @@ def cerrar(revision_id: UUID, datos: CierreIn, request: Request,
                           if_match, usuario, request)
 
 
-@router.post("/documents/{documento_id}/reopen", status_code=201)
+@router.post("/documents/{documento_id}/reopen", status_code=201,
+              summary="Reabrir el documento")
 def reabrir(documento_id: UUID, datos: ReabrirIn, request: Request, usuario: dict = Depends(R),
             conexion: Connection = Depends(connection)):
     doc = documents.obtener(conexion, documento_id, usuario)

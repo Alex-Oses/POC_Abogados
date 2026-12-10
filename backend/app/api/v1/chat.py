@@ -92,7 +92,7 @@ def _conversar(sistema: str, mensajes: list[dict], usuario: dict, request: Reque
             "Reformula la pregunta o consúltalo en la pantalla correspondiente.")
 
 
-@router.post("/chat")
+@router.post("/chat", summary="Hablar con la IA")
 def chat(cuerpo: ChatIn, request: Request, usuario: dict = Depends(TR)):
     sistema = SISTEMA
     if cuerpo.documento_id:
@@ -116,6 +116,6 @@ def chat(cuerpo: ChatIn, request: Request, usuario: dict = Depends(TR)):
     return {"respuesta": _conversar(sistema, mensajes, usuario, request)}
 
 
-@router.get("/chat/estado")
+@router.get("/chat/estado", summary="Estado del chat")
 def estado(usuario: dict = Depends(TR)):
     return {"activo": llm.activo()}
