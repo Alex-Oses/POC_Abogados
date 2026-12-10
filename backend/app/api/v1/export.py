@@ -36,13 +36,13 @@ def _pdf(datos: bytes, nombre: str, inline: bool = False, cabeceras: dict | None
         **(cabeceras or {})})
 
 
-@router.post("/transform/build")
+@router.post("/transform/build", summary="Vista previa del PDF")
 def build(datos: IdIn, usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     doc = service.obtener(conexion, datos.id, usuario)
     return _pdf(export.vista_previa(conexion, doc), "vista_previa.pdf", inline=True)
 
 
-@router.post("/documents/{documento_id}/export")
+@router.post("/documents/{documento_id}/export", summary="Exportar el PDF anonimizado")
 def exportar(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
              conexion: Connection = Depends(connection)):
     doc = service.obtener(conexion, documento_id, usuario)
@@ -52,7 +52,8 @@ def exportar(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
     return _pdf(pdf, nombre, cabeceras={"X-Document-Hash": huella})
 
 
-@router.post("/documents/{documento_id}/export/transcrito")
+@router.post("/documents/{documento_id}/export/transcrito",
+              summary="Exportar la transcripción en PDF")
 def exportar_transcrito(documento_id: UUID, request: Request, usuario: dict = Depends(TR),
                         conexion: Connection = Depends(connection)):
     """PDF de la transcripción antes de anonimizar: `<nombre>_trans.pdf`."""
@@ -61,7 +62,7 @@ def exportar_transcrito(documento_id: UUID, request: Request, usuario: dict = De
     return _pdf(pdf, nombre)
 
 
-@router.post("/documents/export/zip")
+@router.post("/documents/export/zip", summary="Exportar varios PDF en un ZIP")
 def exportar_zip(datos: ZipIn, request: Request, usuario: dict = Depends(TR)):
     """Varios PDF en un ZIP: `anon` solo de documentos aprobados o exportados; `trans` de los
     que tienen la transcripción terminada. Los que no cumplen se saltan y se cuentan en

@@ -42,14 +42,15 @@ class AnotacionNuevaIn(BaseModel):
     texto_sustitucion: str | None = Field(default=None, max_length=500)
 
 
-@router.post("/documents/{documento_id}/anonymize", status_code=201)
+@router.post("/documents/{documento_id}/anonymize", status_code=201,
+              summary="Anonimizar el documento")
 def anonimizar(documento_id: UUID, datos: AnonimizarIn, request: Request,
                usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     doc = service.obtener(conexion, documento_id, usuario)
     return anonymize.anonimizar(conexion, doc, datos.regla_id, datos.modo, usuario, request)
 
 
-@router.get("/documents/{documento_id}/annotations")
+@router.get("/documents/{documento_id}/annotations", summary="Listar anotaciones")
 def anotaciones(documento_id: UUID, version: UUID | None = None, categoria: UUID | None = None,
                 pendientes: bool = False, usuario: dict = Depends(R),
                 conexion: Connection = Depends(connection)):
@@ -59,21 +60,23 @@ def anotaciones(documento_id: UUID, version: UUID | None = None, categoria: UUID
         "pendientes": pendientes}).fetchall()}
 
 
-@router.post("/documents/{documento_id}/annotations", status_code=201)
+@router.post("/documents/{documento_id}/annotations", status_code=201,
+              summary="Añadir una anotación")
 def anotacion_nueva(documento_id: UUID, datos: AnotacionNuevaIn, request: Request,
                     usuario: dict = Depends(R), conexion: Connection = Depends(connection)):
     doc = service.obtener(conexion, documento_id, usuario)
     return anonymize.crear_manual(conexion, doc, datos.model_dump(), usuario, request)
 
 
-@router.patch("/annotations/{anotacion_id}")
+@router.patch("/annotations/{anotacion_id}", summary="Decidir una anotación")
 def decidir(anotacion_id: UUID, datos: AnotacionIn, request: Request, usuario: dict = Depends(R),
             conexion: Connection = Depends(connection)):
     return anonymize.decidir(conexion, anotacion_id, datos.model_dump(exclude_unset=True),
                              usuario, request)
 
 
-@router.delete("/annotations/{anotacion_id}", status_code=204)
+@router.delete("/annotations/{anotacion_id}", status_code=204,
+                summary="Borrar una anotación")
 def borrar(anotacion_id: UUID, request: Request, usuario: dict = Depends(R),
            conexion: Connection = Depends(connection)):
     anonymize.borrar(conexion, anotacion_id, usuario, request)
