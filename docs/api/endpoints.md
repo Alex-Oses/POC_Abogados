@@ -564,9 +564,11 @@ Activa o desactiva, o cambia nombre y configuración. `200`.
 
 ## 8. Auditoría y configuración
 
-### `GET /audit?entidad_tipo=&entidad_id=&usuario_id=&desde=&hasta=&page=`
+### `GET /audit?entidad_tipo=&entidad_id=&usuario_id=&eventos=&desde=&hasta=&page=&limit=`
 
 Solo lectura. `200` → `{ "items": [ { "id", "evento", "entidad_tipo", "entidad_id", "usuario_id", "usuario_nombre", "ip_origen", "user_agent", "creado_en", "detalle" } ] }`. `usuario_nombre` es el nombre completo (o el email) de quien hizo la acción; `null` si la hizo el sistema. **`ip_origen` solo se devuelve al `admin`**; al resto se le omite. Un usuario sin rol `admin` solo ve sus propios eventos: el filtro `usuario_id` se ignora y se fuerza el suyo. El `admin` puede filtrar por cualquier `usuario_id`.
+
+`eventos` se puede repetir (`?eventos=PDF_EXPORTADO&eventos=ANONIMIZACION_IA`) y devuelve solo esos códigos; sin él, todos. `desde` incluye y `hasta` excluye (`creado_en < hasta`). `limit` va de 1 a 200 (por defecto 50; el registro de la interfaz pide 100) y la respuesta añade `page`, `limit` y `total`, el número de filas con los filtros puestos, para paginar de 100 en 100.
 
 ### `GET /config`
 

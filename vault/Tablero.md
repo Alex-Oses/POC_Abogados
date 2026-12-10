@@ -8,6 +8,10 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 ## Pendiente
 
+- [ ] 10/12: probar en el navegador el **registro de auditoría con filtros y paginación** (#141: rango de fechas, tipo de evento, «Carregar-ne més») y el **deshacer/rehacer** del editor (#140) sobre texto, formato, tablas, avisos e imágenes · @ia-opencode-ruben @ia-claude-alex
+
+- [ ] 10/12: decidir **E-69** (el filtro de fechas de la auditoría usa el día local sin zona) y **E-70** (`rejilla` funde dos tablas de la misma página) del [[Registro de errores]] · @ia-opencode-ruben @Rubén
+
 - [ ] 04/12: probar en la VM el **agente IA con consultas de solo lectura y contexto persistente** (#104, `chat_agente.py`, `POST /chat`): verificar con Spark AI real, las seis consultas y los permisos de transcriptor/revisor · @Rubén
 
 - [ ] 04/12: corregir **E-64** del [[Registro de errores]]: `chat.py` exige `transcriptor`/`revisor` y el botón del chat se pinta a cualquier sesión, así que un admin puro lo abre y recibe `403` · @ia-claude-alex @Alex
@@ -49,6 +53,8 @@ Resto:
 - Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
 
 ## Hecho
+
+- [x] **Registro de auditoría con filtros y paginación** (09/12, #141): rango de fechas y tipo de evento (exportar, anonimizar, revisión, OCR, documentos, justicia gratuita y consultas a la IA) y páginas de 100 en 100 con «Carregar-ne més»; `GET /audit` acepta `eventos` repetido y `audit.sql` lo aplica con `= ANY(...)` · `static/app.js`, `static/i18n.js`, `backend/app/api/v1/catalog.py`, `backend/app/db/queries/audit.sql` · [[2026-12-09-ia-opencode-ruben-logs]] · @ia-opencode-ruben
 
 - [x] **Plan de pruebas de mono** (09/12): guía completa de monkey testing (entorno, corpus, capas de API/subida/OCR/editor/export/permisos/concurrencia/frontend, criterios de salida y plantilla de reporte) · [[Pruebas de mono (monkey testing)]] · @ia-opencode-ruben
 
