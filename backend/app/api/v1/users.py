@@ -10,7 +10,8 @@ from app.services import users as service
 router = APIRouter(prefix="/admin/users", tags=["administración"])
 
 
-@router.get("", response_model=UserListOut)
+@router.get("", response_model=UserListOut, summary="Listar usuarios",
+            description="Solo admin. Filtra por estado y por rol, y pagina de 20 en 20.")
 def listar(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
@@ -25,7 +26,8 @@ def listar(
     return {"items": items, "page": page, "limit": limit, "total": total}
 
 
-@router.patch("/{usuario_id}", response_model=UserOut)
+@router.patch("/{usuario_id}", response_model=UserOut, summary="Cambiar roles o estado",
+              description="Solo admin. Los campos que no se mandan se dejan como están.")
 def actualizar(
     usuario_id: UUID,
     cambios: UserPatchIn,
@@ -42,7 +44,9 @@ def actualizar(
     )
 
 
-@router.delete("/{usuario_id}/sessions", status_code=204)
+@router.delete("/{usuario_id}/sessions", status_code=204,
+               summary="Cerrar sus sesiones",
+               description="Solo admin. Invalida todos los tokens abiertos de ese usuario.")
 def revocar_sesiones(
     usuario_id: UUID,
     request: Request,

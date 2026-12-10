@@ -32,3 +32,19 @@ def test_rutas_v1_registradas():
     }
     assert esperadas.issubset(rutas)
 
+
+def test_openapi_documentado():
+    """Lo que se ve en /docs: título por operación, tags con descripción y Bearer declarado."""
+    esquema = app.openapi()
+    operaciones = [op for ruta in esquema["paths"].values() for metodo, op in ruta.items()
+                   if metodo in ("get", "post", "patch", "put", "delete")]
+    # Sin summary, Swagger titula con el nombre de la función Python («Listar», «Editar Pagina»).
+    assert all(op.get("summary") for op in operaciones)
+    assert len({op["summary"] for op in operaciones}) == len(operaciones)
+    assert all(tag["description"] for tag in esquema["tags"])
+    assert esquema["components"]["securitySchemes"]["Bearer"] == {"type": "http",
+                                                                  "scheme": "bearer"}
+    # Estas dos se llaman sin token: no pueden pedir el Bearer en /docs.
+    assert esquema["paths"]["/health"]["get"]["security"] == []
+    assert esquema["paths"]["/api/v1/user/login"]["post"]["security"] == []
+
