@@ -209,7 +209,7 @@ async function loadList() {
         const j = await getJ('/documents?limit=100' + (q ? '&q=' + encodeURIComponent(q) : ''));
         // pendiente puede ser «en cola» o «falló»: el error solo viene en /progress
         await Promise.all(j.items.filter(d => RUNNING.includes(d.estado)).map(d => getJ(`/documents/${d.id}/progress`).then(g => {
-            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds; d.avg_page = g.avg_page_seconds; d.last_page = g.last_page_seconds;
+            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds; d.elapsedAt = Date.now(); d.avg_page = g.avg_page_seconds; d.last_page = g.last_page_seconds;
         }, () => null)));
         S.docs = j.items; up();
     } catch (e) { fail(e); }
@@ -1199,6 +1199,10 @@ function Search({ reload }) {
 }
 // Cola de OCR bajo el desplegable: lo que espera o se está transcribiendo, con páginas, tiempo y progreso.
 const fmtDur = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+// Segundos transcurridos mostrados: el valor del servidor manda; entre peticiones avanza solo,
+// un segundo por segundo, sin adelantarse nunca a lo que ya sabemos.
+const segMostrados = d => d.elapsed == null ? null
+    : d.elapsed + Math.max(0, Math.floor((Date.now() - (d.elapsedAt || Date.now())) / 1000));
 // ETA: media de las páginas ya hechas (80 %) + la última (20 %), por las que quedan.
 // En doble lectura `tiempo` ya suma las dos pasadas, así que no hace falta duplicar.
 function etaSeg(d) {
@@ -1212,13 +1216,21 @@ function Queue({ docs }) {
     const rows = docs.filter(d => RUNNING.includes(d.estado))
         .sort((a, b) => (a.estado === 'ocr_procesando' ? -1 : b.estado === 'ocr_procesando' ? 1 : 0)
             || (a.queue_position || 99) - (b.queue_position || 99));
+    // El tiempo se repinta cada segundo sin esperar al sondeo; en cuanto llega una respuesta,
+    // `segMostrados` vuelve a partir del valor del servidor.
+    const [, setTick] = useState(0);
+    useEffect(() => {
+        if (!rows.length) return;
+        const iv = setInterval(() => setTick(n => n + 1), 1000);
+        return () => clearInterval(iv);
+    }, [rows.length]);
     if (!rows.length) return null;
     return html`<div className="card" style=${{ marginBottom: '12px' }}>
         <div className="box-h">${t('q_t')} · ${rows.length}</div>
         ${rows.map(d => {
             const total = d.num_paginas || 0, done = d.pages_done || 0;
             const pct = total ? Math.min(100, Math.round(done / total * 100)) : null;
-            const el = d.estado === 'ocr_procesando' ? d.elapsed : null;
+            const el = d.estado === 'ocr_procesando' ? segMostrados(d) : null;
             const eta = etaSeg(d);
             const info = d.estado === 'pendiente'
                 ? `${t('q_cua')}${d.queue_position ? ` (${t('q_pos')} ${d.queue_position})` : ''} · ${d.num_paginas ?? '…'} ${t('q_pages')}`

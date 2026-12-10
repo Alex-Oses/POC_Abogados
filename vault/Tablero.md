@@ -54,6 +54,8 @@ Resto:
 
 ## Hecho
 
+- [x] **Segundos de la cola que avanzan cada segundo** (10/12): el tiempo transcurrido se repinta localmente cada segundo entre sondeos; en cuanto llega una respuesta, el valor del servidor vuelve a mandar (`elapsed` + `elapsedAt`) · `static/app.js` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
+
 - [x] **Registro de auditoría con filtros y paginación** (09/12, #141): rango de fechas y tipo de evento (exportar, anonimizar, revisión, OCR, documentos, justicia gratuita y consultas a la IA) y páginas de 100 en 100 con «Carregar-ne més»; `GET /audit` acepta `eventos` repetido y `audit.sql` lo aplica con `= ANY(...)` · `static/app.js`, `static/i18n.js`, `backend/app/api/v1/catalog.py`, `backend/app/db/queries/audit.sql` · [[2026-12-09-ia-opencode-ruben-logs]] · @ia-opencode-ruben
 
 - [x] **Plan de pruebas de mono** (09/12): guía completa de monkey testing (entorno, corpus, capas de API/subida/OCR/editor/export/permisos/concurrencia/frontend, criterios de salida y plantilla de reporte) · [[Pruebas de mono (monkey testing)]] · @ia-opencode-ruben
