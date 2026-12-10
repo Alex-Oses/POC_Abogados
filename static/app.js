@@ -632,6 +632,44 @@ const colBg = color => () => {
     const c = tablaActual(); if (!c) return;
     for (const tr of c.tabla.rows) if (tr.cells[c.col]) tr.cells[c.col].style.backgroundColor = color;
 };
+// Tamaño real de lo seleccionado: el del primer carácter de la selección, no el del contenedor
+// (que en una celda o un <span> heredado daría el de la página entera).
+function tamSeleccion(r) {
+    let n = r.startContainer;
+    if (n.nodeType !== 3) n = document.createTreeWalker(n, NodeFilter.SHOW_TEXT).nextNode();
+    const e = n && n.parentElement;
+    return (e && Math.round(parseFloat(getComputedStyle(e).fontSize))) || null;
+}
+// «Quitar formato» (⨯) sobre una tabla deja su texto: una línea por fila, celdas separadas por un
+// espacio, igual que el texto del OCR del que salió. execCommand('removeFormat') no la deshace.
+function quitarFormato() {
+    const raiz = document.getElementById('txt'), sel = getSelection();
+    if (!raiz || !sel || !sel.rangeCount) return;
+    const r = sel.getRangeAt(0);
+    // Solo las tablas enteras dentro de la selección: con el cursor o media tabla dentro,
+    // el ⨯ quita formato al texto sin deshacer la tabla.
+    const tablas = r.collapsed ? [] : [...raiz.querySelectorAll('table')].filter(tb => r.containsNode(tb));
+    if (!tablas.length) { document.execCommand('removeFormat'); return; }
+    const nuevos = [];
+    for (const tb of tablas) {
+        const ps = [...tb.rows].map(tr => {
+            const p = document.createElement('p');
+            const txt = [...tr.cells].map(td => td.textContent.trim()).filter(Boolean).join(' ');
+            if (txt) p.textContent = txt; else p.append(document.createElement('br'));
+            return p;
+        });
+        if (!ps.length) continue;
+        tb.replaceWith(...ps);
+        nuevos.push(...ps);
+    }
+    const nuevo = document.createRange();
+    nuevo.setStartBefore(nuevos[0]);
+    nuevo.setEndAfter(nuevos[nuevos.length - 1]);
+    sel.removeAllRanges();
+    sel.addRange(nuevo);
+    fmtRange = nuevo.cloneRange();
+    document.execCommand('removeFormat');  // el texto que queda pierde negritas y tamaños
+}
 // execCommand fontSize solo admite 1-7: se aplica 7 y se cambia por la medida real.
 const setSize = v => el => {
     document.execCommand('fontSize', false, '7');
@@ -648,7 +686,7 @@ function FmtBar({ d, p, ed }) {
             const q = c => { try { return document.queryCommandState(c); } catch (e) { return false; } };
             const celda = a.closest && a.closest('td,th');
             setSt({ b: q('bold'), i: q('italic'), u: q('underline'), s: q('strikeThrough'),
-                font: font1(document.queryCommandValue('fontName')), size: Math.round(parseFloat(getComputedStyle(a).fontSize)),
+                font: font1(document.queryCommandValue('fontName')), size: tamSeleccion(sel.getRangeAt(0)),
                 tab: !!celda && !!celda.closest('table') });
         };
         document.addEventListener('selectionchange', on);
@@ -668,10 +706,11 @@ function FmtBar({ d, p, ed }) {
             <option value="" disabled hidden>${t('f_font')}</option>
             ${FONTS.map(f => html`<option key=${f} value=${f} style=${{ fontFamily: f }}>${f}</option>`)}
         </select>
-        <select aria-label=${t('f_size')} title=${t('f_size')} disabled=${!ed} value=${SIZES.includes(st.size) ? String(st.size) : ''}
+        <select aria-label=${t('f_size')} title=${t('f_size')} disabled=${!ed} value=${st.size ? String(st.size) : ''}
             onChange=${e => e.target.value && run(setSize(e.target.value))}>
             <option value="">${t('f_size')}</option>
-            ${SIZES.map(z => html`<option key=${z} value=${String(z)}>${z}</option>`)}
+            ${[...new Set([...SIZES, st.size].filter(Boolean))].sort((a, b) => a - b)
+                .map(z => html`<option key=${z} value=${String(z)}>${z}</option>`)}
         </select>
         <span className="sep" aria-hidden="true"></span>
         ${btn('B', 'f_bold', exec('bold'), !!st.b, { fontWeight: 700 })}
@@ -704,7 +743,7 @@ function FmtBar({ d, p, ed }) {
                 onChange=${e => run(colBg(e.target.value))} />` : null}
         ${hbtn('↶', 'f_undo', false)}
         ${hbtn('↷', 'f_redo', true)}
-        ${btn('⨯', 'f_clear', exec('removeFormat'))}
+        ${btn('⨯', 'f_clear', quitarFormato)}
     </div>`;
 }
 
