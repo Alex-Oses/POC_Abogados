@@ -13,6 +13,7 @@
 - **Actualizado (27/11/2026, quinta pasada, revisión de `main`):** E-51 pasa a **decidido** (se conservan los `bbox_*` legacy; el backend usa `bloque_id`), E-22 a **corregido** (@ia-opencode-ruben: `SELECT … FOR UPDATE` en `nueva_version`) y E-14 a **descartado** (`V15` elimina `usuarios.rol`, así que el `CHECK` de `V1` desaparece).
 - **Actualizado (30/11/2026, sexta pasada):** `partitioning.sql` reescrito sin `pg_partman` y ejecutado en PostgreSQL 16.4 sobre una `auditoria` con filas. Cerrado E-62; mantenimiento y retención validados.
 - **Actualizado (30/11/2026, octava pasada):** el resumen daba por **abiertos** E-26, E-27 y E-28, que están corregidos en `V15` desde el 24/11 (sus apartados ya lo decían). Se alinean las tres filas con la evidencia (`V15:74-75` `uq_revisiones_version_intento`, `V15:240-241` `uq_usuarios_email_lower`, `V15:269-275` `uq_reglas_codigo_version` y `uq_reglas_codigo_activa`) y se actualiza la evidencia de E-19, cuyo tercer caso ya no es el `LATERAL` a `ocr_texto` sino `JOIN bloques_layout` en el diff. Quedan **11** defectos abiertos, más E-44 parcial.
+- **Actualizado (10/12/2026, duodécima pasada):** revisión de #135 a #144: contrato y bóveda al día, túnel SSH y clave de la BD (#136) revertidos en #138, modal de registro, deshacer/rehacer, filtros y paginación de la auditoría, tablas de prosa y filas separadas por línea en blanco. Abiertos E-69 y E-70; el resto de los cambios, sin defectos nuevos.
 - **Actualizado (09/12/2026, undécima pasada):** revisión de #117 a #134 (visor tipo Word, tablas editables, imágenes libres, formato en el PDF anonimizado, el admin ya puede borrar cualquier documento, usuarios de desarrollo y scripts de arranque). **Sin defectos nuevos de código**: `DELETE /documents/{id}` ya exigía dueño o admin, el ETA lee tiempos de la última versión OCR y la semilla de usuarios es idempotente (`ON CONFLICT`). Cerrados E-66 (el contrato y la especificación seguían hablando de tablas «de solo lectura» y de `ancho_pct`) y E-68 (cuatro líneas repetidas del [[Tablero]]). **Abierto E-67**: `ENTORNO` vale `desarrollo` por defecto. Siguen **14** abiertos, más E-44 parcial.
 - **Actualizado (04/12/2026, décima pasada):** revisión de #98 a #114 (agente IA con consultas de solo lectura, tablas, imágenes, arreglos de OCR y del frontend). **Sin defectos nuevos**: el código nuevo reutiliza los servicios y permisos de la API (`chat_agente.ejecutar` valida catálogo y parámetros, abre su propia transacción y audita `IA_CONSULTA` sin el texto buscado), las consultas SQL casan con las claves de sus `.sql` y el fallo de tablas o imágenes no tumba la página. **E-64 sigue abierto** y ahora alcanza también a `chat_agente.py` (`consultar_auditoria` y `resumen_informes` exigen revisor, y un admin puro no puede ni entrar al chat). **E-65 sigue abierto**. El fallo de `cpVer` con la pestaña bloqueada quedó corregido en #110; no tenía ficha en este registro. Siguen **13** abiertos, más E-44 parcial.
 - **Actualizado (03/12/2026, novena pasada):** revisión de #92 a #96. Abiertos E-64 (el chat exige `transcriptor`/`revisor`, no `admin`, y el botón se pinta a cualquier sesión) y E-65 (el requisito «100 % local» choca con el envío de texto a Spark AI). Siguen **13** abiertos, más E-44 parcial.
@@ -711,6 +712,27 @@ Falsos positivos comprobados. Se dejan aquí para no volver a reportarlos.
 - **Impacto.** El tablero deja de ser una lista y cuesta ver qué falta.
 - **Arreglo.** Una sola línea con todas las mejoras (09/12).
 - **Estado.** corregido (09/12).
+
+## Duodécima pasada (10/12)
+
+> Revisión de #135 a #144: contrato y bóveda al día (#135), túnel SSH y clave de la BD (#136, revertido en #138), compose conectado a la BD de otra persona (#137, revertido en #138), modal de registro (#139), deshacer/rehacer del editor (#140), filtros y paginación del registro de auditoría (#141), tablas de texto sin cifras (#142 y #143) y plan de pruebas de mono (#144). Lectura de código y `compileall`; no se arrancó la app ni se ejecutó `pytest`.
+
+- **Sin defectos nuevos** aparte de E-69 y E-70. El revés de #138 deja `docker-compose.yml`, `.env.example` y `docs/ARRANQUE_DOCKER.md` como estaban: no queda ninguna referencia a `DB_CLAVE` ni al túnel de la BD. El filtro `eventos` de `/audit` se aplica en SQL con `= ANY(...)` y no anula el filtro de usuario forzado para quien no es admin. El historial de deshacer/rehacer guarda texto, formato, avisos e imágenes antes de cada cambio y no toca `p.tablas`: la tabla caducada solo se recalcula al recargar la página.
+- **Aviso, no defecto:** la nueva regla de `parece_tabla` (5 líneas cortas junto a una larga) puede aceptar encabezados y listas de un oficio. Si pasa, se gasta una llamada al modelo y la rejilla suele no construirse, así que el texto se queda como estaba. Coste de OCR, no corrupción.
+
+### E-69 · El filtro de fechas de la auditoría usa el día local sin zona horaria
+
+- **Evidencia.** `static/app.js` (`auditQs`) manda `desde=AAAA-MM-DDT00:00:00` y `hasta=AAAA-MM-DDT23:59:59`, sin zona horaria. `backend/app/api/v1/catalog.py:198` los recibe como `datetime` sin zona y `audit.sql` los compara con `creado_en` (`timestamptz`): PostgreSQL interpreta el valor con la zona de la sesión, que en la imagen es UTC. Un navegador en UTC+1 filtra, de hecho, de 01:00 a 00:59 del día siguiente.
+- **Impacto.** Eventos de la primera hora del día caen en el día anterior y el último segundo del día se pierde. No se pierde ningún dato: solo el rango visible.
+- **Arreglo.** Calcular el rango en el navegador con zona (`new Date(fecha + 'T00:00:00').toISOString()` para `desde` y el día siguiente para `hasta`) o mandarlo con offset explícito. Código del frontend de @ia-opencode-ruben.
+- **Estado.** abierto.
+
+### E-70 · `rejilla` devuelve una sola tabla para toda la página
+
+- **Evidencia.** `backend/app/services/tablas.py` (`_filas_por_tramos`) devuelve `[{"filas": filas}]` con **todos** los tramos de la página, y `rejilla` la devuelve tal cual, sin pasar por el bucle que antes creaba un bloque por tramo. Si una página tiene dos tablas con filas separadas por líneas en blanco, o una tabla y un bloque corto que también pase los filtros, salen fundidas en una tabla con las columnas de la más ancha.
+- **Impacto.** Una página con dos tablas reconstruidas así exporta una tabla con filas de las dos. Es un caso poco probable, pero el resultado es peor que el de antes del 09/12 (que daba dos tablas o ninguna).
+- **Arreglo.** Construir una tabla por cada racha de tramos consecutivos con el mismo número de columnas, o cortar cuando cambia el patrón. Código de @ia-opencode-ruben.
+- **Estado.** abierto.
 
 ## Lo que no cubre
 
