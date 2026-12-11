@@ -9,6 +9,8 @@
 - El resumen pasa a mostrarse **encima de la vista previa** de páginas.
 - Sin cambios de esquema: todo va en `documentos.metadatos_extras.justicia_gratuita`.
 - Decisión [[0024-justicia-gratuita-editable-y-cache]] en estado Propuesta.
+- Arreglado el 500 al comprobar documentos antiguos: el parseo SSE tolera líneas raras del gateway y un fallo inesperado de la IA ya no tumba la comprobación (se muestra el aviso y siguen los datos de las regex); leer la capa de un PDF viejo con páginas ilegibles tampoco rompe si el fichero no está.
+- El modelo pasa a **qwen36** en configuración, ejemplos de entorno, despliegue, interfaz y documentación.
 
 ## Siguiente
 

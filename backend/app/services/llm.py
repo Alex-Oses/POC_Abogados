@@ -45,8 +45,12 @@ def chat(mensajes: list[dict], temperatura: float = 0.3) -> str:
                 raise AppError("IA_SERVIDOR", SERVIDOR_CAIDO, 503)
             for linea in r.iter_lines():
                 if linea.startswith("data:") and linea[5:].strip() != "[DONE]":
-                    eleccion = (json.loads(linea[5:]).get("choices") or [{}])[0]
-                    partes.append((eleccion.get("delta") or {}).get("content") or "")
+                    try:
+                        evento = json.loads(linea[5:])
+                        eleccion = (evento.get("choices") or [{}])[0] if isinstance(evento, dict) else {}
+                        partes.append(((eleccion or {}).get("delta") or {}).get("content") or "")
+                    except (ValueError, AttributeError, TypeError):
+                        continue  # línea rara del gateway (error, choices nulo...): no rompe la petición
     except (httpx.HTTPError, ValueError) as e:  # corte a medias o línea SSE rota
         log.warning("llm_sin_respuesta", extra={"detalle": type(e).__name__})
         raise AppError("IA_SERVIDOR", SERVIDOR_CAIDO, 503) from e

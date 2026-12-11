@@ -13,7 +13,7 @@ from app.services import documents as service
 
 router = APIRouter(tags=["chat"])
 TR = require_role("transcriptor", "revisor")
-MAX_CHARS_CONVERSACION = 16000  # cabe en el contexto de Qwen3 32B junto al documento
+MAX_CHARS_CONVERSACION = 16000  # cabe en el contexto de Qwen3 36B junto al documento
 MAX_RONDAS = 3
 
 SISTEMA = """Eres el asistente del Il·lustre Col·legi de l'Advocacia de Tarragona dentro de su

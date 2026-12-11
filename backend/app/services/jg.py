@@ -12,6 +12,7 @@ from psycopg import Connection
 
 from app.core import storage
 from app.core.errors import AppError
+from app.core.logging import log
 from app.db.pool import tx
 from app.db.queries import SQL
 from app.services import audit, llm, ocr
@@ -182,8 +183,10 @@ def con_ia(textos: dict[int, str], datos: dict,
     try:
         ia = llm.json_de(llm.chat([{"role": "system", "content": PROMPT_IA},
                                    {"role": "user", "content": texto}], temperatura=0))
-    except (AppError, ValueError) as e:
-        return None, datos, getattr(e, "code", None) or "IA_FORMATO"  # el frontend lo traduce
+    except Exception as e:  # noqa: BLE001 - un fallo del modelo no puede tumbar la comprobación
+        log.exception("jg_ia_fallo")
+        codigo = getattr(e, "code", None) or ("IA_FORMATO" if isinstance(e, ValueError) else "IA_SERVIDOR")
+        return None, datos, codigo  # el frontend traduce el código
     mezcla, de_ia = dict(datos), []
     for campo in CAMPOS:
         valor = _valor_ia(campo, ia.get(campo))
@@ -282,8 +285,11 @@ def _analizar(conexion: Connection, doc: dict,
     # Página ilegible: no se transcribió, pero la capa de texto del PDF puede decir qué es.
     capas: dict[int, str] = {}
     if doc["mime_type"] == "application/pdf" and "ilegible" in estados.values():
-        paginas = ocr.renderizar(storage.leer(doc["ruta_almacenamiento"]), "application/pdf")
-        capas = {i: p["capa"] for i, p in enumerate(paginas, 1)}
+        try:
+            paginas = ocr.renderizar(storage.leer(doc["ruta_almacenamiento"]), "application/pdf")
+            capas = {i: p["capa"] for i, p in enumerate(paginas, 1)}
+        except Exception:  # noqa: BLE001 - sin la capa se clasifica peor, pero la comprobación sigue
+            log.warning("jg_sin_capa", extra={"detalle": str(doc["id"])})
     tipos = {n: clasificar(t) for n, t in textos.items() if t.strip()}
     tipos_ilegibles = {n: clasificar(capas.get(n, "")) for n, e in estados.items() if e == "ilegible"}
 

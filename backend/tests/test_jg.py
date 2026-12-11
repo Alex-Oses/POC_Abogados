@@ -48,6 +48,16 @@ def test_con_ia_sin_clave_no_toca_nada(monkeypatch):
     assert jg.con_ia({1: "x"}, base) == (None, base, None)
 
 
+def test_con_ia_sobrevive_a_un_fallo_inesperado(monkeypatch):
+    monkeypatch.setattr(jg.llm, "activo", lambda: True)
+
+    def revienta(*_a, **_k):
+        raise RuntimeError("gateway roto")
+    monkeypatch.setattr(jg.llm, "chat", revienta)
+    resumen, datos, error = jg.con_ia({1: "x"}, {"dni": None})
+    assert resumen is None and error == "IA_SERVIDOR" and datos == {"dni": None}
+
+
 def test_texto_ia_prioriza_las_paginas_con_datos():
     textos = {n: "relleno " * 2000 for n in range(1, 6)}
     textos[40] = "Nomina total devengado 1.500,00"
