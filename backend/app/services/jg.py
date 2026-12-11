@@ -226,21 +226,28 @@ def _reutilizable(anterior: dict, version_id: str, recalcular: bool) -> bool:
     """
     if recalcular or anterior.get("version_id") != version_id:
         return False
+    if anterior.get("ia_pendiente"):
+        return False  # se pidió primero solo el regex: el resumen aún no se ha hecho
     return not (anterior.get("ia_error") == "IA_DESACTIVADA" and llm.activo("jg"))
 
 
-def comprobar(documento_id, usuario: dict, request, recalcular: bool = False) -> dict:
+def comprobar(documento_id, usuario: dict, request, recalcular: bool = False,
+              solo_regex: bool = False) -> dict:
     """Lee en una transacción, llama a la IA sin conexión tomada (puede tardar minutos con el
     modelo en frío) y guarda en otra, para no agotar el pool.
 
     El resumen y los datos de la IA se reutilizan mientras no cambie la transcripción; con
     `recalcular` se vuelve a llamar. Lo corregido a mano y los «no aplica» nunca se pierden.
+    `solo_regex` devuelve ya los documentos y datos de las expresiones regulares, sin esperar
+    a la IA: la interfaz lo muestra mientras el resumen se pide aparte.
     """
     with tx() as conexion:
         doc = service.obtener(conexion, documento_id, usuario)
         anterior = (doc["metadatos_extras"] or {}).get("justicia_gratuita") or {}
         resultado, textos, tipos, version_id = _analizar(conexion, doc, anterior.get("no_aplica") or [])
-    if _reutilizable(anterior, str(version_id), recalcular):
+    if solo_regex:
+        resultado.update(resumen=None, ia_error=None, ia_pendiente=True)
+    elif _reutilizable(anterior, str(version_id), recalcular):
         resultado["datos"] = anterior.get("datos") or resultado["datos"]
         resultado.update(resumen=anterior.get("resumen"), ia_error=anterior.get("ia_error"))
     else:

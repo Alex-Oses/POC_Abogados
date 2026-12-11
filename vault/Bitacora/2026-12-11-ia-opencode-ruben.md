@@ -18,6 +18,7 @@
 - Arreglado el 500 real de Justicia Gratuita: el `version_id` es un `UUID` de psycopg y se guardaba en el JSON tal cual (`Object of type UUID is not JSON serializable`). Ahora se guarda como texto, y la marca `enviado_en` no se pierde al recalcular.
 - Justicia Gratuita ya **no detecta sola al entrar**: se lee lo guardado y, si no hay nada, aparece el botón **«Detectar documentación»**. La detección (regex + IA) solo se lanza al pulsarlo o al pulsar «Recalcular».
 - **Segunda clave de Spark AI** para justicia gratuita (`LLM_API_KEY_JG`), con su propio tope de 2 llamadas: el chat y la JG ya no se quitan huecos. Vacía = JG usa la general.
+- La detección de JG va en **dos pasos**: primero las expresiones regulares (se ve la documentación y los datos al momento) y después la IA; mientras tanto el resumen muestra «La IA está redactando el resumen…» y la pestaña no se queda tapada con «Comprovant…».
 
 ## Siguiente
 
