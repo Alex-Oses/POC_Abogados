@@ -218,6 +218,17 @@ def _valor_ia(campo: str, valor):
     return str(valor) if isinstance(valor, (int, float)) else None
 
 
+def _reutilizable(anterior: dict, version_id: str, recalcular: bool) -> bool:
+    """El resultado guardado vale si es de la misma transcripción y no se pide recalcular.
+
+    Si se guardó «IA desactivada» y ahora hay clave, se reintenta: si no, el aviso se queda
+    pegado para siempre en documentos comprobados sin LLM_API_KEY.
+    """
+    if recalcular or anterior.get("version_id") != version_id:
+        return False
+    return not (anterior.get("ia_error") == "IA_DESACTIVADA" and llm.activo())
+
+
 def comprobar(documento_id, usuario: dict, request, recalcular: bool = False) -> dict:
     """Lee en una transacción, llama a la IA sin conexión tomada (puede tardar minutos con el
     modelo en frío) y guarda en otra, para no agotar el pool.
@@ -229,7 +240,7 @@ def comprobar(documento_id, usuario: dict, request, recalcular: bool = False) ->
         doc = service.obtener(conexion, documento_id, usuario)
         anterior = (doc["metadatos_extras"] or {}).get("justicia_gratuita") or {}
         resultado, textos, tipos, version_id = _analizar(conexion, doc, anterior.get("no_aplica") or [])
-    if anterior.get("version_id") == version_id and not recalcular:
+    if _reutilizable(anterior, version_id, recalcular):
         resultado["datos"] = anterior.get("datos") or resultado["datos"]
         resultado.update(resumen=anterior.get("resumen"), ia_error=anterior.get("ia_error"))
     else:
