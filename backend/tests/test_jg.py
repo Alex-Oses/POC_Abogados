@@ -1,5 +1,8 @@
 """Extracción de datos de justicia gratuita en castellano y catalán (datos ficticios)."""
 
+import json
+from contextlib import contextmanager
+
 from app.services import jg
 from app.services.jg import extraer
 
@@ -56,6 +59,46 @@ def test_con_ia_sobrevive_a_un_fallo_inesperado(monkeypatch):
     monkeypatch.setattr(jg.llm, "chat", revienta)
     resumen, datos, error = jg.con_ia({1: "x"}, {"dni": None})
     assert resumen is None and error == "IA_SERVIDOR" and datos == {"dni": None}
+
+
+def test_comprobar_guarda_json_sin_uuid(monkeypatch):
+    """El id de la versión es un UUID de psycopg: guardarlo tal cual rompía json.dumps (500)."""
+    class R:
+        def __init__(self, filas=(), fila=None):
+            self._filas, self._fila = filas, fila
+
+        def fetchall(self):
+            return list(self._filas)
+
+        def fetchone(self):
+            return self._fila
+
+        def __iter__(self):
+            return iter(self._filas)
+
+    class C:
+        def execute(self, sql, _p=None):
+            s = str(sql)
+            if "FROM versiones_documento" in s:
+                return R(fila={"id": "v1"})
+            if "bloques_version" in s:
+                return R([{"pagina_numero": 1, "contenido": "DNI 12345678Z"}])
+            if "paginas_documento" in s:
+                return R([{"numero": 1, "estado": "ok"}])
+            return R()
+
+    @contextmanager
+    def falso_tx():
+        yield C()
+
+    monkeypatch.setattr(jg, "tx", falso_tx)
+    monkeypatch.setattr(jg.service, "obtener", lambda *_: {
+        "id": "doc", "mime_type": "application/pdf", "ruta_almacenamiento": "x", "metadatos_extras": {}})
+    monkeypatch.setattr(jg.audit, "registrar", lambda *a, **k: None)
+    monkeypatch.setattr(jg.llm, "activo", lambda: False)
+    resultado = jg.comprobar("doc", {"usuario_id": "u"}, None)
+    assert isinstance(resultado["version_id"], str)
+    json.dumps(resultado)  # no debe lanzar
 
 
 def test_reutiliza_el_resumen_solo_con_la_misma_transcripcion(monkeypatch):

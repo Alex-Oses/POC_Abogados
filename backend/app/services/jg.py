@@ -240,13 +240,15 @@ def comprobar(documento_id, usuario: dict, request, recalcular: bool = False) ->
         doc = service.obtener(conexion, documento_id, usuario)
         anterior = (doc["metadatos_extras"] or {}).get("justicia_gratuita") or {}
         resultado, textos, tipos, version_id = _analizar(conexion, doc, anterior.get("no_aplica") or [])
-    if _reutilizable(anterior, version_id, recalcular):
+    if _reutilizable(anterior, str(version_id), recalcular):
         resultado["datos"] = anterior.get("datos") or resultado["datos"]
         resultado.update(resumen=anterior.get("resumen"), ia_error=anterior.get("ia_error"))
     else:
         resumen, resultado["datos"], ia_error = con_ia(textos, resultado["datos"], tipos)
         resultado.update(resumen=resumen, ia_error=ia_error)
     resultado["datos_manual"] = anterior.get("datos_manual") or {}
+    if anterior.get("enviado_en"):
+        resultado["enviado_en"] = anterior["enviado_en"]  # no se pierde al recalcular
     _aplicar_manual(resultado["datos"], resultado["datos_manual"])
     with tx() as conexion:
         conexion.execute(SQL["doc_meta_set"], {"id": doc["id"], "ruta": ["justicia_gratuita"],
@@ -334,7 +336,7 @@ def _analizar(conexion: Connection, doc: dict,
         "paginas_ilegibles": sorted(n for n, e in estados.items() if e == "ilegible"),
         "datos": extraer(textos, tipos),
         "no_aplica": sorted(c for c in TIPOS_CODIGOS if c in no_aplica),
-        "version_id": version_id,
+        "version_id": str(version_id),  # UUID de psycopg: a JSON solo como texto
     }
     _derivar(resultado)
     return resultado, textos, tipos, version_id
