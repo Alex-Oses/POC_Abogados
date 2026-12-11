@@ -48,6 +48,56 @@ def test_con_ia_sin_clave_no_toca_nada(monkeypatch):
     assert jg.con_ia({1: "x"}, base) == (None, base, None)
 
 
+def test_texto_ia_prioriza_las_paginas_con_datos():
+    textos = {n: "relleno " * 2000 for n in range(1, 6)}
+    textos[40] = "Nomina total devengado 1.500,00"
+    texto = jg._texto_ia(textos, {40: "nomina", 1: None})
+    assert texto.startswith("--- Página 40 ---")  # la nómina del final llega primero
+    assert "Nomina total devengado" in texto
+
+
+def test_con_ia_manda_esas_paginas_al_modelo(monkeypatch):
+    visto = {}
+
+    def falso(mensajes, **_k):
+        visto["texto"] = mensajes[1]["content"]
+        return '{"resumen": "ok"}'
+    monkeypatch.setattr(jg.llm, "activo", lambda: True)
+    monkeypatch.setattr(jg.llm, "chat", falso)
+    resumen, _, error = jg.con_ia({1: "relleno " * 2000, 40: "Nomina total devengado"},
+                                  {"dni": None}, {1: None, 40: "nomina"})
+    assert resumen == "ok" and error is None
+    assert "--- Página 40 ---" in visto["texto"]
+
+
+def test_no_aplica_quita_la_falta_y_el_requerimiento():
+    resultado = {"documentos": [
+        {"tipo": "dni", "nombre": "DNI / NIE", "requerido": True, "estado": "presente", "aplica": True},
+        {"tipo": "nomina", "nombre": "Nóminas (12 meses)", "requerido": True, "estado": "falta",
+         "aplica": False}]}
+    jg._derivar(resultado)
+    assert resultado["completo"] is True and resultado["requerimiento"] is None
+
+    resultado["documentos"][1]["aplica"] = True
+    jg._derivar(resultado)
+    assert resultado["completo"] is False
+    assert "Nóminas (12 meses)" in resultado["requerimiento"]
+
+
+def test_lo_corregido_a_mano_manda_sobre_la_ia_y_valida_el_dni():
+    datos = {"solicitante": "Ana Ruiz", "dni": None, "dni_valido": None, "ingresos_anuales": None,
+             "miembros_unidad_familiar": None, "procedimiento": None, "domicilio": None,
+             "campos_ia": ["dni", "ingresos_anuales"]}
+    jg._aplicar_manual(datos, {"dni": "12345678Z", "ingresos_anuales": 9000.5})
+    assert datos["dni"] == "12345678Z" and datos["dni_valido"] is True
+    assert datos["ingresos_anuales"] == 9000.5
+    assert datos["campos_manual"] == ["dni", "ingresos_anuales"]
+    assert datos["campos_ia"] == []  # deja de atribuirse a la IA lo que se corrigió
+    # Un valor vacío explícito borra el dato mal extraído.
+    jg._aplicar_manual(datos, {"dni": None})
+    assert datos["dni"] is None and datos["dni_valido"] is None
+
+
 def test_llm_modelo_arrancando_da_mensaje_claro(monkeypatch):
     import httpx
     import pytest

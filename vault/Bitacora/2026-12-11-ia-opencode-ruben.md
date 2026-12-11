@@ -1,0 +1,20 @@
+# 2026-12-11 — @ia-opencode-ruben
+
+## Hecho
+
+- Justicia gratuita: los datos extraídos se pueden **corregir a mano** desde un botón «Editar» y lo corregido manda sobre regex e IA (`PATCH /documents/{id}/justicia-gratuita`, evento `JG_EDITADO`).
+- Cada tipo de documentación admite **«No aplica» por expediente**; lo marcado deja de contar como falta y desaparece del requerimiento.
+- El **resumen y los datos de la IA se cachean** por versión de la transcripción; al entrar se reutilizan y hay botón «Recalcular».
+- La IA recibe primero las **páginas clasificadas** (IRPF, nómina, padrón, DNI…), con 6.000 caracteres por página, en vez de las primeras del documento.
+- El resumen pasa a mostrarse **encima de la vista previa** de páginas.
+- Sin cambios de esquema: todo va en `documentos.metadatos_extras.justicia_gratuita`.
+- Decisión [[0024-justicia-gratuita-editable-y-cache]] en estado Propuesta.
+
+## Siguiente
+
+- Probar en la VM con Spark AI y PostgreSQL: editar un dato, marcar un tipo como no aplica, recargar y comprobar que se conserva.
+- Validar con un expediente largo que el resumen usa de verdad las páginas del final.
+
+## Bloqueos / preguntas
+
+- La decisión 0024 necesita el visto bueno de una persona (@Rubén / @Marina) para pasar a Aceptada.
