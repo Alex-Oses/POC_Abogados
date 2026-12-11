@@ -1582,18 +1582,29 @@ async function runJg(id) {
     try {
         const det = await getJ(`/documents/${id}`);
         const jg = det.justicia_gratuita;
-        S.jg = jg ? { ...jg, id, name: det.nombre_original, sent: jg.enviado_en || null }
+        S.jg = jg ? { ...jg, id, name: det.nombre_original, sent: jg.enviado_en || null, ia_pendiente: false }
             : { id, name: det.nombre_original, sin_detectar: true, sent: null };
     } catch (e) { S.jg = null; fail(e); }
     up();
 }
+// Dos pasos: primero las expresiones regulares (rápido, ya se ve todo) y luego la IA, que
+// puede tardar minutos. Mientras, el resumen dice que se está procesando en vez de tapar la vista.
 async function detectarJg(recalcular = false) {
+    const id = S.jg.id;
+    const mismo = () => S.jg && S.jg.id === id;  // si se cambia de expediente mientras tanto, no se pisa
     S.jg = { ...S.jg, loading: true }; up();
     try {
-        const res = await sendJ(`/documents/${S.jg.id}/justicia-gratuita${recalcular ? '?recalcular=true' : ''}`, 'POST');
-        S.jg = { ...S.jg, ...res };
-        delete S.jg.sin_detectar;
-    } catch (e) { S.jg.loading = false; fail(e); }
+        const base = await sendJ(`/documents/${id}/justicia-gratuita?solo_regex=true`, 'POST');
+        if (!mismo()) return;
+        S.jg = { ...S.jg, ...base, loading: false, ia_pendiente: true };
+        delete S.jg.sin_detectar; up();
+        const res = await sendJ(`/documents/${id}/justicia-gratuita${recalcular ? '?recalcular=true' : ''}`, 'POST');
+        if (!mismo()) return;
+        S.jg = { ...S.jg, ...res, ia_pendiente: false };
+    } catch (e) {
+        if (mismo()) S.jg = { ...S.jg, loading: false, ia_pendiente: false };
+        fail(e);
+    }
     up();
 }
 // Correcciones manuales y «no aplica»: el backend devuelve el resultado entero y se repinta.
@@ -1637,7 +1648,7 @@ function JG() {
                 <div className="doc-s">${d.num_paginas} ${t('pag')}${d.subido_por ? ' · ' + d.subido_por : ''} · ${hhmm(d.creado_en)}</div>
                 <div style=${{ marginTop: '8px' }}>${chip(...(EST[d.estado] ? [EST[d.estado][0], t(EST[d.estado][1])] : ['n', d.estado]))}</div></button>`)}</div>`
             : html`<${Empty} msg=${t('buida')} />`)}
-        ${j && j.loading && html`<div className="card" style=${{ padding: '20px' }}><span className="spin" aria-hidden="true"></span> ${t('comprovant')}<div className="doc-s" style=${{ marginTop: '6px' }}>${t('ia_pensa')}</div></div>`}
+        ${j && j.loading && html`<div className="card" style=${{ padding: '20px' }}><span className="spin" aria-hidden="true"></span> ${t('comprovant')}</div>`}
         ${ready && j.sin_detectar && html`<div className="card" style=${{ padding: '20px' }}>
             <div className="box-h" style=${{ padding: 0 }}>${t('aportada')}</div>
             <p>${t('jg_detectar_s')}</p>
@@ -1668,9 +1679,10 @@ function JG() {
             </div>
         </div>
         <div className="card" style=${{ marginTop: '16px' }}><div className="box-h row">${t('ia_resum')}<span className="sp"></span>
-            <button type="button" className="btn" onClick=${() => detectarJg(true)}>${t('jg_recalc')}</button></div>
+            <button type="button" className="btn" disabled=${j.ia_pendiente} onClick=${() => detectarJg(true)}>${t('jg_recalc')}</button></div>
             <div style=${{ padding: '4px 18px 14px' }}>
-                ${j.resumen ? html`<p style=${{ margin: 0, fontSize: '14px', lineHeight: 1.5 }}>${j.resumen}</p>
+                ${j.ia_pendiente ? html`<div className="row doc-s"><span className="spin" aria-hidden="true"></span> ${t('ia_proc')}</div>`
+                    : j.resumen ? html`<p style=${{ margin: 0, fontSize: '14px', lineHeight: 1.5 }}>${j.resumen}</p>
                     <div className="doc-s" style=${{ marginTop: '6px' }}>${t('ia_rev')}</div>`
                     : html`<div className="doc-s">${t('jg_sense_resum')}</div>`}
             </div>
