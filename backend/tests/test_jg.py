@@ -137,6 +137,14 @@ def test_solo_regex_no_llama_a_la_ia(monkeypatch):
     assert not llamadas
 
 
+def test_completar_con_ia_traga_cualquier_fallo(monkeypatch):
+    """Es una tarea de fondo: si revienta, solo queda el aviso de IA, nunca un 500."""
+    def revienta(*_a, **_k):
+        raise RuntimeError("modelo roto")
+    monkeypatch.setattr(jg, "comprobar", revienta)
+    jg.completar_con_ia("doc", {"usuario_id": "u"}, None)  # no debe lanzar
+
+
 def test_reintenta_si_estaba_desactivada_y_ahora_hay_clave(monkeypatch):
     monkeypatch.setattr(jg.llm, "activo", lambda *_: True)
     assert not jg._reutilizable({"version_id": "v1", "ia_error": "IA_DESACTIVADA"}, "v1", False)

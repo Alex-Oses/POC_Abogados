@@ -19,6 +19,7 @@
 - Justicia Gratuita ya **no detecta sola al entrar**: se lee lo guardado y, si no hay nada, aparece el botón **«Detectar documentación»**. La detección (regex + IA) solo se lanza al pulsarlo o al pulsar «Recalcular».
 - **Segunda clave de Spark AI** para justicia gratuita (`LLM_API_KEY_JG`), con su propio tope de 2 llamadas: el chat y la JG ya no se quitan huecos. Vacía = JG usa la general.
 - La detección de JG va en **dos pasos**: primero las expresiones regulares (se ve la documentación y los datos al momento) y después la IA; mientras tanto el resumen muestra «La IA está redactando el resumen…» y la pestaña no se queda tapada con «Comprovant…».
+- La IA de JG se ejecuta **en segundo plano** en el servidor (`fondo=true`): la respuesta es inmediata y la interfaz consulta el documento hasta que llega el resumen. Antes una petición abierta minutos bloqueaba las demás (imágenes de la vista previa) y el navegador se perdía la respuesta.
 
 ## Siguiente
 
