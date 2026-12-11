@@ -14,26 +14,36 @@ log = logging.getLogger(__name__)
 PIENSA_RX = re.compile(r"<think>.*?</think>", re.DOTALL)
 # Cada llamada ocupa un hilo hasta minutos (modelo en frío): sin tope, unas pocas peticiones
 # dejarían a toda la app sin hilos. La cuota de Spark AI por clave también es baja (RPM/concurrencia).
-_HUECOS = threading.BoundedSemaphore(2)
+# Con dos claves, chat y JG no se quitan los huecos entre sí.
+_HUECOS = {"chat": threading.BoundedSemaphore(2), "jg": threading.BoundedSemaphore(2)}
 SERVIDOR_CAIDO = ("El servidor de IA del instituto (Spark AI, Qwen) no responde ahora mismo. "
                   "No es un fallo de la aplicación: el resto funciona igual. Vuelve a intentarlo más tarde.")
 
 
-def activo() -> bool:
-    return bool(settings.llm_api_key)
+def clave(grupo: str = "chat") -> str:
+    """Clave de Spark AI: la de JG si está configurada; si no, la general."""
+    if grupo == "jg" and settings.llm_api_key_jg:
+        return settings.llm_api_key_jg
+    return settings.llm_api_key
 
 
-def chat(mensajes: list[dict], temperatura: float = 0.3) -> str:
-    if not activo():
+def activo(grupo: str = "chat") -> bool:
+    return bool(clave(grupo))
+
+
+def chat(mensajes: list[dict], temperatura: float = 0.3, grupo: str = "chat") -> str:
+    api_key = clave(grupo)
+    if not api_key:
         raise AppError("IA_DESACTIVADA", "Falta LLM_API_KEY en el .env", 503)
-    if not _HUECOS.acquire(timeout=0):
+    huecos = _HUECOS.get(grupo, _HUECOS["chat"])
+    if not huecos.acquire(timeout=0):
         raise AppError("IA_OCUPADA", "La IA está atendiendo otras consultas. Vuelve a intentarlo en un momento.", 429)
     # En streaming: el proxy de Spark AI corta a los 60 s sin datos (504), y un resumen largo tarda más.
     # Con stream los tokens llegan desde el principio y la conexión no se corta.
     partes: list[str] = []
     try:
         with httpx.stream("POST", settings.llm_url.rstrip("/") + "/chat/completions",
-                          headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+                          headers={"Authorization": f"Bearer {api_key}"},
                           json={"model": settings.llm_model, "messages": mensajes,
                                 "temperature": temperatura, "stream": True},
                           timeout=settings.llm_timeout_seg) as r:
@@ -55,7 +65,7 @@ def chat(mensajes: list[dict], temperatura: float = 0.3) -> str:
         log.warning("llm_sin_respuesta", extra={"detalle": type(e).__name__})
         raise AppError("IA_SERVIDOR", SERVIDOR_CAIDO, 503) from e
     finally:
-        _HUECOS.release()
+        huecos.release()
     return PIENSA_RX.sub("", "".join(partes)).strip()  # Qwen3 puede devolver su razonamiento entre <think>
 
 
