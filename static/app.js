@@ -1566,14 +1566,24 @@ function Revisio() {
 }
 
 // ---------- justícia gratuïta ----------
-async function runJg(id) {
+async function runJg(id, recalcular = false) {
     S.jgId = id; S.jg = { loading: true }; S.jgPage = 1; up();
     try {
-        const [res, det] = await Promise.all([sendJ(`/documents/${id}/justicia-gratuita`, 'POST'), getJ(`/documents/${id}`)]);
+        const [res, det] = await Promise.all([sendJ(`/documents/${id}/justicia-gratuita${recalcular ? '?recalcular=true' : ''}`, 'POST'), getJ(`/documents/${id}`)]);
         S.jg = { ...res, id, name: det.nombre_original, sent: (det.justicia_gratuita || {}).enviado_en || null };
     } catch (e) { S.jg = null; fail(e); }
     up();
 }
+// Correcciones manuales y «no aplica»: el backend devuelve el resultado entero y se repinta.
+async function patchJg(cambios) {
+    try {
+        S.jg = { ...S.jg, ...await sendJ(`/documents/${S.jg.id}/justicia-gratuita`, 'PATCH', cambios) };
+        up();
+    } catch (e) { fail(e); }
+}
+const CAMPOS_JG = [['solicitante', 'sol', 'text'], ['dni', 'dni', 'text'],
+    ['ingresos_anuales', 'ingressos', 'number'], ['miembros_unidad_familiar', 'membres', 'number'],
+    ['procedimiento', 'proc', 'text'], ['domicilio', 'domicili', 'text']];
 async function sendJg() {
     try {
         const r = await sendJ(`/documents/${S.jg.id}/justicia-gratuita/send`, 'POST');
@@ -1610,12 +1620,13 @@ function JG() {
         ${j.sent && html`<div className="banner ok row">✓ ${t('env_ok')} (${hhmm(j.sent)})<span className="sp"></span><a className="btn pri" href="#anonimitzar" onClick=${() => { S.an = null; }}>${t('an_t')} →</a></div>`}
         <div className="grid2">
             <div className="card"><div className="box-h">${t('aportada')}</div>${j.documentos.map(x => { const c = cls(x.estado); return html`<div key=${x.tipo} className=${'check' + (x.paginas.length ? ' click' : '')} onClick=${x.paginas.length ? () => { S.jgPage = x.paginas[0]; up(); } : undefined}>
-                <span className="ic" style=${{ color: col(c) }}>${c === 'ok' ? '✓' : c === 'w' ? '!' : '✕'}</span><div className="sp"><div>${jgName(x)}${x.requerido ? '' : ' · ' + t('opcional')}</div><div className="doc-s">${det(x)}</div></div>${chip(c, lbl(x.estado))}</div>`; })}
+                <span className="ic" style=${{ color: col(c) }}>${c === 'ok' ? '✓' : c === 'w' ? '!' : '✕'}</span><div className="sp"><div>${jgName(x)}${x.requerido ? '' : ' · ' + t('opcional')}</div><div className="doc-s">${det(x)}</div></div>
+                <button type="button" className="btn" onClick=${e => { e.stopPropagation(); const no = (j.no_aplica || []).filter(c2 => c2 !== x.tipo);
+                    if (x.aplica !== false) no.push(x.tipo); patchJg({ no_aplica: no }); }}>${x.aplica === false ? t('jg_aplica') : t('jg_no_aplica')}</button>${chip(c, lbl(x.estado))}</div>`; })}
                 ${j.paginas_sin_clasificar.length > 0 && html`<div className="check doc-s">${t('sense_classif')}: ${t('pag')} ${j.paginas_sin_clasificar.join(', ')}</div>`}
             </div>
-            <div className="card"><div className="box-h">${t('dades')}</div>
-                ${j.resumen && html`<div style=${{ padding: '4px 18px 10px' }}><div className="doc-s"><b>${t('ia_resum')}</b> · ${t('ia_rev')}</div>
-                    <p style=${{ margin: '6px 0 0', fontSize: '14px', lineHeight: 1.5 }}>${j.resumen}</p></div>`}
+            <div className="card"><div className="box-h row">${t('dades')}<span className="sp"></span>
+                <button type="button" className="btn" onClick=${() => { S.modal = { type: 'jgedit', datos: { ...da } }; up(); }}>${t('jg_edit')}</button></div>
                 ${j.ia_error && html`<div style=${{ padding: '0 18px' }}><div className="banner w"><b>${t('ia_err')}</b> ${iaMsg(j.ia_error)}</div></div>`}
                 <div className="kv"><span>${t('sol')}${ia('solicitante')}</span><b>${da.solicitante || '—'}</b>
                     <span>DNI${ia('dni')}</span><b>${da.dni || '—'} ${da.dni && da.dni_valido != null && html`<span style=${{ color: da.dni_valido ? 'var(--ok)' : 'var(--p)' }}>${da.dni_valido ? '✓' : '✕'}</span>`}</b>
@@ -1627,6 +1638,14 @@ function JG() {
                     <button type="button" className="btn" disabled=${!j.requerimiento} onClick=${() => { S.modal = { type: 'dem', text: j.requerimiento }; up(); }}>${t('demanar')}</button>
                     <button type="button" className="btn pri" disabled=${!!j.sent} onClick=${() => { if (j.completo) sendJg(); else { S.modal = { type: 'jgsend' }; up(); } }}>${t('enviar_tram')}</button>
                 </div>
+            </div>
+        </div>
+        <div className="card" style=${{ marginTop: '16px' }}><div className="box-h row">${t('ia_resum')}<span className="sp"></span>
+            <button type="button" className="btn" onClick=${() => runJg(j.id, true)}>${t('jg_recalc')}</button></div>
+            <div style=${{ padding: '4px 18px 14px' }}>
+                ${j.resumen ? html`<p style=${{ margin: 0, fontSize: '14px', lineHeight: 1.5 }}>${j.resumen}</p>
+                    <div className="doc-s" style=${{ marginTop: '6px' }}>${t('ia_rev')}</div>`
+                    : html`<div className="doc-s">${t('jg_sense_resum')}</div>`}
             </div>
         </div>
         <${JgPreview} j=${j} /><//>`}
@@ -1987,7 +2006,7 @@ const EV_TIPOS = {
         'DOCUMENTO_VISTO_BUENO', 'ORIGINAL_CONSULTADO'],
     ocr: ['OCR_COMPLETADO', 'OCR_FALLIDO', 'OCR_CANCELADO', 'OCR_REINTENTADO'],
     documents: ['DOCUMENTO_SUBIDO', 'DOCUMENTO_ELIMINADO', 'DOCUMENTO_REABIERTO'],
-    jg: ['JG_ENVIADO', 'JG_COMPROBADO'],
+    jg: ['JG_ENVIADO', 'JG_COMPROBADO', 'JG_EDITADO'],
     ia: ['IA_CONSULTA'],
 };
 // Consulta de /audit con los filtros activos; 100 eventos por página.
@@ -2102,6 +2121,7 @@ function Modal() {
     const [file, setFile] = useState(null);
     const [ok, setOk] = useState(false);
     const [txt, setTxt] = useState(M.text || '');
+    const [datos, setDatos] = useState(M.datos || {});
     useEffect(() => { const f = ref.current && ref.current.querySelector('input,textarea,button'); if (f) f.focus(); }, []);
     const close = () => { S.modal = null; up(); };
     let body;
@@ -2138,6 +2158,22 @@ function Modal() {
         body = html`<h2>${t('enviar_tram')}</h2><p className="banner bad">${t('jg_falta')}</p><p>${t('jg_env_inc')}</p>
             <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>
                 <button type="button" className="btn pri" onClick=${() => { close(); sendJg(); }}>${t('enviar_tram')}</button></div>`;
+    } else if (M.type === 'jgedit') {
+        const guardar = () => {
+            const cambios = {};
+            CAMPOS_JG.forEach(([k, , tipo]) => {
+                const v = datos[k];
+                if (tipo === 'number') { if (v !== '' && v != null && !Number.isNaN(Number(v))) cambios[k] = Number(v); }
+                else cambios[k] = v === undefined || v === '' ? null : v;
+            });
+            close(); patchJg({ datos: cambios });
+        };
+        body = html`<h2>${t('jg_edit')}</h2><p>${t('jg_edit_s')}</p>
+            ${CAMPOS_JG.map(([k, l, tipo]) => html`<label key=${k} style=${{ display: 'block', margin: '10px 0' }}>${t(l)}
+                <input className="search" style=${{ width: '100%' }} type=${tipo} step=${tipo === 'number' ? 'any' : undefined}
+                    value=${datos[k] ?? ''} onChange=${e => setDatos({ ...datos, [k]: e.target.value })} /></label>`)}
+            <div className="row" style=${{ marginTop: '16px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>
+                <button type="button" className="btn pri" onClick=${guardar}>${t('nota_g')}</button></div>`;
     } else if (M.type === 'dem') {
         body = html`<h2>${t('msg_t')}</h2><textarea aria-label=${t('msg_t')} style=${{ width: '100%', height: '190px', font: '14px/1.5 Roboto', border: '1px solid var(--line)', borderRadius: '6px', padding: '10px' }} value=${txt} onChange=${e => setTxt(e.target.value)}></textarea>
             <div className="row" style=${{ marginTop: '14px' }}><span className="sp"></span><button type="button" className="btn" onClick=${close}>${t('cancel')}</button>
