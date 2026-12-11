@@ -101,7 +101,7 @@ def chat(cuerpo: ChatIn, request: Request, usuario: dict = Depends(TR)):
         with tx() as conexion:
             doc = service.obtener(conexion, cuerpo.documento_id, usuario)  # comprueba permisos
             try:
-                texto = "\n".join(jg.textos_de(conexion, doc).values())[:jg.MAX_CHARS_IA]
+                texto = "\n".join(jg.textos_de(conexion, doc)[0].values())[:jg.MAX_CHARS_IA]
             except AppError:
                 texto = ""  # aún sin transcripción: se responde sin el documento
             if texto:

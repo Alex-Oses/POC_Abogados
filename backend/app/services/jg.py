@@ -33,6 +33,8 @@ REQUERIDOS = ["dni", "empadronamiento", "nomina", "irpf", "certificado_bienes", 
 LETRAS = "TRWAGMYFPDXBNJZSQVHLCKE"
 MAX_CHARS_IA = 24000  # shortcut: se recorta el texto largo; si hay expedientes enormes, resumir por trozos
 CAMPOS = ["solicitante", "dni", "ingresos_anuales", "miembros_unidad_familiar", "procedimiento", "domicilio"]
+TIPOS_CODIGOS = {codigo for codigo, _, _ in TIPOS}
+TOPE_PAGINA = 6000  # por página: el IRPF o la nómina caben de sobra
 PROMPT_IA = (
     "Eres un asistente del servicio de justicia gratuita. Te paso la transcripción OCR (puede tener errores) "
     "de la documentación de una solicitud. Devuelve SOLO un JSON con estas claves:\n"
@@ -105,8 +107,8 @@ def extraer(textos: dict[int, str], tipos: dict[int, str | None]) -> dict:
     return datos
 
 
-def textos_de(conexion: Connection, doc: dict) -> dict[int, str]:
-    """Texto de la última transcripción, por página."""
+def textos_de(conexion: Connection, doc: dict) -> tuple[dict[int, str], str]:
+    """Texto de la última transcripción, por página, y el id de esa versión (clave de caché)."""
     origen = conexion.execute(
         "SELECT id FROM versiones_documento WHERE documento_id = %(d)s AND tipo_version = 'ocr_texto' "
         "ORDER BY numero_version DESC LIMIT 1", {"d": doc["id"]}).fetchone()
@@ -117,16 +119,66 @@ def textos_de(conexion: Connection, doc: dict) -> dict[int, str]:
     textos: dict[int, str] = {}
     for b in bloques:
         textos[b["pagina_numero"]] = textos.get(b["pagina_numero"], "") + "\n" + b["contenido"]
-    return textos
+    return textos, origen["id"]
 
 
-def con_ia(textos: dict[int, str], datos: dict) -> tuple[str | None, dict, str | None]:
+def _texto_ia(textos: dict[int, str], tipos: dict[int, str]) -> str:
+    """Páginas con datos primero (por tipo), después el resto, con tope por página y total.
+
+    Antes se recortaba por orden de página: en un expediente largo la nómina o el IRPF del
+    final nunca llegaban al modelo y el resumen salía vacío.
+    """
+    orden = [codigo for codigo, _, _ in TIPOS]
+    con_datos = sorted((n for n, t in tipos.items() if t), key=lambda n: (orden.index(tipos[n]), n))
+    partes, total = [], 0
+    for n in con_datos + sorted(n for n in textos if n not in con_datos and textos[n].strip()):
+        trozo = f"--- Página {n} ---\n{textos[n][:TOPE_PAGINA]}"
+        if total + len(trozo) > MAX_CHARS_IA:
+            break
+        partes.append(trozo)
+        total += len(trozo)
+    return "\n\n".join(partes)
+
+
+def _aplicar_manual(datos: dict, manual: dict) -> dict:
+    """Los valores corregidos a mano mandan sobre las regex y sobre la IA, y se marcan."""
+    # La clave presente cuenta aunque el valor sea None: así se puede vaciar un dato mal extraído.
+    aplicados = [campo for campo in CAMPOS if campo in manual]
+    for campo in aplicados:
+        datos[campo] = manual[campo]
+    datos["campos_ia"] = [c for c in datos.get("campos_ia") or [] if c not in aplicados]
+    datos["campos_manual"] = aplicados
+    if "dni" in aplicados:
+        dni = DNI_RX.search(str(datos["dni"]).upper())
+        datos["dni_valido"] = dni_valido(*dni.groups()) if dni else None
+    return datos
+
+
+def _derivar(resultado: dict) -> dict:
+    """Recalcula qué falta, si está completo y el requerimiento a partir de las entradas.
+
+    Una entrada con `aplica` en False (el revisor ha dicho «no aplica») no cuenta como falta.
+    """
+    faltan = [d["nombre"] for d in resultado.get("documentos") or []
+              if d.get("aplica", True) and d["requerido"]
+              and d["estado"] in ("falta", "ilegible", "incompleto")]
+    resultado["faltan"] = faltan
+    resultado["completo"] = not faltan
+    resultado["requerimiento"] = None if not faltan else (
+        "Para continuar con la solicitud de asistencia jurídica gratuita, le rogamos que aporte "
+        "la siguiente documentación: " + "; ".join(faltan) + ".")
+    return resultado
+
+
+def con_ia(textos: dict[int, str], datos: dict,
+           tipos: dict[int, str] | None = None) -> tuple[str | None, dict, str | None]:
     """Resumen y datos con Qwen. La IA solo rellena los datos que las expresiones regulares no
     encontraron (así un texto inyectado en el PDF no pisa lo extraído) y se marca cuáles son.
     Si la IA falla, se quedan los de siempre y se devuelve el error para mostrarlo."""
     if not llm.activo():
         return None, datos, None
-    texto = "\n\n".join(f"--- Página {n} ---{t}" for n, t in sorted(textos.items()))[:MAX_CHARS_IA]
+    texto = (_texto_ia(textos, tipos) if tipos is not None
+             else "\n\n".join(f"--- Página {n} ---{t}" for n, t in sorted(textos.items()))[:MAX_CHARS_IA])
     try:
         ia = llm.json_de(llm.chat([{"role": "system", "content": PROMPT_IA},
                                    {"role": "user", "content": texto}], temperatura=0))
@@ -163,26 +215,67 @@ def _valor_ia(campo: str, valor):
     return str(valor) if isinstance(valor, (int, float)) else None
 
 
-def comprobar(documento_id, usuario: dict, request) -> dict:
+def comprobar(documento_id, usuario: dict, request, recalcular: bool = False) -> dict:
     """Lee en una transacción, llama a la IA sin conexión tomada (puede tardar minutos con el
-    modelo en frío) y guarda en otra, para no agotar el pool."""
+    modelo en frío) y guarda en otra, para no agotar el pool.
+
+    El resumen y los datos de la IA se reutilizan mientras no cambie la transcripción; con
+    `recalcular` se vuelve a llamar. Lo corregido a mano y los «no aplica» nunca se pierden.
+    """
     with tx() as conexion:
         doc = service.obtener(conexion, documento_id, usuario)
-        resultado, textos, faltan = _analizar(conexion, doc)
-    resumen, resultado["datos"], ia_error = con_ia(textos, resultado["datos"])
-    resultado.update(resumen=resumen, ia_error=ia_error)
+        anterior = (doc["metadatos_extras"] or {}).get("justicia_gratuita") or {}
+        resultado, textos, tipos, version_id = _analizar(conexion, doc, anterior.get("no_aplica") or [])
+    if anterior.get("version_id") == version_id and not recalcular:
+        resultado["datos"] = anterior.get("datos") or resultado["datos"]
+        resultado.update(resumen=anterior.get("resumen"), ia_error=anterior.get("ia_error"))
+    else:
+        resumen, resultado["datos"], ia_error = con_ia(textos, resultado["datos"], tipos)
+        resultado.update(resumen=resumen, ia_error=ia_error)
+    resultado["datos_manual"] = anterior.get("datos_manual") or {}
+    _aplicar_manual(resultado["datos"], resultado["datos_manual"])
     with tx() as conexion:
         conexion.execute(SQL["doc_meta_set"], {"id": doc["id"], "ruta": ["justicia_gratuita"],
                                                "valor": json.dumps(resultado, ensure_ascii=False)})
         audit.registrar(conexion, "JG_COMPROBADO", request=request, usuario_id=usuario["usuario_id"],
                         entidad_tipo="documento", entidad_id=doc["id"],
-                        detalle={"completo": resultado["completo"], "faltan": faltan,
-                                 "ia": resumen is not None})
+                        detalle={"completo": resultado["completo"], "faltan": resultado["faltan"],
+                                 "ia": resultado.get("resumen") is not None})
     return resultado
 
 
-def _analizar(conexion: Connection, doc: dict) -> tuple[dict, dict[int, str], list[str]]:
-    textos = textos_de(conexion, doc)
+def editar(conexion: Connection, doc: dict, cambios: dict, usuario: dict, request) -> dict:
+    """Corrige los datos extraídos o marca un tipo de documentación como «no aplica».
+
+    Solo toca lo que llega en `cambios`; el resto se conserva tal cual.
+    """
+    resultado = dict((doc["metadatos_extras"] or {}).get("justicia_gratuita") or {})
+    if not resultado:
+        raise AppError("JG_SIN_COMPROBAR", "Primero hay que comprobar la documentación", 409)
+    manual = dict(resultado.get("datos_manual") or {})
+    for campo, valor in (cambios.get("datos") or {}).items():
+        if campo in CAMPOS:
+            manual[campo] = _valor_ia(campo, valor)
+    resultado["datos"] = _aplicar_manual(dict(resultado.get("datos") or {}), manual)
+    resultado["datos_manual"] = manual
+    if "no_aplica" in cambios:
+        no_aplica = [c for c in cambios["no_aplica"] or [] if c in TIPOS_CODIGOS]
+        resultado["no_aplica"] = sorted(no_aplica)
+        for entrada in resultado.get("documentos") or []:
+            entrada["aplica"] = entrada["tipo"] not in no_aplica
+        _derivar(resultado)
+    conexion.execute(SQL["doc_meta_set"], {"id": doc["id"], "ruta": ["justicia_gratuita"],
+                                           "valor": json.dumps(resultado, ensure_ascii=False)})
+    audit.registrar(conexion, "JG_EDITADO", request=request, usuario_id=usuario["usuario_id"],
+                    entidad_tipo="documento", entidad_id=doc["id"],
+                    detalle={"campos": sorted(cambios.get("datos") or {}),
+                             "no_aplica": resultado.get("no_aplica") or []})
+    return resultado
+
+
+def _analizar(conexion: Connection, doc: dict,
+              no_aplica: list[str] | tuple = ()) -> tuple[dict, dict[int, str], dict[int, str], str]:
+    textos, version_id = textos_de(conexion, doc)
     estados = {p["numero"]: p["estado"] for p in conexion.execute(
         "SELECT numero, estado FROM paginas_documento WHERE documento_id = %(d)s", {"d": doc["id"]})}
 
@@ -205,7 +298,8 @@ def _analizar(conexion: Connection, doc: dict) -> tuple[dict, dict[int, str], li
         else:
             estado = "falta"
         entrada = {"tipo": codigo, "nombre": nombre, "requerido": codigo in REQUERIDOS,
-                   "estado": estado, "paginas": paginas, "paginas_ilegibles": ilegibles}
+                   "estado": estado, "aplica": codigo not in no_aplica,
+                   "paginas": paginas, "paginas_ilegibles": ilegibles}
         if codigo == "nomina" and paginas:
             meses = sorted({m for n in paginas for m in MESES if m in _plano(textos[n])},
                            key=MESES.index)
@@ -215,8 +309,6 @@ def _analizar(conexion: Connection, doc: dict) -> tuple[dict, dict[int, str], li
                 entrada["detalle"] = f"{len(meses)} de 12 meses"
         if entrada["requerido"] or paginas:
             documentos.append(entrada)
-    faltan = [d["nombre"] for d in documentos
-              if d["requerido"] and d["estado"] in ("falta", "ilegible", "incompleto")]
     resultado = {
         "orientativo": True,
         "aviso": "Orientativo, no vinculante: la decisión es de la Comisión.",
@@ -224,12 +316,11 @@ def _analizar(conexion: Connection, doc: dict) -> tuple[dict, dict[int, str], li
         "paginas_sin_clasificar": sorted(n for n in textos if n not in tipos and textos[n].strip()),
         "paginas_ilegibles": sorted(n for n, e in estados.items() if e == "ilegible"),
         "datos": extraer(textos, tipos),
-        "completo": not faltan,
-        "requerimiento": None if not faltan else (
-            "Para continuar con la solicitud de asistencia jurídica gratuita, le rogamos que aporte "
-            "la siguiente documentación: " + "; ".join(faltan) + "."),
+        "no_aplica": sorted(c for c in TIPOS_CODIGOS if c in no_aplica),
+        "version_id": version_id,
     }
-    return resultado, textos, faltan
+    _derivar(resultado)
+    return resultado, textos, tipos, version_id
 
 
 def enviar(conexion: Connection, doc: dict, usuario: dict, request) -> dict:

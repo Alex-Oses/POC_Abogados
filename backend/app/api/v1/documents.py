@@ -34,6 +34,13 @@ class LocalizarIn(BaseModel):
     q: list[str] = Field(max_length=100)
 
 
+class JgEditarIn(BaseModel):
+    """Corrección manual de los datos o «no aplica» de un tipo de documentación."""
+
+    datos: dict[str, str | float | int | None] | None = None
+    no_aplica: list[str] | None = None
+
+
 # --- Subida y transformaciones --------------------------------------------------------------
 
 @router.post("/transform/document", status_code=202, summary="Subir documento (OCR)")
@@ -260,9 +267,21 @@ def bloques(documento_id: UUID, numero: int, page: int = Query(1, ge=1),
 
 @router.post("/documents/{documento_id}/justicia-gratuita",
               summary="Comprobar justicia gratuita")
-def comprobar_jg(documento_id: UUID, request: Request, usuario: dict = Depends(TR)):
+def comprobar_jg(documento_id: UUID, request: Request, recalcular: bool = False,
+                 usuario: dict = Depends(TR)):
+    """`recalcular=true` vuelve a llamar a la IA; sin él se reutiliza el resumen guardado
+    mientras no cambie la transcripción."""
     bd_disponible(request)
-    return jg.comprobar(documento_id, usuario, request)  # abre sus transacciones: la IA va fuera
+    return jg.comprobar(documento_id, usuario, request, recalcular)  # la IA va fuera del pool
+
+
+@router.patch("/documents/{documento_id}/justicia-gratuita",
+              summary="Corregir los datos de justicia gratuita")
+def editar_jg(documento_id: UUID, datos: JgEditarIn, request: Request,
+              usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
+    """Corrige los datos extraídos y marca tipos de documentación como «no aplica»."""
+    doc = service.obtener(conexion, documento_id, usuario)
+    return jg.editar(conexion, doc, datos.model_dump(exclude_unset=True), usuario, request)
 
 
 @router.post("/documents/{documento_id}/justicia-gratuita/send",
