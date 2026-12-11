@@ -7,6 +7,15 @@ from app.services import jg
 from app.services.jg import extraer
 
 
+def test_clave_de_jg_es_la_suya_y_el_chat_usa_la_general(monkeypatch):
+    from app.services import llm
+    monkeypatch.setattr(llm.settings, "llm_api_key", "general")
+    monkeypatch.setattr(llm.settings, "llm_api_key_jg", "solo-jg")
+    assert llm.clave("chat") == "general" and llm.clave("jg") == "solo-jg"
+    monkeypatch.setattr(llm.settings, "llm_api_key_jg", "")  # sin la segunda, JG usa la general
+    assert llm.clave("jg") == "general"
+
+
 def test_nombre_e_ingresos_en_catalan_sin_irpf():
     datos = extraer({1: "Nom: Joan Prova Ficticia\nDNI 12345678Z", 2: "Ingressos: 9000 EUR"}, {})
     assert datos["solicitante"] == "Joan Prova Ficticia"
@@ -20,7 +29,7 @@ def test_irpf_manda_sobre_la_linea_de_ingresos():
 
 def test_con_ia_mezcla_y_valida_dni(monkeypatch):
     from app.services import llm
-    monkeypatch.setattr(llm, "activo", lambda: True)
+    monkeypatch.setattr(llm, "activo", lambda *_: True)
     monkeypatch.setattr(llm, "chat", lambda *a, **k: '```json\n{"resumen": "Hay DNI.", "dni": "12345678Z", '
                         '"ingresos_anuales": "9000,50", "domicilio": null}\n```')
     base = {"solicitante": "Ana Ruiz", "dni": None, "dni_valido": None, "ingresos_anuales": None,
@@ -34,7 +43,7 @@ def test_con_ia_mezcla_y_valida_dni(monkeypatch):
 
 def test_con_ia_no_pisa_regex_ni_acepta_tipos_raros(monkeypatch):
     from app.services import llm
-    monkeypatch.setattr(llm, "activo", lambda: True)
+    monkeypatch.setattr(llm, "activo", lambda *_: True)
     monkeypatch.setattr(llm, "chat", lambda *a, **k: '{"resumen": "x", "solicitante": "Otro Nombre", '
                         '"domicilio": {"calle": "X"}, "ingresos_anuales": "12.000", "miembros_unidad_familiar": "cuatro"}')
     base = {"solicitante": "Ana Ruiz", "dni": None, "dni_valido": None, "ingresos_anuales": None,
@@ -52,7 +61,7 @@ def test_con_ia_sin_clave_no_toca_nada(monkeypatch):
 
 
 def test_con_ia_sobrevive_a_un_fallo_inesperado(monkeypatch):
-    monkeypatch.setattr(jg.llm, "activo", lambda: True)
+    monkeypatch.setattr(jg.llm, "activo", lambda *_: True)
 
     def revienta(*_a, **_k):
         raise RuntimeError("gateway roto")
@@ -95,21 +104,21 @@ def test_comprobar_guarda_json_sin_uuid(monkeypatch):
     monkeypatch.setattr(jg.service, "obtener", lambda *_: {
         "id": "doc", "mime_type": "application/pdf", "ruta_almacenamiento": "x", "metadatos_extras": {}})
     monkeypatch.setattr(jg.audit, "registrar", lambda *a, **k: None)
-    monkeypatch.setattr(jg.llm, "activo", lambda: False)
+    monkeypatch.setattr(jg.llm, "activo", lambda *_: False)
     resultado = jg.comprobar("doc", {"usuario_id": "u"}, None)
     assert isinstance(resultado["version_id"], str)
     json.dumps(resultado)  # no debe lanzar
 
 
 def test_reutiliza_el_resumen_solo_con_la_misma_transcripcion(monkeypatch):
-    monkeypatch.setattr(jg.llm, "activo", lambda: False)
+    monkeypatch.setattr(jg.llm, "activo", lambda *_: False)
     assert jg._reutilizable({"version_id": "v1"}, "v1", False)
     assert not jg._reutilizable({"version_id": "v1"}, "v2", False)
     assert not jg._reutilizable({"version_id": "v1"}, "v1", True)
 
 
 def test_reintenta_si_estaba_desactivada_y_ahora_hay_clave(monkeypatch):
-    monkeypatch.setattr(jg.llm, "activo", lambda: True)
+    monkeypatch.setattr(jg.llm, "activo", lambda *_: True)
     assert not jg._reutilizable({"version_id": "v1", "ia_error": "IA_DESACTIVADA"}, "v1", False)
     assert jg._reutilizable({"version_id": "v1", "ia_error": "IA_SERVIDOR"}, "v1", False)
 
@@ -128,7 +137,7 @@ def test_con_ia_manda_esas_paginas_al_modelo(monkeypatch):
     def falso(mensajes, **_k):
         visto["texto"] = mensajes[1]["content"]
         return '{"resumen": "ok"}'
-    monkeypatch.setattr(jg.llm, "activo", lambda: True)
+    monkeypatch.setattr(jg.llm, "activo", lambda *_: True)
     monkeypatch.setattr(jg.llm, "chat", falso)
     resumen, _, error = jg.con_ia({1: "relleno " * 2000, 40: "Nomina total devengado"},
                                   {"dni": None}, {1: None, 40: "nomina"})
