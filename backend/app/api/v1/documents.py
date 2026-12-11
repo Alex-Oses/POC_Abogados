@@ -2,7 +2,7 @@ import json
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from psycopg import Connection
 from pydantic import BaseModel, Field
@@ -267,13 +267,19 @@ def bloques(documento_id: UUID, numero: int, page: int = Query(1, ge=1),
 
 @router.post("/documents/{documento_id}/justicia-gratuita",
               summary="Comprobar justicia gratuita")
-def comprobar_jg(documento_id: UUID, request: Request, recalcular: bool = False,
-                 solo_regex: bool = False, usuario: dict = Depends(TR)):
+def comprobar_jg(documento_id: UUID, request: Request, tareas: BackgroundTasks,
+                 recalcular: bool = False, fondo: bool = False,
+                 usuario: dict = Depends(TR)):
     """`recalcular=true` vuelve a llamar a la IA; sin él se reutiliza el resumen guardado
-    mientras no cambie la transcripción. `solo_regex=true` responde al momento con la
-    documentación y los datos de las expresiones regulares, sin esperar al modelo."""
+    mientras no cambie la transcripción. `fondo=true` responde al momento con la
+    documentación y los datos de las expresiones regulares, y deja el resumen a la IA en
+    segundo plano: la interfaz lo consulta después."""
     bd_disponible(request)
-    return jg.comprobar(documento_id, usuario, request, recalcular, solo_regex)  # la IA va fuera del pool
+    if fondo:
+        resultado = jg.comprobar(documento_id, usuario, request, recalcular, solo_regex=True)
+        tareas.add_task(jg.completar_con_ia, documento_id, usuario, request)
+        return resultado
+    return jg.comprobar(documento_id, usuario, request, recalcular)  # la IA va fuera del pool
 
 
 @router.patch("/documents/{documento_id}/justicia-gratuita",

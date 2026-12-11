@@ -1587,25 +1587,31 @@ async function runJg(id) {
     } catch (e) { S.jg = null; fail(e); }
     up();
 }
-// Dos pasos: primero las expresiones regulares (rápido, ya se ve todo) y luego la IA, que
-// puede tardar minutos. Mientras, el resumen dice que se está procesando en vez de tapar la vista.
+// El servidor responde al momento con el regex y deja el resumen a la IA en segundo plano.
+// La interfaz consulta el documento hasta que la IA termina, sin bloquear peticiones largas.
 async function detectarJg(recalcular = false) {
     const id = S.jg.id;
     const mismo = () => S.jg && S.jg.id === id;  // si se cambia de expediente mientras tanto, no se pisa
     S.jg = { ...S.jg, loading: true }; up();
     try {
-        const base = await sendJ(`/documents/${id}/justicia-gratuita?solo_regex=true`, 'POST');
+        const base = await sendJ(`/documents/${id}/justicia-gratuita?fondo=true${recalcular ? '&recalcular=true' : ''}`, 'POST');
         if (!mismo()) return;
         S.jg = { ...S.jg, ...base, loading: false, ia_pendiente: true };
         delete S.jg.sin_detectar; up();
-        const res = await sendJ(`/documents/${id}/justicia-gratuita${recalcular ? '?recalcular=true' : ''}`, 'POST');
-        if (!mismo()) return;
-        S.jg = { ...S.jg, ...res, ia_pendiente: false };
     } catch (e) {
-        if (mismo()) S.jg = { ...S.jg, loading: false, ia_pendiente: false };
-        fail(e);
+        if (mismo()) S.jg = { ...S.jg, loading: false };
+        fail(e); up();
+        return;
     }
-    up();
+    for (let i = 0; i < 120; i++) {  // 10 min como máximo; la IA tiene su propio tope
+        await new Promise(listo => setTimeout(listo, 5000));
+        if (!mismo()) return;
+        try {
+            const jg = (await getJ(`/documents/${id}`)).justicia_gratuita;
+            if (jg && !jg.ia_pendiente) { S.jg = { ...S.jg, ...jg, ia_pendiente: false }; up(); return; }
+        } catch (e) { /* un fallo puntual de la consulta no corta la espera */ }
+    }
+    if (mismo()) { S.jg = { ...S.jg, ia_pendiente: false }; up(); }
 }
 // Correcciones manuales y «no aplica»: el backend devuelve el resultado entero y se repinta.
 async function patchJg(cambios) {

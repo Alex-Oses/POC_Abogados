@@ -231,6 +231,18 @@ def _reutilizable(anterior: dict, version_id: str, recalcular: bool) -> bool:
     return not (anterior.get("ia_error") == "IA_DESACTIVADA" and llm.activo("jg"))
 
 
+def completar_con_ia(documento_id, usuario: dict, request) -> None:
+    """Segunda parte de la comprobación, en segundo plano: resumen y datos de la IA.
+
+    El regex ya se guardó y la interfaz lo está mostrando; esto llega después y actualiza el
+    resultado. Un fallo aquí no puede tumbar nada: solo queda el aviso de IA en el resumen.
+    """
+    try:
+        comprobar(documento_id, usuario, request)  # `ia_pendiente` en lo guardado fuerza la IA
+    except Exception:  # noqa: BLE001 - es una tarea de fondo, no hay a quién avisar
+        log.exception("jg_ia_fondo")
+
+
 def comprobar(documento_id, usuario: dict, request, recalcular: bool = False,
               solo_regex: bool = False) -> dict:
     """Lee en una transacción, llama a la IA sin conexión tomada (puede tardar minutos con el
