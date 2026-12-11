@@ -176,13 +176,13 @@ def con_ia(textos: dict[int, str], datos: dict,
     """Resumen y datos con Qwen. La IA solo rellena los datos que las expresiones regulares no
     encontraron (así un texto inyectado en el PDF no pisa lo extraído) y se marca cuáles son.
     Si la IA falla, se quedan los de siempre y se devuelve el error para mostrarlo."""
-    if not llm.activo():
+    if not llm.activo("jg"):
         return None, datos, None
     texto = (_texto_ia(textos, tipos) if tipos is not None
              else "\n\n".join(f"--- Página {n} ---{t}" for n, t in sorted(textos.items()))[:MAX_CHARS_IA])
     try:
         ia = llm.json_de(llm.chat([{"role": "system", "content": PROMPT_IA},
-                                   {"role": "user", "content": texto}], temperatura=0))
+                                   {"role": "user", "content": texto}], temperatura=0, grupo="jg"))
     except Exception as e:  # noqa: BLE001 - un fallo del modelo no puede tumbar la comprobación
         log.exception("jg_ia_fallo")
         codigo = getattr(e, "code", None) or ("IA_FORMATO" if isinstance(e, ValueError) else "IA_SERVIDOR")
@@ -226,7 +226,7 @@ def _reutilizable(anterior: dict, version_id: str, recalcular: bool) -> bool:
     """
     if recalcular or anterior.get("version_id") != version_id:
         return False
-    return not (anterior.get("ia_error") == "IA_DESACTIVADA" and llm.activo())
+    return not (anterior.get("ia_error") == "IA_DESACTIVADA" and llm.activo("jg"))
 
 
 def comprobar(documento_id, usuario: dict, request, recalcular: bool = False) -> dict:

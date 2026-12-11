@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     # IA generativa (Spark AI del centre, API compatible OpenAI). Sin clave: chat y resumen desactivados.
     llm_url: str = "https://www.vidalibarraquer.cat/ia/api/v1"
     llm_api_key: str = ""
+    # Segunda clave (mismo modelo) para justicia gratuita; vacía = usa la general.
+    llm_api_key_jg: str = ""
     llm_model: str = "qwen36"
     llm_timeout_seg: int = 300  # Qwen3 36B arranca bajo demanda y la primera petición tarda
 
