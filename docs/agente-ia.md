@@ -57,11 +57,12 @@ En `backend/.env`:
 ```env
 LLM_URL=https://www.vidalibarraquer.cat/ia/api/v1
 LLM_API_KEY=...
+LLM_API_KEY_JG=...   # opcional: segunda clave solo para justicia gratuita
 LLM_MODEL=qwen36
 LLM_TIMEOUT_SEG=300
 ```
 
-Sin `LLM_API_KEY`, el chat y el resumen de JG quedan desactivados (`503 IA_DESACTIVADA`); el resto de la app sigue igual.
+Sin `LLM_API_KEY`, el chat y el resumen de JG quedan desactivados (`503 IA_DESACTIVADA`); el resto de la app sigue igual. Si `LLM_API_KEY_JG` está vacía, JG usa la clave general. Cada grupo tiene su propio tope de 2 llamadas simultáneas, así una comprobación larga de JG no bloquea el chat.
 
 ## 6. Riesgos y pendientes
 
