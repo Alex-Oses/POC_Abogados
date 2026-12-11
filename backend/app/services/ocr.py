@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 from app.core.config import settings
 from app.core.logging import log
@@ -272,6 +273,11 @@ def variante(png: bytes) -> bytes:
     return salida.getvalue()
 
 
+def _leer_variante(png: bytes, capa: str) -> tuple[float, str]:
+    """Segunda lectura de A-24; se lanza en paralelo con la primera."""
+    return leer(variante(png), 0.3, capa)
+
+
 _LINEAS: dict[str, list] = {}  # shortcut: caché en memoria por hash de la imagen; se pierde al reiniciar
 _CANDADO = threading.Lock()  # una sola pasada de RapidOCR a la vez; quien llega después espera y reutiliza
 
@@ -424,6 +430,12 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
             png_ocr, en_blanco = sin_transparencia(pagina["png"])
         except Exception:  # noqa: BLE001 - sin limpieza se lee la imagen tal cual
             log.warning("transparencia_fallo", extra={"detalle": f"pagina {numero}"})
+        if not en_blanco:
+            try:
+                # Fotos, sellos y figuras fuera antes de leer: el modelo las transcribía como texto.
+                png_ocr = imagenes.tapar(png_ocr, lambda: _lineas(pagina["png"]))
+            except Exception:  # noqa: BLE001 - sin tapar se lee la página tal cual
+                log.warning("imagenes_tapado_fallo", extra={"detalle": f"pagina {numero}"})
     capa = pagina["capa"].replace("\r\n", "\n").replace("\r", "\n").strip()
     if len("".join(capa.split())) >= CAPA_MIN:
         # PDF con texto seleccionable: se copia tal cual. Exacto e instantáneo; sin modelo ni
@@ -433,20 +445,30 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
         avisos.append({"tipo": "pagina_en_blanco",
                        "mensaje": "Página en blanco (como mucho, texto del reverso transparentado): no se transcribe"})
     elif legible:  # página mala: el modelo inventaría texto, así que no se lee
+        # A-24: la segunda lectura es independiente: otra imagen (más resolución, gris y
+        # contraste estirado). Con la misma imagen el modelo repite la lectura palabra a palabra.
+        # Se lanza a la vez que la primera: misma calidad, la mitad de espera.
+        pool = ThreadPoolExecutor(max_workers=1) if doble else None
+        segunda = pool.submit(_leer_variante, png_ocr, pagina["capa"]) if pool else None
         try:
             t, texto = leer(png_ocr, 0, pagina["capa"])
         except BucleOcr:  # una página así no tumba el documento: queda para revisar
             avisos.append({"tipo": "ocr_bucle", "mensaje": "El modelo no pudo leer esta página (se "
                            "repetía en bucle): transcríbela a mano o vuelve a escanearla"})
         texto2 = None
-        if doble and texto:
-            # A-24: la segunda lectura es independiente: otra imagen (más resolución, gris y
-            # contraste estirado). Con la misma imagen el modelo repite la lectura palabra a palabra.
+        if segunda is not None:
             try:
-                t2, texto2 = leer(variante(png_ocr), 0.3, pagina["capa"])
-                t += t2
+                t2, texto2 = segunda.result()  # si la primera falló, se espera igual para cerrar
+                if texto:
+                    t += t2
+                else:
+                    texto2 = None
             except BucleOcr:
                 log.warning("ocr_bucle_segunda_lectura", extra={"detalle": f"pagina {numero}"})
+            except Exception:  # noqa: BLE001 - una segunda lectura fallida no tumba la página
+                log.warning("ocr_segunda_lectura_fallo", extra={"detalle": f"pagina {numero}"})
+            finally:
+                pool.shutdown(wait=False)
         if texto2 is not None:
             diff = diferencias(texto, texto2)
             dudas = [s for s in diff if s["diff"]]

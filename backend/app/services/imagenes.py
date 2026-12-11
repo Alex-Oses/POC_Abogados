@@ -67,12 +67,16 @@ def _lineas_dentro(rapid: list, x: float, y: float, w: float, h: float) -> int:
     return n
 
 
-def _escaneo(png: bytes, rapid: list, contenido: str) -> tuple[list[dict], list[tuple[str, float]]]:
+def _escaneo(png: bytes, rapid: list, contenido: str | None,
+             max_lineas: int = MAX_LINEAS) -> tuple[list[dict], list[tuple[str, float]]]:
+    """Manchas que son imagen. Con `contenido` (la transcripción) se descartan las que el modelo
+    sí leyó como texto; con `None` se usa la geometría: cualquier mancha sin líneas dentro."""
     import cv2
     import numpy as np
 
-    plano = _llano(contenido)
-    rapid = [r for r in rapid if _es_texto(r[1], plano)]
+    if contenido is not None:
+        plano = _llano(contenido)
+        rapid = [r for r in rapid if _es_texto(r[1], plano)]
 
     gris = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE)
     alto, ancho = gris.shape
@@ -95,11 +99,31 @@ def _escaneo(png: bytes, rapid: list, contenido: str) -> tuple[list[dict], list[
         total = int(np.count_nonzero(zona))
         if not total or np.count_nonzero(zona & ~rectas) < 0.3 * total:  # casi todo líneas: tabla o marco
             continue
-        if _lineas_dentro(rapid, x, y, w, h) >= MAX_LINEAS:  # tabla o bloque de texto, no foto/firma/sello
+        if _lineas_dentro(rapid, x, y, w, h) >= max_lineas:  # tabla o bloque de texto, no foto/firma/sello
             continue
         cajas.append(_caja(x, y, x + w, y + h))
     texto =[(t, max(p[1] for p in caja)) for caja, t, _ in rapid]
     return cajas, texto
+
+
+def tapar(png: bytes, rapid) -> bytes:
+    """Blanquea las imágenes antes del OCR.
+
+    El modelo recibe la página entera y, sin esto, transcribe lo que hay dentro de fotos, sellos
+    y firmas (o se inventa texto). Solo se tapan las manchas sin ninguna línea de texto dentro.
+    """
+    cajas, _ = _escaneo(png, rapid(), None, max_lineas=1)  # con una sola línea dentro, no se tapa
+    if not cajas:
+        return png
+    import cv2
+    import numpy as np
+
+    imagen = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_COLOR)
+    for c in cajas:
+        x, y = int(c["x"]), int(c["y"])
+        imagen[y:y + int(c["alto"]), x:x + int(c["ancho"])] = 255
+    ok, salida = cv2.imencode(".png", imagen)
+    return salida.tobytes() if ok else png
 
 
 def _offset(contenido: str, lineas: list[tuple[str, float]], arriba: float) -> int:
