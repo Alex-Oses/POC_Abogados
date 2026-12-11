@@ -74,7 +74,7 @@ services:
       CARPETA_ENTRADA: /data/entrada   # se ignora si SHAREPOINT_* está configurado
       # IA generativa (Spark AI): chatbot y resumen de JG. LLM_API_KEY en el .env junto a este fichero.
       LLM_URL: ${LLM_URL:-https://www.vidalibarraquer.cat/ia/api/v1}
-      LLM_MODEL: ${LLM_MODEL:-qwen32}
+      LLM_MODEL: ${LLM_MODEL:-qwen36}
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_TIMEOUT_SEG: ${LLM_TIMEOUT_SEG:-300}
     # Las claves vienen del volumen de secretos; la IP real del usuario llega a la auditoría.

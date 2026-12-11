@@ -6,7 +6,7 @@
 
 ## Contexto
 
-El chat con Qwen3 32B de la PR #93 responde con el texto que se le pasa, pero no puede consultar el estado real del proyecto. Se quiere que sepa usar la API: buscar documentos, ver su estado, revisar anotaciones o consultar el informe. También debe tener guardarraíles claros y recordar la conversación.
+El chat con Qwen3 36B de la PR #93 responde con el texto que se le pasa, pero no puede consultar el estado real del proyecto. Se quiere que sepa usar la API: buscar documentos, ver su estado, revisar anotaciones o consultar el informe. También debe tener guardarraíles claros y recordar la conversación.
 
 ## Decisión
 
