@@ -148,10 +148,20 @@ function nextAttention(d, from) {
 }
 
 // ---------- sesión ----------
+// El backend puede estar ocupado con una comprobación de IA larga: un timeout de 10 s no
+// significa que el contenedor esté parado, así que se reintenta antes de enseñar el aviso.
+async function meConEspera(intentos = 3) {
+    for (let i = 0; ; i++) {
+        try { return await getJ('/user/me', { timeout: 20000 }); }
+        catch (e) {
+            if (e.code !== 'API_TIMEOUT' || i >= intentos - 1) throw e;
+            await new Promise(listo => setTimeout(listo, 3000));
+        }
+    }
+}
 async function boot() {
     try {
-        // Con tope: si el servidor no responde, mejor un aviso y botón que el logo girando siempre.
-        S.user = await getJ('/user/me', { timeout: 10000 });
+        S.user = await meConEspera();
         S.apiErr = '';
         let id = null;
         try { id = sessionStorage.getItem('icat_doc'); } catch (e) { /* sin storage */ }
