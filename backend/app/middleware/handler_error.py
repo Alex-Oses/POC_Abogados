@@ -4,6 +4,7 @@ from fastapi.responses import JSONResponse
 from psycopg import errors as pg_errors
 from psycopg_pool import PoolTimeout
 
+from app.core.config import settings
 from app.core.errors import AppError
 from app.core.logging import log
 
@@ -44,4 +45,7 @@ def install(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def interno(request: Request, exc: Exception):
         log.exception("error_interno")
-        return _error("ERROR_INTERNO", "Fallo interno", 500)
+        respuesta = {"error": {"code": "ERROR_INTERNO", "message": "Fallo interno"}}
+        if settings.entorno == "desarrollo":  # sin esto, el 500 solo se ve en la consola del servidor
+            respuesta["error"]["detalle"] = f"{type(exc).__name__}: {exc}"
+        return JSONResponse(status_code=500, content=respuesta)
