@@ -115,6 +115,26 @@ def test_reutiliza_el_resumen_solo_con_la_misma_transcripcion(monkeypatch):
     assert jg._reutilizable({"version_id": "v1"}, "v1", False)
     assert not jg._reutilizable({"version_id": "v1"}, "v2", False)
     assert not jg._reutilizable({"version_id": "v1"}, "v1", True)
+    assert not jg._reutilizable({"version_id": "v1", "ia_pendiente": True}, "v1", False)
+
+
+def test_solo_regex_no_llama_a_la_ia(monkeypatch):
+    """El primer paso de la interfaz: documentos y datos ya, resumen pendiente."""
+    llamadas = []
+
+    @contextmanager
+    def falso_tx():
+        yield type("C", (), {"execute": lambda *a, **k: None})()
+
+    monkeypatch.setattr(jg, "tx", falso_tx)
+    monkeypatch.setattr(jg.service, "obtener", lambda *_: {"id": "doc", "metadatos_extras": {}})
+    monkeypatch.setattr(jg, "_analizar", lambda *_: ({"datos": {"dni": None}, "documentos": [],
+                                                    "faltan": [], "completo": True}, {}, {}, "v1"))
+    monkeypatch.setattr(jg, "con_ia", lambda *a: llamadas.append(a) or (None, {}, None))
+    monkeypatch.setattr(jg.audit, "registrar", lambda *a, **k: None)
+    resultado = jg.comprobar("doc", {"usuario_id": "u"}, None, solo_regex=True)
+    assert resultado["ia_pendiente"] is True and resultado["resumen"] is None
+    assert not llamadas
 
 
 def test_reintenta_si_estaba_desactivada_y_ahora_hay_clave(monkeypatch):

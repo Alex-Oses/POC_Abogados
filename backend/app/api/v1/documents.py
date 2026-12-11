@@ -268,11 +268,12 @@ def bloques(documento_id: UUID, numero: int, page: int = Query(1, ge=1),
 @router.post("/documents/{documento_id}/justicia-gratuita",
               summary="Comprobar justicia gratuita")
 def comprobar_jg(documento_id: UUID, request: Request, recalcular: bool = False,
-                 usuario: dict = Depends(TR)):
+                 solo_regex: bool = False, usuario: dict = Depends(TR)):
     """`recalcular=true` vuelve a llamar a la IA; sin él se reutiliza el resumen guardado
-    mientras no cambie la transcripción."""
+    mientras no cambie la transcripción. `solo_regex=true` responde al momento con la
+    documentación y los datos de las expresiones regulares, sin esperar al modelo."""
     bd_disponible(request)
-    return jg.comprobar(documento_id, usuario, request, recalcular)  # la IA va fuera del pool
+    return jg.comprobar(documento_id, usuario, request, recalcular, solo_regex)  # la IA va fuera del pool
 
 
 @router.patch("/documents/{documento_id}/justicia-gratuita",
