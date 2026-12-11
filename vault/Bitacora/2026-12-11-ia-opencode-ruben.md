@@ -11,6 +11,10 @@
 - Decisión [[0024-justicia-gratuita-editable-y-cache]] en estado Propuesta.
 - Arreglado el 500 al comprobar documentos antiguos: el parseo SSE tolera líneas raras del gateway y un fallo inesperado de la IA ya no tumba la comprobación (se muestra el aviso y siguen los datos de las regex); leer la capa de un PDF viejo con páginas ilegibles tampoco rompe si el fichero no está.
 - El modelo pasa a **qwen36** en configuración, ejemplos de entorno, despliegue, interfaz y documentación.
+- La app de desarrollo lee también el `.env` de la **raíz** del proyecto (antes solo `backend/.env`), así que la clave de Spark AI puesta en la raíz ya se usa.
+- Si el resumen guardado decía `IA_DESACTIVADA` y ahora hay clave, se **reintenta solo** en vez de quedarse el aviso pegado.
+- En desarrollo, el 500 devuelve `error.detalle` para poder diagnosticarlo desde la pestaña Network.
+- Al cargar la app se **reintenta `/user/me`** antes de enseñar «el servidor no responde»: una comprobación de IA larga ya no parece una caída.
 
 ## Siguiente
 

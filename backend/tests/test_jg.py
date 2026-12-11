@@ -58,6 +58,19 @@ def test_con_ia_sobrevive_a_un_fallo_inesperado(monkeypatch):
     assert resumen is None and error == "IA_SERVIDOR" and datos == {"dni": None}
 
 
+def test_reutiliza_el_resumen_solo_con_la_misma_transcripcion(monkeypatch):
+    monkeypatch.setattr(jg.llm, "activo", lambda: False)
+    assert jg._reutilizable({"version_id": "v1"}, "v1", False)
+    assert not jg._reutilizable({"version_id": "v1"}, "v2", False)
+    assert not jg._reutilizable({"version_id": "v1"}, "v1", True)
+
+
+def test_reintenta_si_estaba_desactivada_y_ahora_hay_clave(monkeypatch):
+    monkeypatch.setattr(jg.llm, "activo", lambda: True)
+    assert not jg._reutilizable({"version_id": "v1", "ia_error": "IA_DESACTIVADA"}, "v1", False)
+    assert jg._reutilizable({"version_id": "v1", "ia_error": "IA_SERVIDOR"}, "v1", False)
+
+
 def test_texto_ia_prioriza_las_paginas_con_datos():
     textos = {n: "relleno " * 2000 for n in range(1, 6)}
     textos[40] = "Nomina total devengado 1.500,00"

@@ -1,10 +1,17 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Rutas absolutas: uvicorn puede arrancarse desde cualquier directorio. Se leen los dos
+# `.env`; el de la raíz (el del proyecto) gana sobre `backend/.env` si define la clave.
+_BACKEND = Path(__file__).resolve().parents[2]
+_RAIZ = _BACKEND.parent
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(_BACKEND / ".env", _RAIZ / ".env"),
+                                      env_file_encoding="utf-8", extra="ignore")
 
     entorno: str = "desarrollo"
     log_level: str = "INFO"
