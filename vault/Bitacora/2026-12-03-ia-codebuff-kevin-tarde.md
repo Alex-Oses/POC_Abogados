@@ -2,7 +2,7 @@
 
 ## Hecho
 
-- `main` actualizado de `4f6c606` a **`6881a35`**: entraron **#92** (auditoría con usuario, `usuario_nombre`, `user_agent`, modal de detalle y filtro por usuario), **#93** (chat con Qwen3 32B por Spark AI y resumen de justicia gratuita), **#94** (despliegue sin Docker y arranque del servidor con `LLM_*`) y **#95/#96** (script `scripts/arrancar_servidor.sh`, con su entrada de bóveda).
+- `main` actualizado de `4f6c606` a **`6881a35`**: entraron **#92** (auditoría con usuario, `usuario_nombre`, `user_agent`, modal de detalle y filtro por usuario), **#93** (chat con Qwen3 36B por Spark AI y resumen de justicia gratuita), **#94** (despliegue sin Docker y arranque del servidor con `LLM_*`) y **#95/#96** (script `scripts/arrancar_servidor.sh`, con su entrada de bóveda).
 - Documentado `POST /api/v1/chat` y `GET /api/v1/chat/estado` en [`docs/api/endpoints.md`](../../docs/api/endpoints.md): no estaban.
 - §5 de [`docs/especificacion-funcional.md`](../../docs/especificacion-funcional.md): el requisito «100 % local, sin APIs de terceros» pasa a distinguir el flujo local (OCR y Presidio) de la IA **opcional**, que envía texto a Spark AI.
 - §7 (guion de comprobación): el resumen y los datos de IA en el paso 5, la auditoría con usuario y su modal en el 7, un paso 9 para el chat (opcional) y el aviso de que el 03/12 Spark AI dio 502/504 casi siempre.

@@ -2258,7 +2258,7 @@ function Chat() {
     }
     if (!open) return html`<button type="button" className="btn pri chat-fab" onClick=${() => setOpen(true)}>${t('ia_chat')}</button>`;
     return html`<section className="card chat" aria-label=${t('ia_chat')}>
-        <div className="box-h row">${t('ia_chat')} · Qwen3 32B<span className="sp"></span>
+        <div className="box-h row">${t('ia_chat')} · Qwen3 36B<span className="sp"></span>
             <button type="button" className="btn" aria-label=${t('ia_nova')} title=${t('ia_nova')}
                 onClick=${() => setMsgs([])}>↺</button>
             <button type="button" className="btn" aria-label=${t('tancar')} onClick=${() => setOpen(false)}>✕</button></div>

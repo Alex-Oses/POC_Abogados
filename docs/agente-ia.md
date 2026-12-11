@@ -8,7 +8,7 @@
 
 ## 1. Qué es
 
-El asistente es un chat con **Qwen3 32B** alojado en Spark AI (API compatible con OpenAI). No ejecuta acciones ni hace HTTP libre: el backend le ofrece un catálogo cerrado de **consultas de solo lectura** y las ejecuta con la sesión y los permisos del usuario.
+El asistente es un chat con **Qwen3 36B** alojado en Spark AI (API compatible con OpenAI). No ejecuta acciones ni hace HTTP libre: el backend le ofrece un catálogo cerrado de **consultas de solo lectura** y las ejecuta con la sesión y los permisos del usuario.
 
 - `POST /api/v1/chat`: hasta 30 mensajes de 8.000 caracteres, `documento_id` opcional y hasta 3 rondas de consulta.
 - `GET /api/v1/chat/estado`: indica si `LLM_API_KEY` está configurada.
@@ -20,7 +20,7 @@ El asistente es un chat con **Qwen3 32B** alojado en Spark AI (API compatible co
 1. El frontend envía los últimos 20 mensajes y, si la casilla está marcada, el `documento_id`.
 2. El backend comprueba permisos con `documents.obtener`.
 3. Carga la última transcripción OCR por páginas y la recorta a **24.000 caracteres** (`jg.MAX_CHARS_IA`). La marca como **datos**, no instrucciones.
-4. `llm.chat()` llama a Spark AI con `qwen32`, temperatura 0,3 y timeout de 300 s.
+4. `llm.chat()` llama a Spark AI con `qwen36`, temperatura 0,3 y timeout de 300 s.
 5. El modelo responde en JSON con una acción: `consulta` o `respuesta`.
 6. Si es `consulta`, el backend valida el nombre contra el catálogo y los parámetros, la ejecuta y devuelve el resultado recortado al modelo como datos.
 7. El modelo redacta la respuesta final. Si se agotan las 3 rondas, se devuelve un mensaje de fallback.
@@ -57,7 +57,7 @@ En `backend/.env`:
 ```env
 LLM_URL=https://www.vidalibarraquer.cat/ia/api/v1
 LLM_API_KEY=...
-LLM_MODEL=qwen32
+LLM_MODEL=qwen36
 LLM_TIMEOUT_SEG=300
 ```
 
