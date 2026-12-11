@@ -15,6 +15,8 @@
 - Si el resumen guardado decía `IA_DESACTIVADA` y ahora hay clave, se **reintenta solo** en vez de quedarse el aviso pegado.
 - En desarrollo, el 500 devuelve `error.detalle` para poder diagnosticarlo desde la pestaña Network.
 - Al cargar la app se **reintenta `/user/me`** antes de enseñar «el servidor no responde»: una comprobación de IA larga ya no parece una caída.
+- Arreglado el 500 real de Justicia Gratuita: el `version_id` es un `UUID` de psycopg y se guardaba en el JSON tal cual (`Object of type UUID is not JSON serializable`). Ahora se guarda como texto, y la marca `enviado_en` no se pierde al recalcular.
+- Justicia Gratuita ya **no detecta sola al entrar**: se lee lo guardado y, si no hay nada, aparece el botón **«Detectar documentación»**. La detección (regex + IA) solo se lanza al pulsarlo o al pulsar «Recalcular».
 
 ## Siguiente
 
