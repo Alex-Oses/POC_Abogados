@@ -1576,12 +1576,24 @@ function Revisio() {
 }
 
 // ---------- justícia gratuïta ----------
-async function runJg(id, recalcular = false) {
+// Al entrar solo se lee lo guardado: la detección (regex + IA) se lanza con el botón.
+async function runJg(id) {
     S.jgId = id; S.jg = { loading: true }; S.jgPage = 1; up();
     try {
-        const [res, det] = await Promise.all([sendJ(`/documents/${id}/justicia-gratuita${recalcular ? '?recalcular=true' : ''}`, 'POST'), getJ(`/documents/${id}`)]);
-        S.jg = { ...res, id, name: det.nombre_original, sent: (det.justicia_gratuita || {}).enviado_en || null };
+        const det = await getJ(`/documents/${id}`);
+        const jg = det.justicia_gratuita;
+        S.jg = jg ? { ...jg, id, name: det.nombre_original, sent: jg.enviado_en || null }
+            : { id, name: det.nombre_original, sin_detectar: true, sent: null };
     } catch (e) { S.jg = null; fail(e); }
+    up();
+}
+async function detectarJg(recalcular = false) {
+    S.jg = { ...S.jg, loading: true }; up();
+    try {
+        const res = await sendJ(`/documents/${S.jg.id}/justicia-gratuita${recalcular ? '?recalcular=true' : ''}`, 'POST');
+        S.jg = { ...S.jg, ...res };
+        delete S.jg.sin_detectar;
+    } catch (e) { S.jg.loading = false; fail(e); }
     up();
 }
 // Correcciones manuales y «no aplica»: el backend devuelve el resultado entero y se repinta.
@@ -1626,7 +1638,12 @@ function JG() {
                 <div style=${{ marginTop: '8px' }}>${chip(...(EST[d.estado] ? [EST[d.estado][0], t(EST[d.estado][1])] : ['n', d.estado]))}</div></button>`)}</div>`
             : html`<${Empty} msg=${t('buida')} />`)}
         ${j && j.loading && html`<div className="card" style=${{ padding: '20px' }}><span className="spin" aria-hidden="true"></span> ${t('comprovant')}<div className="doc-s" style=${{ marginTop: '6px' }}>${t('ia_pensa')}</div></div>`}
-        ${ready && html`<${Frag}>
+        ${ready && j.sin_detectar && html`<div className="card" style=${{ padding: '20px' }}>
+            <div className="box-h" style=${{ padding: 0 }}>${t('aportada')}</div>
+            <p>${t('jg_detectar_s')}</p>
+            <button type="button" className="btn pri" onClick=${() => detectarJg()}>${t('jg_detectar')}</button>
+        </div>`}
+        ${ready && !j.sin_detectar && html`<${Frag}>
         ${j.sent && html`<div className="banner ok row">✓ ${t('env_ok')} (${hhmm(j.sent)})<span className="sp"></span><a className="btn pri" href="#anonimitzar" onClick=${() => { S.an = null; }}>${t('an_t')} →</a></div>`}
         <div className="grid2">
             <div className="card"><div className="box-h">${t('aportada')}</div>${j.documentos.map(x => { const c = cls(x.estado); return html`<div key=${x.tipo} className=${'check' + (x.paginas.length ? ' click' : '')} onClick=${x.paginas.length ? () => { S.jgPage = x.paginas[0]; up(); } : undefined}>
@@ -1651,7 +1668,7 @@ function JG() {
             </div>
         </div>
         <div className="card" style=${{ marginTop: '16px' }}><div className="box-h row">${t('ia_resum')}<span className="sp"></span>
-            <button type="button" className="btn" onClick=${() => runJg(j.id, true)}>${t('jg_recalc')}</button></div>
+            <button type="button" className="btn" onClick=${() => detectarJg(true)}>${t('jg_recalc')}</button></div>
             <div style=${{ padding: '4px 18px 14px' }}>
                 ${j.resumen ? html`<p style=${{ margin: 0, fontSize: '14px', lineHeight: 1.5 }}>${j.resumen}</p>
                     <div className="doc-s" style=${{ marginTop: '6px' }}>${t('ia_rev')}</div>`
