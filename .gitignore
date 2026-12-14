@@ -27,3 +27,6 @@ entrada/
 # PostgreSQL portátil de scripts/arrancar_sin_docker.ps1
 tools/
 pgdata/
+
+# Monkey test: informes y corpus locales
+salida-monkey/

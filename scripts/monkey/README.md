@@ -1,8 +1,31 @@
 # Monkey test — utilidades
 
 Preparación de las sesiones del plan [`Pruebas de mono`](../../vault/Proyecto/Pruebas%20de%20mono%20(monkey%20testing).md).
-Aquí solo hay el corpus y el informe; las pruebas se lanzan a mano contra el entorno de
-desarrollo, nunca contra el servidor ni la VM que se enseña desde fuera.
+Hay un modo automático (abajo) y el corpus e informe para las sesiones a mano, siempre contra
+el entorno de desarrollo, nunca contra el servidor ni la VM que se enseña desde fuera.
+
+## Todo automático, con base de datos temporal
+
+```bash
+bash scripts/monkey/ejecutar.sh
+```
+
+Levanta **otra** app con `docker-compose.monkey.yml`: proyecto `icat-monkey`, PostgreSQL en
+RAM (desaparece al parar), almacenamiento temporal, sin puertos publicados, sin leer
+`backend/.env` y con `OCR_MOCK=1` (no toca Ollama). Después, dentro de un contenedor:
+
+1. espera a `/health`,
+2. entra como `transcriptor@monkey.local`,
+3. sube el corpus de ficheros rotos a `POST /transform/document`,
+4. fuzzea la API con schemathesis,
+5. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
+
+Al terminar borra los contenedores y volúmenes de `icat-monkey`; la app real y su base de
+datos no se tocan. Devuelve código 1 si hay algún 5xx.
+
+Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis) y `MONKEY_CHECKS=all` (chequeos
+estrictos, más ruidosos). Requiere Docker en marcha; la primera vez construye la imagen de
+la app (la reutiliza si ya está).
 
 ## Antes de empezar
 

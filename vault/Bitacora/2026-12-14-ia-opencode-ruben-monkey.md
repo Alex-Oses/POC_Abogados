@@ -7,6 +7,7 @@
 - `scripts/monkey/sesion.py`: abre el informe de una sesión con commit, `docker compose ps` y la tabla del punto 6 del plan.
 - `scripts/monkey/requirements.txt`: `schemathesis`, `hypothesis` y Playwright aparte, para no meterlos en la imagen de la app.
 - `scripts/monkey/README.md`: entorno, cuentas, comandos por capa, orden de sesiones y qué hacer con los hallazgos.
+- `docker-compose.monkey.yml` + `scripts/monkey/ejecutar.sh`: ejecución automática en una copia aislada. Proyecto de Compose `icat-monkey`, PostgreSQL en **tmpfs** (desaparece al parar), almacenamiento temporal, sin puertos publicados y sin leer `backend/.env`; `OCR_MOCK=1`, cuentas ficticias. El contenedor `monkey` espera a `/health`, entra como transcriptor, sube el corpus a `POST /transform/document`, fuzzea con schemathesis y escribe el informe en `salida-monkey/` (ignorada por git). Devuelve 1 si hay algún 5xx. La app real y su base de datos no se tocan.
 
 ## Siguiente
 
