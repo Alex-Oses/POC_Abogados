@@ -1,8 +1,9 @@
 # 0025 — Monkey test aislado: red sin salida, stub de IA y límites
 
-- **Estado**: Propuesta
+- **Estado**: Aceptada
 - **Fecha**: 2026-12-14
-- **Autor**: @ia-opencode-ruben
+- **Autor**: @ia-opencode-ruben (propuesta para @Rubén)
+- **Aceptada por**: @Rubén, 2026-12-14
 
 ## Contexto
 

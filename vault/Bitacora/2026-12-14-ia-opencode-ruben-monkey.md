@@ -28,7 +28,7 @@
 - **Corpus de tortura** `scripts/monkey/tortura.py`: 88 ficheros generados aquí con `manifiesto.json` (esperado, bytes, sha256) en 7 familias (estructura, activo inerte, polyglot, tipografía, maqueta, escaneo —incluye borroso, girado, perspectiva, ruido, contraste bajo y texto transparentado desde el reverso—, imagen). `--check` valida sin escribir.
 - **Runner** `run.py`: sube el corpus base y el de tortura comparando con lo esperado (grave = 5xx o caída; medio = no cumple), prueba nombres de fichero hostiles y arregla el fuzz de schemathesis (el `--header` necesita `Authorization: Bearer …`, no solo el token: por eso salía código 2).
 - **Pista de calidad** `docker-compose.monkey.real.yml`: Ollama real del host y claves de Spark opcionales, solo para ventana ociosa. `REAL=1 bash scripts/monkey/ejecutar.sh`.
-- Decisión [[0025-monkey-test-aislado]] (Propuesta) con el modelo de aislamiento y los límites.
+- Decisión [[0025-monkey-test-aislado]], **Aceptada** por @Rubén el 14/12, con el modelo de aislamiento y los límites.
 
 ### Siguiente
 
