@@ -1,0 +1,4 @@
+# Herramientas del monkey test; no son dependencias de la app.
+schemathesis>=3.38
+hypothesis>=6.100
+playwright>=1.47
