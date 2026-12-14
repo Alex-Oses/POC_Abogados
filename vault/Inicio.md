@@ -12,6 +12,7 @@ Bóveda compartida del equipo. Vive dentro del repo: cada `git pull` la actualiz
   - [[Maqueta]]: prototipo navegable del flujo completo
   - [[Propuesta ICAT]]: qué se construye y para quién
   - [[Rendimiento OCR]]: resultados de PaddleOCR-VL 1.6
+  - [[Pruebas de mono (monkey testing)]]: monkey test, entorno aislado y corpus de tortura
   - [[API]]: contrato HTTP v1
   - [[Base de datos]]: modelo PostgreSQL
   - [[Modelo de datos]]: modelo de @Marina y en qué se diferencia de 0010
