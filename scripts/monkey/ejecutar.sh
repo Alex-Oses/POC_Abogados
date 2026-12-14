@@ -5,6 +5,7 @@
 #
 #   bash scripts/monkey/ejecutar.sh
 #   MONKEY_EXAMPLES=20 bash scripts/monkey/ejecutar.sh
+#   MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh   # no borra: queda en 8012 para mirar
 #
 # Resultados: salida-monkey/ (informe Markdown, JSON y log de schemathesis).
 set -uo pipefail
@@ -19,5 +20,5 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-trap 'dc down -v >/dev/null 2>&1 || true' EXIT
+trap 'if [ "${MONKEY_MANTENER:-0}" != "1" ]; then dc down -v >/dev/null 2>&1 || true; fi' EXIT
 dc up --build --abort-on-container-exit --exit-code-from monkey

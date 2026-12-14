@@ -27,6 +27,29 @@ Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis) y `MONKEY_CHECKS=all` (
 estrictos, más ruidosos). Requiere Docker en marcha; la primera vez construye la imagen de
 la app (la reutiliza si ya está).
 
+### Ver la web y convivir con la app real
+
+Sí, las dos pueden estar encendidas a la vez: son proyectos de Compose distintos
+(`icat`/el de desarrollo y `icat-monkey`), con volúmenes y base de datos propios. La de mono
+publica **`127.0.0.1:8012`** (cambiable con `MONKEY_PUERTO`) y la normal usa 8010 o 8443, así
+que no chocan.
+
+- Con el test automático, la web está viva mientras dura; para que **se quede**:
+  `MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh` (no borra nada al terminar).
+- Solo la web, sin lanzar el test:
+
+  ```bash
+  docker compose -f docker-compose.monkey.yml up -d --build
+  # http://127.0.0.1:8012/
+  docker compose -f docker-compose.monkey.yml down -v    # al terminar
+  ```
+
+- En VS Code remoto: pestaña **Ports → Forward a Port → 8012**, y abre
+  `http://localhost:8012/`. El reenvío funciona igual que con el 8010.
+
+`down -v` en este compose solo borra `icat-monkey`; nunca uses `down -v` con
+`docker-compose.servidor.yml` ni en el proyecto de la app real.
+
 ## Antes de empezar
 
 ```bash

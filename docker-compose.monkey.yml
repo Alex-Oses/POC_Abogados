@@ -33,6 +33,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    ports:
+      - "127.0.0.1:${MONKEY_PUERTO:-8012}:8000"   # visible en el navegador; 8012 para no chocar con 8010/8443
     environment:
       ENTORNO: desarrollo
       DATABASE_URL: postgresql://postgres:postgres@db:5432/icat
