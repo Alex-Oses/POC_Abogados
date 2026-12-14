@@ -2,11 +2,11 @@
 
 Plan para comprobar que la aplicación aguanta entradas absurdas, malformadas o aleatorias sin romperse, sin perder datos y sin filtrar información. Complementa los tests de regresión (`backend/tests`), no los sustituye.
 
-Relacionado: [[API]] · [[Base de datos]] · [[Anonimizacion con Presidio]] · [[Coherencia]].
+Relacionado: [[API]] · [[Base de datos]] · [[Anonimizacion con Presidio]] · [[Coherencia]] · [[0025-monkey-test-aislado]].
 
 ## 1. Reglas de la partida
 
-- **Entorno aislado**: `docker-compose.yml` de desarrollo, nunca `docker-compose.servidor.yml` y nunca la VM que se enseña desde fuera.
+- **Entorno aislado**: `docker-compose.monkey.yml` (proyecto `icat-monkey`, base de datos temporal) para el modo automático y el `docker-compose.yml` de desarrollo para las sesiones a mano. Nunca `docker-compose.servidor.yml` ni la VM que se enseña desde fuera.
 - **Solo datos ficticios**. Nada real del ICAT ni datos personales de verdad.
 - Una sesión = una capa (ver tabla del punto 4), con límite de tiempo y de recursos.
 - **Anotar todo**: petición, respuesta, código HTTP, tiempo y si la base de datos quedó inconsistente.
@@ -31,17 +31,34 @@ Tras cambiar código: `docker compose up -d --build --force-recreate`. Sin `--bu
 
 Logs durante la sesión: `docker compose logs -f app`.
 
+### Modo automático (recomendado para las capas 1 y 2)
+
+```bash
+bash scripts/monkey/ejecutar.sh
+```
+
+Levanta **otra** copia en el proyecto de Compose `icat-monkey` (ver [[0025-monkey-test-aislado]]) y ejecuta solas las capas 1 y 2, sin tocar la app real:
+
+- PostgreSQL y almacenamiento en `tmpfs`: desaparecen al parar;
+- red `interna` sin salida a internet, `read_only`, `cap_drop: ALL` y límites de memoria y procesos;
+- `OCR_MOCK=1` y un **stub de IA** local en lugar de Spark AI;
+- sube el corpus base y el de tortura, compara cada respuesta con lo esperado, prueba nombres de fichero hostiles y fuzzea la API con `schemathesis`;
+- deja el informe en `salida-monkey/` (`monkey-*.md`, `.json`, `schemathesis.log`).
+
+`MONKEY_MANTENER=1` deja la app en `http://127.0.0.1:8012` para mirarla (reenvía el puerto en VS Code). `REAL=1` cambia a Ollama y claves reales, solo en ventana ociosa. Las capas 3 a 8 siguen siendo manuales.
+
 ## 3. Herramientas
 
 | Necesidad | Herramienta | Notas |
 |---|---|---|
 | Fuzz de la API desde el OpenAPI | [`schemathesis`](https://schemathesis.readthedocs.io) | `schemathesis run http://127.0.0.1:8010/openapi.json` |
 | Propiedades de funciones puras | `hypothesis` | offsets, `tablas.ubicar`, `con_tabs`, paginación |
-| Corpus de ficheros rotos | carpeta local versionada | PDFs e imágenes mínimos + generador |
+| Corpus de ficheros rotos | generador propio | `scripts/monkey/generar.py` (13 ficheros base) y `tortura.py` (88 de tortura, con `manifiesto.json` y lo esperado de cada uno); se generan **fuera del repo** |
+| IA de JG y del chat | stub propio | `scripts/monkey/stub_llm.py`: compatible OpenAI/SSE, con respuestas rotas a propósito; no gasta cuota |
 | UI | Playwright | `page.route()` para simular red caída |
 | Texto aleatorio | generador propio | unicode, bidi, control chars, longitudes extremas |
 
-`schemathesis` y `hypothesis` no están en las dependencias: se instalan aparte (`pip install schemathesis hypothesis`) o se añaden a `[project.optional-dependencies].dev` si se quieren fijar.
+`schemathesis`, `hypothesis`, Playwright y Pillow/ReportLab/PDFium para el corpus están en `scripts/monkey/requirements.txt`, **aparte** de las dependencias de la app:
 
 ## 4. Capas y casos
 
@@ -61,7 +78,7 @@ Ejecutar en este orden: primero donde suele haber 500, al final lo más difícil
 ## 5. Cómo se ejecuta una sesión
 
 1. **Elegir la capa** y anotar la versión: `git rev-parse --short HEAD` y `docker compose ps`.
-2. **Preparar el corpus** de esa capa (ficheros o payloads) en una carpeta temporal fuera del repo.
+2. **Preparar el corpus** de esa capa (ficheros o payloads) en una carpeta temporal fuera del repo: `python scripts/monkey/generar.py` y `python scripts/monkey/tortura.py`.
 3. **Ejecutar los casos a mano o con script**, de uno en uno, guardando la pareja petición/respuesta.
 4. **Clasificar cada hallazgo**:
    - **Grave**: 500 sin control, pérdida o corrupción de datos, fuga entre usuarios, path traversal, cuelgue del worker.
@@ -111,4 +128,6 @@ Si hay poco tiempo, las capas 1, 2 y 5 son las que más riesgo destapan (500 y f
 
 - No sustituye los tests de regresión ni la revisión manual con documentos reales anonimizados.
 - La calidad de la anonimización (`PERSON`/`LOCATION`) depende del modelo de spaCy: hay que medirla, no solo comprobar que no rompe.
+- El modo automático por defecto (`OCR_MOCK=1` + stub) mide **robustez**, no calidad: que el stub conteste bien no demuestra que Spark AI conteste bien. Para calidad hace falta `REAL=1` y un corpus con verdad conocida (pendiente).
+- Sigue sin probarse contra la app real: mientras no haya una ejecución en el servidor, todo lo anterior es preparación.
 - Un monkey test que pasa no demuestra ausencia de fallos; solo que ese caso concreto no lo rompe.

@@ -11,28 +11,36 @@ bash scripts/monkey/ejecutar.sh
 ```
 
 Levanta **otra** app con `docker-compose.monkey.yml`: proyecto `icat-monkey`, PostgreSQL en
-RAM (desaparece al parar), almacenamiento temporal, sin puertos publicados, sin leer
-`backend/.env` y con `OCR_MOCK=1` (no toca Ollama). Después, dentro de un contenedor:
+RAM (desaparece al parar), almacenamiento temporal, red `interna` **sin salida a internet**,
+sin leer `backend/.env`, con límites de memoria/procesos y `OCR_MOCK=1` (no toca Ollama). En
+lugar de Spark AI hay un **stub local** (`stub_llm.py`), así que la IA de JG y del chat se
+ejercita sin cuota. Después, dentro de un contenedor:
 
 1. espera a `/health`,
 2. entra como `transcriptor@monkey.local`,
-3. sube el corpus de ficheros rotos a `POST /transform/document`,
-4. fuzzea la API con schemathesis,
-5. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
+3. sube el corpus base y el de **tortura** (88 ficheros) a `POST /transform/document`,
+   comparando cada respuesta con lo que se espera de ese fichero,
+4. sube un PDF válido con nombres de fichero hostiles (`../../etc/passwd.pdf`, 250
+   caracteres, NUL, emoji, doble extensión),
+5. fuzzea la API con schemathesis,
+6. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
 
 Al terminar borra los contenedores y volúmenes de `icat-monkey`; la app real y su base de
-datos no se tocan. Devuelve código 1 si hay algún 5xx.
+datos no se tocan. Devuelve código 1 si hay algún 5xx, una subida sin respuesta o si el fuzz
+no llega a arrancar.
 
-Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis) y `MONKEY_CHECKS=all` (chequeos
-estrictos, más ruidosos). Requiere Docker en marcha; la primera vez construye la imagen de
-la app (la reutiliza si ya está).
+Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis), `MONKEY_CHECKS=all` (chequeos
+estrictos, más ruidosos) y `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube
+`MAX_UPLOAD_MB` a 550 **solo ahí**). Requiere Docker en marcha; la primera vez construye la
+imagen de la app (la reutiliza si ya está).
 
 ### Ver la web y convivir con la app real
 
 Sí, las dos pueden estar encendidas a la vez: son proyectos de Compose distintos
-(`icat`/el de desarrollo y `icat-monkey`), con volúmenes y base de datos propios. La de mono
-publica **`127.0.0.1:8012`** (cambiable con `MONKEY_PUERTO`) y la normal usa 8010 o 8443, así
-que no chocan.
+(`icat`/el de desarrollo y `icat-monkey`), con volúmenes, redes y base de datos propios. La de
+mono publica **`127.0.0.1:8012`** (cambiable con `MONKEY_PUERTO`) a través del contenedor
+`preview` (socat), que está en las dos redes: la app sigue sin salida a internet y la normal
+usa 8010 o 8443, así que no chocan.
 
 - Con el test automático, la web está viva mientras dura; para que **se quede**:
   `MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh` (no borra nada al terminar).
@@ -50,7 +58,23 @@ que no chocan.
 `down -v` en este compose solo borra `icat-monkey`; nunca uses `down -v` con
 `docker-compose.servidor.yml` ni en el proyecto de la app real.
 
-## Antes de empezar
+### Pista de calidad (Ollama real)
+
+La de arriba mide **robustez**. Para medir la calidad del OCR hace falta el modelo de verdad:
+
+```bash
+REAL=1 bash scripts/monkey/ejecutar.sh
+# o, sin lanzar el test todavía:
+docker compose -f docker-compose.monkey.yml -f docker-compose.monkey.real.yml up -d --build
+```
+
+`docker-compose.monkey.real.yml` quita `OCR_MOCK`, apunta `OLLAMA_URL` al Ollama del host
+(`host.docker.internal:11434`) y abre salida a internet **solo a la app**. Es el Ollama
+compartido con la app real: úsalo en ventana ociosa, porque atiende en cola y una tanda de
+escaneos dejaría a los usuarios esperando. Las claves de Spark AI reales se pasan por
+`LLM_API_KEY_MONKEY` / `LLM_API_KEY_JG_MONKEY` si se quieren probar; si no, se queda el stub.
+
+## Antes de empezar (sesiones a mano)
 
 ```bash
 printf 'DB_PUERTO=5433\nAPP_PUERTO=8010\n' > .env
@@ -71,13 +95,13 @@ pip install -r scripts/monkey/requirements.txt
 | Capa | Herramienta |
 |---|---|
 | 1. Contratos de API | `schemathesis run http://127.0.0.1:8010/openapi.json --checks all` |
-| 2. Subida y 3. OCR/texto | `generar.py` (corpus) |
+| 2. Subida y 3. OCR/texto | `generar.py` + `tortura.py` |
 | 4. Editor y 5. Exportación | a mano + `sesion.py` para el informe |
 | 6. Auth y permisos | a mano (no fuerces el login: `limitar_login` bloquea la cuenta) |
 | 7. Concurrencia | dos pestañas o dos `curl` en paralelo |
 | 8. Frontend | Playwright (`page.route()` para simular red caída, zoom 400 %, dobles clics) |
 
-## Corpus
+## Corpus base
 
 ```bash
 python scripts/monkey/generar.py                  # a la carpeta temporal del sistema
@@ -89,6 +113,30 @@ python scripts/monkey/generar.py --check          # autocomprobación, sin escri
 Genera: PDF vacío, truncado, cifrado, con JavaScript y de 1.000 páginas; PNG con color no
 soportado; JPEG con EXIF girado; ZIP renombrado a `.jpg`; SVG renombrado a `.pdf`; y textos
 de 10.000 caracteres, de control, bidi y emoji. No se versiona ningún fichero generado.
+
+## Corpus de tortura
+
+```bash
+python scripts/monkey/tortura.py                 # a la carpeta temporal del sistema
+python scripts/monkey/tortura.py --salida D:\tortura
+python scripts/monkey/tortura.py --check         # autocomprobación, sin escribir
+```
+
+88 ficheros (~4 MB), todos **ficticios y generados aquí** (nada se descarga), agrupados por
+familia y con `manifiesto.json` (esperado, bytes y sha256):
+
+| Familia | Qué incluye |
+|---|---|
+| `estructura` | 1 byte, truncados, sin trailer, xref roto, `/Length` falso, árbol cíclico, 0 páginas, objeto duplicado, 500 arrays anidados, bomba Flate de 64 MB, 5.000 anotaciones, 1.000 campos, 2.000 páginas |
+| `activo` | JavaScript, `/AA`, `/Launch`, `/URI`, adjunto embebido, XFA — **inertes**, sin exploit |
+| `polyglot` | PDF+ZIP, PDF+HTML, JPEG que es PDF, ZIP/SVG/DOCX renombrados, GIF y base64 |
+| `tipografia` | 4 familias × 4 tamaños (2 a 72 pt), 9 estilos mezclados, línea de 4.000 caracteres |
+| `maqueta` | tablas de 2 a 50 columnas y 1.000 filas, márgenes 0, A6/A0, apaisado, giros 90/180/270, dos columnas |
+| `escaneo` | limpio a 72/150/300 dpi, borroso 1/3/6 px, girado 5°/15°, perspectiva, ruido, contraste bajo, muy oscuro, fondo gris, JPEG q10, **texto transparentado desde el reverso**, marca de agua, dos columnas, nombre compuesto, importes |
+| `imagen` | JPEG CMYK, PNG con alfa, PNG 1×1, 10000×10 px, JPEG 4000×4000 |
+
+Cada fichero declara qué se espera: `acepta` (202), `rechaza` (4xx sin 5xx) o `cualquiera`.
+El informe separa graves (5xx o caída), medios (no cumple lo esperado) y correctos.
 
 ## Sesión
 
@@ -111,3 +159,9 @@ Al cerrar: resumen con casos y hallazgos por gravedad. Los **graves** van al
 
 Entre capas, revisa la coherencia de la base de datos con
 [`data-dictionary.md`](../../docs/architecture/data-dictionary.md).
+
+## Pendiente en próximos PRs
+
+Suites de anonimización (matriz de los 6 modos y comprobador de fugas), de justicia gratuita
+(detección, edición manual, caché y envío) y monkey de interfaz con Playwright de 30 min
+(inventario de elementos, clics aleatorios con semilla, cobertura y `axe-core`).

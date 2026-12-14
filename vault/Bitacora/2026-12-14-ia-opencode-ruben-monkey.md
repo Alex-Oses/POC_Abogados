@@ -17,3 +17,24 @@
 ## Bloqueos / preguntas
 
 - No se ha probado contra la app: aquí no hay Docker ni base de datos. `generar.py --check` y `sesion.py` (solo escribe el informe) sí se han ejecutado.
+
+## 2026-12-14 (segunda parte) · PR v2
+
+### Hecho
+
+- Rama `feat/monkey-v2`, desde `main` (`6bb5d14`, el PR #159 ya fusionado). Sin ejecutar el monkey.
+- **Aislamiento**: `docker-compose.monkey.yml` pasa a red `interna` sin salida a internet, `read_only`, `cap_drop: ALL`, `no-new-privileges`, `mem_limit`/`pids_limit` y `MAX_UPLOAD_MB=550` **solo** en ese contenedor. El 8012 se publica por un `preview` con socat en las dos redes: se ve la web sin dar salida a la app.
+- **Stub de IA** `scripts/monkey/stub_llm.py` (stdlib, SSE compatible OpenAI): `ok`, `fences`, `prosa`, `json_roto`, `json_vacio`, `tipos`, `resumen_gigante`, `injection`, `504`, `401`, `corte`, `sin_token`; `STUB_MODO` fija uno y `STUB_GUION` cicla. Sustituye a Spark AI para no gastar cuota.
+- **Corpus de tortura** `scripts/monkey/tortura.py`: 88 ficheros generados aquí con `manifiesto.json` (esperado, bytes, sha256) en 7 familias (estructura, activo inerte, polyglot, tipografía, maqueta, escaneo —incluye borroso, girado, perspectiva, ruido, contraste bajo y texto transparentado desde el reverso—, imagen). `--check` valida sin escribir.
+- **Runner** `run.py`: sube el corpus base y el de tortura comparando con lo esperado (grave = 5xx o caída; medio = no cumple), prueba nombres de fichero hostiles y arregla el fuzz de schemathesis (el `--header` necesita `Authorization: Bearer …`, no solo el token: por eso salía código 2).
+- **Pista de calidad** `docker-compose.monkey.real.yml`: Ollama real del host y claves de Spark opcionales, solo para ventana ociosa. `REAL=1 bash scripts/monkey/ejecutar.sh`.
+- Decisión [[0025-monkey-test-aislado]], **Aceptada** por @Rubén el 14/12, con el modelo de aislamiento y los límites.
+
+### Siguiente
+
+- Que una persona decida la 0025 y lanzar la primera sesión v2 en el servidor.
+- Suites de anonimización y justicia gratuita, y monkey de interfaz con Playwright (PR siguiente).
+
+### Bloqueos / preguntas
+
+- `tortura.py` sí se ha generado entero en una carpeta temporal: **88 ficheros, 3,9 MB**, y los 64 que deben aceptarse abren con PDFium sin páginas vacías (bomba Flate: 64 KB comprimidos). No se ha probado contra la app: aquí no hay Docker.

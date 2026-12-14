@@ -70,6 +70,8 @@ Resto:
 
 - [x] **Preparación del monkey test** (14/12): generador del corpus de ficheros rotos y textos extremos, script de informe por sesión, ejecución automática en una copia aislada (`docker-compose.monkey.yml` con PostgreSQL en RAM y sin puertos, `scripts/monkey/ejecutar.sh`) y dependencias de prueba aparte (`schemathesis`, `hypothesis`, Playwright); ninguna sesión ejecutada · `scripts/monkey/`, `docker-compose.monkey.yml` · [[2026-12-14-ia-opencode-ruben-monkey]] · @ia-opencode-ruben
 
+- [x] **Monkey test v2: aislamiento, stub de IA y corpus de tortura** (14/12): red sin salida a internet, límites de memoria/procesos y `read_only`; stub de IA compatible OpenAI/SSE para no gastar cuota; 88 ficheros de tortura con manifiesto (estructura rota, activo inerte, polyglot, tipografía, maquetación, escaneos borrosos/girados/transparentados) y runner que compara con lo esperado; arreglado el fuzz de schemathesis · `scripts/monkey/`, `docker-compose.monkey.yml`, `docker-compose.monkey.real.yml` · [[2026-12-14-ia-opencode-ruben-monkey]] · [[0025-monkey-test-aislado]] · @ia-opencode-ruben
+
 - [x] **Tablas de texto sin cifras** (09/12): el filtro `parece_tabla` no dejaba llegar al modelo las tablas de 3 columnas de prosa; nueva regla de líneas cortas + larga, y `rejilla` reconstruye las filas separadas por línea en blanco · `backend/app/services/tablas.py`, `backend/tests/test_tablas.py` · [[2026-12-09-ia-opencode-ruben-tablas]] · @ia-opencode-ruben
 
 - [x] **Deshacer/rehacer en el editor y borde del color** (09/12): `Ctrl+Z`/`Ctrl+Y` (y botones ↶ ↷) recorren texto, formato, tablas y correcciones de avisos; el selector de color ya no muestra doble reborde · `static/app.js`, `templates/index.html` · [[2026-12-09-ia-opencode-ruben]] · @ia-opencode-ruben
