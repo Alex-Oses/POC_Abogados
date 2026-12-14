@@ -1,0 +1,22 @@
+# Pista de calidad: el Ollama real del servidor y, si hay claves, Spark AI real.
+# Solo se usa a mano, en ventana ociosa (el Ollama es compartido con la app de verdad).
+#
+#   docker compose -f docker-compose.monkey.yml -f docker-compose.monkey.real.yml up -d --build
+#
+# Da salida a internet solo a `app` y quita el OCR simulado. La base de datos sigue en RAM.
+services:
+  app:
+    networks:
+      interna: {}
+      salida: {}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      OCR_MOCK: "0"
+      OLLAMA_URL: ${OLLAMA_URL_MONKEY:-http://host.docker.internal:11434}
+      LLM_URL: ${LLM_URL_MONKEY:-https://www.vidalibarraquer.cat/ia/api/v1}
+      LLM_API_KEY: ${LLM_API_KEY_MONKEY:-}
+      LLM_API_KEY_JG: ${LLM_API_KEY_JG_MONKEY:-}
+
+networks:
+  salida: {}

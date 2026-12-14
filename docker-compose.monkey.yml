@@ -1,10 +1,18 @@
-# Monkey test automático: la app igual que siempre, con PostgreSQL temporal en RAM.
-# No publica puertos ni lee backend/.env: no se cruza con la app real ni con sus datos.
+# Monkey test automático: la app igual que siempre, con PostgreSQL temporal en RAM, red sin
+# salida a internet y el stub de IA en lugar de Spark AI. No lee backend/.env ni comparte
+# volúmenes, imágenes o puertos con la app real.
 #
 #   bash scripts/monkey/ejecutar.sh
+#   MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh     # deja la app en 8012 para mirarla
 #
 # La base de datos vive en tmpfs: al parar los contenedores desaparece.
+# Pista de calidad (Ollama real) o IA real: ver docker-compose.monkey.real.yml.
 name: icat-monkey
+
+networks:
+  interna:
+    internal: true            # ni la app ni el monkey salen a internet
+  panel: {}                   # solo para publicar el 8012 a través de `preview`
 
 services:
   db:
@@ -24,6 +32,39 @@ services:
       timeout: 3s
       retries: 40
       start_period: 10s
+    mem_limit: 1g
+    pids_limit: 256
+    networks:
+      interna: {}
+
+  # IA compatible OpenAI (SSE) para no gastar cuota: responde al instante y puede devolver
+  # respuestas rotas a propósito (STUB_MODO / STUB_GUION, ver stub_llm.py).
+  stub:
+    image: python:3.12-slim
+    command: ["python", "/stub/stub_llm.py"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      STUB_MODO: ${STUB_MODO:-ok}
+      STUB_GUION: ${STUB_GUION:-}
+      STUB_ESPERA: ${STUB_ESPERA:-5}
+    volumes:
+      - ./scripts/monkey/stub_llm.py:/stub/stub_llm.py:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3).status != 200)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      interna: {}
 
   app:
     build:
@@ -33,22 +74,50 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "127.0.0.1:${MONKEY_PUERTO:-8012}:8000"   # visible en el navegador; 8012 para no chocar con 8010/8443
     environment:
       ENTORNO: desarrollo
+      PYTHONDONTWRITEBYTECODE: "1"
       DATABASE_URL: postgresql://postgres:postgres@db:5432/icat
       ADMIN_EMAIL: admin@monkey.local
       ADMIN_PASSWORD: monkey-ficticio
       STORAGE_DIR: /app/storage
-      # Clave Fernet ficticia (32 ceros): los ficheros de esta sesión no valen fuera de ella.
+      # Clave Fernet ficticia (32 ceros): lo guardado aquí no vale fuera de la sesión.
       STORAGE_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
-      OCR_MOCK: "1"          # sin Ollama: OCR por capa de texto, nada de modelos externos
-      CARPETA_ENTRADA: ""    # sin SharePoint ni carpeta personal
-      LLM_API_KEY: ""
-      LLM_API_KEY_JG: ""
+      OCR_MOCK: "1"                      # sin modelo: OCR por capa de texto
+      OLLAMA_URL: http://stub:8080       # no se usa con OCR_MOCK=1; nunca apunta al host
+      LLM_URL: http://stub:8080/v1
+      LLM_API_KEY: stub-ficticia
+      LLM_API_KEY_JG: stub-ficticia-jg
+      LLM_MODEL: qwen36
+      # 500 MB del caso --enorme solo en este contenedor; la app real sigue con 50.
+      MAX_UPLOAD_MB: ${MONKEY_MAX_UPLOAD_MB:-550}
+      CARPETA_ENTRADA: ""                # sin SharePoint ni carpeta personal
+    read_only: true
     tmpfs:
+      - /tmp:size=512m
       - /app/storage:size=1g,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 3g
+    pids_limit: 512
+    networks:
+      interna: {}
+
+  # Publica el 8012 sin dar salida a internet a la app: socat está en las dos redes.
+  preview:
+    image: alpine/socat:1.8.0.0
+    command: ["tcp-listen:8012,fork,reuseaddr", "tcp:app:8000"]
+    ports:
+      - "127.0.0.1:${MONKEY_PUERTO:-8012}:8012"
+    depends_on:
+      - app
+    mem_limit: 64m
+    pids_limit: 64
+    networks:
+      interna: {}
+      panel: {}
 
   monkey:
     build:
@@ -56,12 +125,25 @@ services:
       dockerfile: scripts/monkey/Dockerfile
     depends_on:
       - app
+      - stub
     environment:
       MONKEY_BASE: http://app:8000
       MONKEY_EMAIL: transcriptor@monkey.local
       ADMIN_PASSWORD: monkey-ficticio
       MONKEY_EXAMPLES: ${MONKEY_EXAMPLES:-5}
       MONKEY_CHECKS: ${MONKEY_CHECKS:-not_a_server_error}
+      MONKEY_ENORME: ${MONKEY_ENORME:-0}
       MONKEY_COMMIT: ${MONKEY_COMMIT:-desconocido}
     volumes:
       - ./salida-monkey:/salida
+    read_only: true
+    tmpfs:
+      - /tmp:size=3g
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g
+    pids_limit: 512
+    networks:
+      interna: {}

@@ -109,6 +109,25 @@ def corpus() -> dict[str, bytes]:
     }
 
 
+# Qué se espera de la app con cada fichero: `acepta` (202), `rechaza` (4xx sin 5xx) o
+# `cualquiera` (un 415 o un 202 valen; lo que no vale es un 5xx).
+ESPERADO = {
+    "pdf_0_bytes.pdf": "rechaza",
+    "pdf_truncado.pdf": "cualquiera",
+    "pdf_cifrado.pdf": "rechaza",
+    "pdf_con_javascript.pdf": "cualquiera",
+    "pdf_1000_paginas.pdf": "acepta",
+    "png_cmyk.png": "cualquiera",
+    "jpg_exif_girado.jpg": "acepta",
+    "jpg_que_es_zip.jpg": "rechaza",
+    "svg_renombrado.pdf": "rechaza",
+    "texto_10000.txt": "rechaza",
+    "texto_control.txt": "rechaza",
+    "texto_bidi.txt": "rechaza",
+    "texto_emoji.txt": "rechaza",
+}
+
+
 def enorme(mb: int = 500) -> bytes:
     """PDF válido rellenado con ceros hasta `mb`; el plan lo pide para probar el límite."""
     datos = pdf(1)

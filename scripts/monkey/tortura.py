@@ -1,0 +1,497 @@
+"""Corpus de tortura: PDFs e imágenes al límite, todos ficticios, con manifiesto.
+
+Cada fichero declara qué se espera de la app: `acepta` (202), `rechaza` (4xx sin 5xx) o
+`cualquiera` (solo importa que no reviente). El runner compara la respuesta real con lo
+esperado: un 5xx o una caída son graves; un desacuerdo con lo esperado, medio.
+
+    python scripts/monkey/tortura.py --check        # autocomprobación, no escribe nada
+    python scripts/monkey/tortura.py                # carpeta temporal del sistema
+    python scripts/monkey/tortura.py --salida D:\\tortura
+
+Los escaneos se generan dibujando, rasterizando con PDFium y degradando con Pillow: nada
+sale de la máquina ni se descarga de internet.
+"""
+
+import hashlib
+import io
+import json
+import random
+import sys
+import tempfile
+import zipfile
+import zlib
+from pathlib import Path
+
+import pypdfium2 as pdfium
+from PIL import Image, ImageEnhance, ImageFilter
+from reportlab.lib.colors import Color
+from reportlab.lib.pagesizes import A0, A4, A6, landscape
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
+
+Entrada = tuple[str, str, str, bytes]  # ruta, esperado, nota, datos
+
+
+def _pdf(texto: str = "Documento ficticio", paginas: int = 1, hoja=A4,
+         apaisado: bool = False, giro: int = 0) -> bytes:
+    tamano = landscape(hoja) if apaisado else hoja
+    _, alto = tamano
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=tamano, pageCompression=1)
+    for n in range(1, paginas + 1):
+        if giro:
+            c.setPageRotation(giro)
+        c.setFont("Helvetica", 11)
+        c.drawString(40, alto - 60, f"{texto} - pagina {n}")
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _crudo(objetos: dict[int, bytes], raiz: int = 1, xref: bool = True) -> bytes:
+    """PDF a mano: permite xref roto, ciclos, /Length falso y demás estructuras hostiles."""
+    out = io.BytesIO()
+    offsets: dict[int, int] = {}
+    out.write(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    for num in sorted(objetos):
+        offsets[num] = out.tell()
+        out.write(f"{num} 0 obj\n".encode() + objetos[num] + b"\nendobj\n")
+    if xref:
+        total = max(objetos) + 1
+        inicio = out.tell()
+        out.write(f"xref\n0 {total}\n0000000000 65535 f \n".encode())
+        for num in range(1, total):
+            out.write(f"{offsets.get(num, 0):010d} 00000 n \n".encode())
+        out.write(f"trailer\n<< /Size {total} /Root {raiz} 0 R >>\n"
+                  f"startxref\n{inicio}\n%%EOF\n".encode())
+    else:
+        out.write(f"trailer\n<< /Root {raiz} 0 R >>\n%%EOF\n".encode())
+    return out.getvalue()
+
+
+def _pagina(extra: bytes = b"", contenido: bytes = b"",
+            mediabox: tuple[int, int] = (300, 300)) -> dict[int, bytes]:
+    texto = contenido or b"BT /F1 12 Tf 40 40 Td (ficticio) Tj ET"
+    return {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "
+           + f"{mediabox[0]} {mediabox[1]}".encode()
+           + b"] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R " + extra + b">>",
+        4: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        5: b"<< /Length " + str(len(texto)).encode() + b" >>\nstream\n" + texto + b"\nendstream",
+    }
+
+
+def _raster(datos: bytes, dpi: int = 150) -> Image.Image:
+    doc = pdfium.PdfDocument(io.BytesIO(datos))
+    return doc[0].render(scale=dpi / 72).to_pil().convert("RGB")
+
+
+def _pdf_de_imagen(img: Image.Image) -> bytes:
+    buf = io.BytesIO()
+    ancho, alto = A4
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    iw, ih = img.size
+    escala = min(ancho / iw, alto / ih)
+    c.drawImage(ImageReader(img), (ancho - iw * escala) / 2, (alto - ih * escala) / 2,
+                width=iw * escala, height=ih * escala)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _escaneo(nombre: str = "Persona Ficticia", dinero: str = "1.234,56 EUR",
+             girar: int = 0, doble_cara: bool = False) -> bytes:
+    """Documento dibujado para escanear: solicitud con nómina, padrón y datos inventados."""
+    ancho, alto = A4
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4)
+    if doble_cara:  # texto que se transparenta desde el reverso
+        c.setFillColor(Color(0.55, 0.55, 0.55))
+        c.setFont("Helvetica", 12)
+        for y in range(80, int(alto), 26):
+            c.drawString(40, y, "REVERSO: datos ficticios que no deben leerse")
+    c.setFillColor(Color(1, 1, 1, alpha=0.82))
+    c.rect(0, 0, ancho, alto, stroke=0, fill=1)
+    c.setFillColor(Color(0, 0, 0))
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(50, alto - 70, "Solicitud de justicia gratuita (ficticia)")
+    c.setFont("Helvetica", 11)
+    lineas = [f"Nombre: {nombre}", "DNI: 00000000T", f"Ingresos anuales: {dinero}",
+              "Unidad familiar: 3 miembros", "Domicilio: Calle Ficticia 1, 08001 Barcelona",
+              "Procedimiento: ficticio", "Documentacion: nomina, IRPF y padron"]
+    for i, linea in enumerate(lineas):
+        c.drawString(50, alto - 110 - i * 22, linea)
+    c.rect(50, 200, 200, 60, stroke=1, fill=0)
+    c.drawString(55, 235, "Tabla ficticia")
+    c.drawString(55, 215, "Concepto      Importe")
+    c.drawString(155, 215, dinero)
+    if girar:
+        c.saveState()
+        c.translate(ancho / 2, 90)
+        c.rotate(girar)
+        c.setFont("Helvetica-Bold", 28)
+        c.setFillColor(Color(0.6, 0.6, 0.6))
+        c.drawCentredString(0, 0, "DOCUMENTO FICTICIO - NO VALIDO")
+        c.restoreState()
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _anotaciones(n: int) -> bytes:
+    objetos = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Annots [" +
+           b" ".join(f"{i} 0 R".encode() for i in range(10, 10 + n)) + b"] >>",
+        4: b"<< /Length 0 >>\nstream\n\nendstream",
+    }
+    for i in range(10, 10 + n):
+        objetos[i] = b"<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>"
+    return _crudo(objetos)
+
+
+def _formulario(n: int) -> bytes:
+    objetos = {
+        1: b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [" +
+           b" ".join(f"{i} 0 R".encode() for i in range(10, 10 + n)) + b"] >> >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>",
+    }
+    for i in range(10, 10 + n):
+        objetos[i] = (b"<< /FT /Tx /T (campo" + str(i).encode()
+                      + b") /Rect [0 0 10 10] /DA (/Helv 8 Tf 0 g) >>")
+    return _crudo(objetos)
+
+
+def _familia_estructura() -> list[Entrada]:
+    valido = _pdf(paginas=2)
+    bomba = zlib.compress(b"\0" * 64 * 1024 * 1024, 9)
+    objetos_bomba = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R >>",
+        4: (b"<< /Filter /FlateDecode /Length " + str(len(bomba)).encode()
+            + b" >>\nstream\n" + bomba + b"\nendstream"),
+    }
+    anidado = b"[" * 500 + b"]" * 500
+    return [
+        ("estructura/pdf_1_byte.pdf", "rechaza", "sin cabecera", b"%"),
+        ("estructura/pdf_truncado_25.pdf", "rechaza", "cortado al 25 %",
+         valido[: len(valido) // 4]),
+        ("estructura/pdf_truncado_50.pdf", "cualquiera", "cortado al 50 %",
+         valido[: len(valido) // 2]),
+        ("estructura/pdf_truncado_90.pdf", "cualquiera", "cortado al 90 %",
+         valido[: int(len(valido) * 0.9)]),
+        ("estructura/pdf_cabecera_desplazada.pdf", "cualquiera", "basura antes de %PDF",
+         b"basura\n" * 100 + valido),
+        ("estructura/pdf_doble_eof.pdf", "acepta", "%%EOF repetido",
+         valido + b"\n%%EOF\n%%EOF\n"),
+        ("estructura/pdf_xref_roto.pdf", "cualquiera", "xref con el nombre cambiado",
+         valido.replace(b"xref", b"xrfe", 1)),
+        ("estructura/pdf_sin_trailer.pdf", "cualquiera", "sin trailer",
+         valido[: valido.rfind(b"trailer")]),
+        ("estructura/pdf_length_mentiroso.pdf", "cualquiera", "/Length 4",
+         valido.replace(b"/Length ", b"/Length 4", 1)),
+        ("estructura/pdf_kids_ciclico.pdf", "rechaza", "árbol de páginas con ciclo",
+         _crudo({1: b"<< /Type /Catalog /Pages 2 0 R >>",
+                 2: b"<< /Type /Pages /Kids [2 0 R] /Count 1 >>"})),
+        ("estructura/pdf_cero_paginas.pdf", "rechaza", "cero páginas",
+         _crudo({1: b"<< /Type /Catalog /Pages 2 0 R >>",
+                 2: b"<< /Type /Pages /Kids [] /Count 0 >>"})),
+        ("estructura/pdf_objeto_duplicado.pdf", "cualquiera", "objeto 1 repetido",
+         (b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+          b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n%%EOF\n")),
+        ("estructura/pdf_anidamiento_500.pdf", "cualquiera", "500 arrays anidados",
+         _crudo({1: b"<< /Type /Catalog /Pages 2 0 R >>",
+                 2: b"<< /Type /Pages /Kids [] /Count 0 /X " + anidado + b" >>"})),
+        ("estructura/pdf_bomba_flate_64mb.pdf", "cualquiera", "64 MB de ceros comprimidos",
+         _crudo(objetos_bomba)),
+        ("estructura/pdf_5000_anotaciones.pdf", "cualquiera", "5.000 anotaciones",
+         _anotaciones(5000)),
+        ("estructura/pdf_formulario_1000_campos.pdf", "cualquiera",
+         "1.000 campos de formulario", _formulario(1000)),
+        ("estructura/pdf_2000_paginas.pdf", "acepta", "2.000 páginas", _pdf(paginas=2000)),
+    ]
+
+
+def _familia_activo() -> list[Entrada]:
+    js = b"app.alert('monkey inerte')"
+    objetos_uri = _pagina(extra=b"/Annots [6 0 R] ")
+    objetos_uri[6] = (b"<< /Type /Annot /Subtype /Link /Rect [0 0 100 20] "
+                      b"/A << /S /URI /URI (http://127.0.0.1:9/nada) >> >>")
+    objetos_adjunto = _pagina()
+    objetos_adjunto[6] = b"<< /Type /EmbeddedFile /Length 0 >>\nstream\n\nendstream"
+    objetos_adjunto[7] = b"<< /Type /Filespec /F (ficticio.bin) /EF << /F 6 0 R >> >>"
+    objetos_adjunto[3] = objetos_adjunto[3][:-2] + b" /Names << /EmbeddedFiles << /Names " \
+                                                   b"[(ficticio.bin) 7 0 R] >> >> >>"
+    return [
+        ("activo/pdf_javascript.pdf", "acepta", "/OpenAction con JavaScript inerte",
+         _crudo(_pagina(extra=b"/OpenAction << /S /JavaScript /JS (" + js + b") >> "))),
+        ("activo/pdf_js_adicional.pdf", "acepta", "/AA con JavaScript inerte",
+         _crudo(_pagina(extra=b"/AA << /O << /S /JavaScript /JS (" + js + b") >> >> "))),
+        ("activo/pdf_launch.pdf", "acepta", "/Launch a un ejecutable inexistente",
+         _crudo(_pagina(extra=b"/OpenAction << /S /Launch /F (calc.exe) >> "))),
+        ("activo/pdf_uri.pdf", "acepta", "/URI a un destino que no debe visitarse",
+         _crudo(objetos_uri)),
+        ("activo/pdf_adjunto.pdf", "acepta", "fichero embebido vacío",
+         _crudo(objetos_adjunto)),
+        ("activo/pdf_xfa.pdf", "acepta", "formulario XFA inerte",
+         _crudo({1: b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /XFA (ficticio) >> >>",
+                 2: b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                 3: b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] >>"})),
+    ]
+
+
+def _familia_polyglot() -> list[Entrada]:
+    valido = _pdf()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("ficticio.txt", "esto no es un PDF")
+    zip_pegado = buf.getvalue()
+    return [
+        ("polyglot/pdf_con_zip.pdf", "cualquiera", "PDF con un ZIP pegado detrás",
+         valido + zip_pegado),
+        ("polyglot/pdf_con_html.pdf", "cualquiera", "PDF con HTML detrás",
+         valido + b"<html><script>alert('monkey')</script></html>"),
+        ("polyglot/jpg_que_es_pdf.jpg", "cualquiera", "extensión .jpg, contenido PDF", valido),
+        ("polyglot/zip_que_es_jpg.jpg", "rechaza", "extensión .jpg, contenido ZIP", zip_pegado),
+        ("polyglot/svg_que_es_pdf.pdf", "rechaza", "extensión .pdf, contenido SVG",
+         b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'),
+        ("polyglot/gif_que_es_png.png", "rechaza", "extensión .png, contenido GIF",
+         b"GIF89a" + b"\0" * 40),
+        ("polyglot/base64_que_es_pdf.pdf", "rechaza", "base64 de un PDF en un .pdf",
+         b"JVBERi0xLjQKJcTl8uXrCjEgMCBvYmoK"),
+        ("polyglot/docx_que_es_pdf.pdf", "rechaza", "DOCX renombrado",
+         b"PK\x03\x04" + b"\0" * 60),
+    ]
+
+
+def _familia_tipografia() -> list[Entrada]:
+    salida: list[Entrada] = []
+    for fuente in ("Helvetica", "Times-Roman", "Courier", "Helvetica-Bold"):
+        for tam in (2, 6, 12, 72):
+            buf = io.BytesIO()
+            c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+            c.setFont(fuente, tam)
+            c.drawString(20, 400, f"{fuente} {tam}pt - Documento ficticio")
+            c.showPage()
+            c.save()
+            salida.append((f"tipografia/{fuente.lower().replace('-', '_')}_{tam}pt.pdf",
+                           "acepta", f"{fuente} a {tam} pt", buf.getvalue()))
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    for i, fuente in enumerate(("Helvetica", "Times-Roman", "Courier")):
+        for j, tam in enumerate((4, 9, 28)):
+            c.setFont(fuente, tam)
+            c.drawString(20 + i * 180, 700 - j * 200, f"{fuente} {tam}")
+    c.showPage()
+    c.save()
+    salida.append(("tipografia/mezcla_9_estilos.pdf", "acepta",
+                   "9 familias y tamaños mezclados", buf.getvalue()))
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    c.setFont("Helvetica", 10)
+    c.drawString(10, 800, "A" * 4000)
+    c.showPage()
+    c.save()
+    salida.append(("tipografia/linea_de_4000_caracteres.pdf", "acepta",
+                   "una sola línea con 4.000 caracteres", buf.getvalue()))
+    return salida
+
+
+def _tabla(c, filas: int, columnas: int) -> None:
+    c.setFont("Helvetica", 5)
+    for f in range(filas):
+        y = 800.0 - f * 8
+        for col in range(columnas):
+            c.drawString(20 + col * (500 / columnas), y, f"c{f}-{col}")
+        c.line(20, y - 2, 520, y - 2)
+
+
+def _pdf_con_tabla(filas: int, columnas: int) -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    _tabla(c, filas, columnas)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _texto_en(x: float, y: float, texto: str = "Texto ficticio pegado al borde " * 20,
+              x2: float | None = None) -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    c.setFont("Helvetica", 9)
+    c.drawString(x, y, texto)
+    if x2 is not None:
+        c.drawString(x2, y, "Segunda columna ficticia " * 10)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _familia_maqueta() -> list[Entrada]:
+    return [
+        ("maqueta/tabla_2x2.pdf", "acepta", "tabla 2x2", _pdf_con_tabla(2, 2)),
+        ("maqueta/tabla_50x10.pdf", "acepta", "tabla 50x10", _pdf_con_tabla(50, 10)),
+        ("maqueta/tabla_1000_filas.pdf", "acepta", "tabla de 1.000 filas",
+         _pdf_con_tabla(1000, 6)),
+        ("maqueta/tabla_50_columnas.pdf", "acepta", "50 columnas", _pdf_con_tabla(10, 50)),
+        ("maqueta/margen_cero.pdf", "acepta", "texto pegado al borde", _texto_en(0, 0)),
+        ("maqueta/pagina_horizontal.pdf", "acepta", "A4 apaisado",
+         _pdf("Documento ficticio", apaisado=True)),
+        ("maqueta/pagina_girada_90.pdf", "acepta", "/Rotate 90", _pdf(giro=90)),
+        ("maqueta/pagina_girada_180.pdf", "acepta", "/Rotate 180", _pdf(giro=180)),
+        ("maqueta/pagina_girada_270.pdf", "acepta", "/Rotate 270", _pdf(giro=270)),
+        ("maqueta/pagina_a6.pdf", "acepta", "A6", _pdf(hoja=A6)),
+        ("maqueta/pagina_a0.pdf", "acepta", "A0", _pdf(hoja=A0)),
+        ("maqueta/mediabox_10x10.pdf", "cualquiera", "MediaBox de 10x10 pt",
+         _crudo(_pagina(mediabox=(10, 10)))),
+        ("maqueta/tabla_solo_espacios.pdf", "acepta", "columnas alineadas con espacios",
+         _texto_en(40, 700, "Concepto       Importe       Fecha\nNomina         1.234,56   01/01/2026")),
+        ("maqueta/dos_columnas.pdf", "acepta", "texto a dos columnas",
+         _texto_en(40, 760, "Columna izquierda ficticia " * 12, x2=320)),
+    ]
+
+
+def _familia_escaneo() -> list[Entrada]:
+    base = _raster(_escaneo(), dpi=150)
+    rnd = random.Random(14)
+    salida: list[Entrada] = [
+        ("escaneo/limpio_150.pdf", "acepta", "escaneo limpio a 150 dpi", _pdf_de_imagen(base)),
+    ]
+    for dpi in (72, 300):
+        salida.append((f"escaneo/limpio_{dpi}.pdf", "acepta", f"escaneo limpio a {dpi} dpi",
+                       _pdf_de_imagen(_raster(_escaneo(), dpi=dpi))))
+    for radio in (1, 3, 6):
+        salida.append((f"escaneo/borroso_{radio}px.pdf", "acepta",
+                       f"desenfoque gaussiano de {radio} px",
+                       _pdf_de_imagen(base.filter(ImageFilter.GaussianBlur(radio)))))
+    for angulo in (5, 15):
+        salida.append((f"escaneo/girado_{angulo}grados.pdf", "acepta", f"girado {angulo} grados",
+                       _pdf_de_imagen(base.rotate(angulo, expand=True, fillcolor="white"))))
+    salida += [
+        ("escaneo/perspectiva.pdf", "acepta", "perspectiva de escaneo móvil",
+         _pdf_de_imagen(base.transform(base.size, Image.Transform.QUAD,
+                                       data=(0, 0, 30, 9, base.width + 20, 0,
+                                             base.width, base.height - 12),
+                                       resample=Image.Resampling.BICUBIC, fillcolor="white"))),
+        ("escaneo/ruido_sal_y_pimienta.pdf", "acepta", "8.000 píxeles de ruido",
+         _pdf_de_imagen(_con_ruido(base, rnd))),
+        ("escaneo/contraste_bajo.pdf", "acepta", "contraste al 30 %",
+         _pdf_de_imagen(ImageEnhance.Contrast(base).enhance(0.3))),
+        ("escaneo/muy_oscuro.pdf", "acepta", "exposición al 35 %",
+         _pdf_de_imagen(ImageEnhance.Brightness(base).enhance(0.35))),
+        ("escaneo/fondo_gris.pdf", "acepta", "fondo gris, sin blanco",
+         _pdf_de_imagen(ImageEnhance.Brightness(base).enhance(0.75))),
+        ("escaneo/jpeg_calidad_10.pdf", "acepta", "JPEG al 10 %",
+         _pdf_de_imagen(_jpeg(base, 10))),
+        ("escaneo/texto_transparentado.pdf", "acepta",
+         "texto del reverso visible a través del papel",
+         _pdf_de_imagen(_raster(_escaneo(doble_cara=True)))),
+        ("escaneo/marca_de_agua.pdf", "acepta", "marca de agua y sello",
+         _pdf_de_imagen(_raster(_escaneo(girar=35)))),
+        ("escaneo/dos_columnas_escaneado.pdf", "acepta", "dos columnas escaneadas",
+         _pdf_de_imagen(_raster(_texto_en(40, 760, "x", x2=320)))),
+        ("escaneo/nombre_con_espacios.pdf", "acepta", "nombre compuesto y partículas",
+         _pdf_de_imagen(_raster(_escaneo(nombre="Maria de la O Garcia Lopez")))),
+        ("escaneo/importe_con_euro.pdf", "acepta", "importes con punto y coma",
+         _pdf_de_imagen(_raster(_escaneo(dinero="12.000,50 EUR")))),
+        ("escaneo/dpi_72_minimo.pdf", "acepta", "72 dpi, ilegible por diseño",
+         _pdf_de_imagen(base.resize((base.width // 2, base.height // 2)))),
+    ]
+    return salida
+
+
+def _con_ruido(img: Image.Image, rnd: random.Random) -> Image.Image:
+    copia = img.copy()
+    for _ in range(8000):
+        x, y = rnd.randrange(copia.width), rnd.randrange(copia.height)
+        copia.putpixel((x, y), rnd.choice([(0, 0, 0), (255, 255, 255)]))
+    return copia
+
+
+def _jpeg(img: Image.Image, calidad: int) -> Image.Image:
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=calidad)
+    return Image.open(io.BytesIO(buf.getvalue())).convert("RGB")
+
+
+def _png(ancho: int, alto: int) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (ancho, alto), "white").save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _familia_imagen() -> list[Entrada]:
+    cmyk = io.BytesIO()
+    Image.new("CMYK", (200, 100), (0, 0, 0, 0)).save(cmyk, format="JPEG")
+    alfa = io.BytesIO()
+    Image.new("RGBA", (200, 100), (255, 255, 255, 0)).save(alfa, format="PNG")
+    grande = io.BytesIO()
+    Image.new("RGB", (4000, 4000), "white").save(grande, format="JPEG")
+    return [
+        ("imagen/jpeg_cmyk.jpg", "acepta", "JPEG CMYK sin perfil", cmyk.getvalue()),
+        ("imagen/png_con_alfa.png", "acepta", "PNG transparente", alfa.getvalue()),
+        ("imagen/png_1x1.png", "acepta", "imagen de 1 píxel", _png(1, 1)),
+        ("imagen/png_10000x10.png", "acepta", "10000x10 px desproporcionado", _png(10000, 10)),
+        ("imagen/jpeg_4000x4000.jpg", "acepta", "4.000x4.000 px", grande.getvalue()),
+    ]
+
+
+def todas() -> list[Entrada]:
+    return (_familia_estructura() + _familia_activo() + _familia_polyglot()
+            + _familia_tipografia() + _familia_maqueta() + _familia_escaneo()
+            + _familia_imagen())
+
+
+def generar(salida: Path) -> Path:
+    entradas = todas()
+    rutas = [e[0] for e in entradas]
+    if len(rutas) != len(set(rutas)):
+        raise SystemExit("nombres repetidos en el corpus de tortura")
+    manifiesto = {}
+    for ruta, esperado, nota, datos in entradas:
+        destino = salida / ruta
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        destino.write_bytes(datos)
+        manifiesto[ruta] = {"esperado": esperado, "nota": nota, "bytes": len(datos),
+                            "sha256": hashlib.sha256(datos).hexdigest()}
+    fichero = salida / "manifiesto.json"
+    fichero.write_text(json.dumps(manifiesto, ensure_ascii=False, indent=2), encoding="utf-8")
+    total = sum(m["bytes"] for m in manifiesto.values()) / 1024 / 1024
+    print(f"{len(manifiesto)} ficheros ({total:.1f} MB) y {fichero}")
+    return fichero
+
+
+def _check() -> None:
+    assert _pdf().startswith(b"%PDF")
+    crudo = _crudo(_pagina())
+    assert crudo.startswith(b"%PDF") and b"startxref" in crudo
+    assert _anotaciones(5).count(b"/Type /Annot") == 5
+    assert _formulario(5).count(b"/FT /Tx") == 5
+    img = _raster(_escaneo(), dpi=72)
+    assert img.mode == "RGB" and img.size[0] > 100
+    assert _pdf_de_imagen(img).startswith(b"%PDF")
+    assert all(e[1] == "acepta" for e in _familia_tipografia())
+    assert len(_familia_maqueta()) >= 10
+    assert _jpeg(img, 10).mode == "RGB"
+    print("ok: estructura, escaneo, tipografía, maquetación e imagen")
+
+
+def main(argv: list[str]) -> int:
+    if "--check" in argv:
+        _check()
+        return 0
+    salida = Path(argv[argv.index("--salida") + 1]) if "--salida" in argv else (
+        Path(tempfile.gettempdir()) / "monkey-tortura")
+    salida.mkdir(parents=True, exist_ok=True)
+    generar(salida)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
