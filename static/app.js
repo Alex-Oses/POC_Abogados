@@ -32,7 +32,7 @@ const S = {
     user: null, booting: true, apiErr: '', docs: [], curDoc: null, cur: 1, mode: 'double', rej: [], q: '', f: { estado: '', per: '', modo: '' }, sel: new Set(),
     hl: null, pop: null, modal: null, toast: '',
     jg: null, jgId: '', an: null, anMode: 'esborrar', anonPage: 1, original: false, anHl: null, anSel: null, anCat: '', anOpen: { mode: true },
-    anNota: null, zoom: 1, revSplit: 0.55, thumbs: true,
+    anNota: null, zoom: 1, zoomTxt: 1, revSplit: 0.55, thumbs: true,
     exp: null, audit: [], auditUser: '', auditUsers: [], auditTotal: 0, auditPage: 0, auditDesde: '', auditHasta: '', auditTipo: '', summary: null, arxiu: [],
 };
 let rerender = () => {};
@@ -219,7 +219,7 @@ async function loadList() {
         const j = await getJ('/documents?limit=100' + (q ? '&q=' + encodeURIComponent(q) : ''));
         // pendiente puede ser «en cola» o «falló»: el error solo viene en /progress
         await Promise.all(j.items.filter(d => RUNNING.includes(d.estado)).map(d => getJ(`/documents/${d.id}/progress`).then(g => {
-            d._err = g.error; d.pages_done = g.pages_done; d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds; d.elapsedAt = Date.now(); d.avg_page = g.avg_page_seconds; d.last_page = g.last_page_seconds;
+            d._err = g.error; marcaPaginas(d, g.pages_done || 0); d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds; d.elapsedAt = Date.now(); d.avg_page = g.avg_page_seconds; d.last_page = g.last_page_seconds;
         }, () => null)));
         S.docs = j.items; up();
     } catch (e) { fail(e); }
@@ -262,7 +262,12 @@ function pollDoc(d) {
             if (S.curDoc !== d) { stopPoll(); return; }
             d.queue = g.queue_position || 0;
             d.total = Math.max(d.total, g.total_pages || 0);
+            d.num_paginas = d.total;
             d.estado = g.estado;
+            // Tiempos para la ETA del progreso: el servidor manda y aquí se repintan cada segundo.
+            d.elapsed = g.elapsed_seconds; d.elapsedAt = Date.now();
+            d.avg_page = g.avg_page_seconds; d.last_page = g.last_page_seconds;
+            marcaPaginas(d, g.pages_done || 0);
             if ((g.pages_done || 0) !== vistas) {  // una lectura por página terminada, no por sondeo
                 vistas = g.pages_done || 0;
                 const pg = await getJ(`/documents/${d.id}/pages`);
@@ -1291,14 +1296,20 @@ const fmtDur = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).
 // un segundo por segundo, sin adelantarse nunca a lo que ya sabemos.
 const segMostrados = d => d.elapsed == null ? null
     : d.elapsed + Math.max(0, Math.floor((Date.now() - (d.elapsedAt || Date.now())) / 1000));
-// ETA: media de las páginas ya hechas (80 %) + la última (20 %), por las que quedan.
+// Cuándo se terminó la última página: la ETA resta lo que lleva la página en curso.
+function marcaPaginas(d, done) {
+    if (d.pages_done !== done) { d.pages_done = done; d.pagesAt = Date.now(); }
+}
+// ETA: media de las páginas ya hechas (80 %) + la última (20 %), por las que quedan, menos los
+// segundos que ya lleva la página en curso (si no, entre página y página la ETA se queda quieta).
 // En doble lectura `tiempo` ya suma las dos pasadas, así que no hace falta duplicar.
 function etaSeg(d) {
     const total = d.num_paginas || 0, done = d.pages_done || 0, rest = total - done;
     if (d.estado !== 'ocr_procesando' || done <= 0 || rest <= 0) return null;
     const avg = d.avg_page || (d.elapsed != null ? d.elapsed / done : 0);
     const last = d.last_page ?? avg;
-    return Math.max(0, Math.round((avg * 0.8 + last * 0.2) * rest)) || null;
+    const enCurso = d.pagesAt ? (Date.now() - d.pagesAt) / 1000 : 0;
+    return Math.max(0, Math.round((avg * 0.8 + last * 0.2) * rest - enCurso)) || null;
 }
 function Queue({ docs }) {
     const rows = docs.filter(d => RUNNING.includes(d.estado))
@@ -1410,28 +1421,42 @@ function Processant() {
         const iv = setInterval(() => { if (!document.hidden) loadList(); }, 5000);
         return () => clearInterval(iv);
     }, []);
+    // Reloj propio para el tiempo transcurrido y la ETA: avanzan cada segundo aunque el sondeo vaya a 2 s.
+    const [, setTick] = useState(0);
+    useEffect(() => {
+        if (!d || !RUNNING.includes(d.estado)) return;
+        const iv = setInterval(() => setTick(n => n + 1), 1000);
+        return () => clearInterval(iv);
+    }, [d && d.estado]);
     if (!d) return html`<${NoDoc} />`;
     const pg = docPages(d), done = pg.filter(p => p.status === 'done').length;
     const sts = pg.map(p => [p.n, pstate(p)]);
     const ok = sts.filter(([, s]) => ['ok', 'v'].includes(s)).length, w = sts.filter(([, s]) => s === 'w').map(([n]) => n), bad = sts.filter(([, s]) => s === 'bad').map(([n]) => n);
+    // Tiempos del documento en curso, los mismos que en la cola de al lado.
+    const el = RUNNING.includes(d.estado) ? segMostrados(d) : null, eta = etaSeg({ ...d, pages_done: done });
+    const info = [`${t('q_pages')} ${done}/${d.total || '…'}`, d.total && `${Math.round(done / d.total * 100)} %`,
+        el != null && `${t('q_elapsed')} ${fmtDur(el)}`, eta != null && `${t('q_eta')} ~${fmtDur(eta)}`]
+        .filter(Boolean).join(' · ');
     return html`<${Shell} active="safata">
         <h1 aria-live="polite">${d.error && !d.total ? d.name : d.done ? `${t('proc_fi')} · ${d.name}` : `${t('proc_t')} ${done}/${d.total || '…'} · ${d.name}`}</h1>
         <p className="sub">${t(d.mode === 'double' ? 'm_double' : 'm_single')} · ${t('proc_s2')}${done > 0 && !d.done ? ' · ' + t('proc_pages') : ''}</p>
         ${d.error && html`<div className="banner bad row"><div className="sp">Error: ${d.error}</div>
             ${d.id && html`<button type="button" className="btn" onClick=${() => retryDoc(d)}>↻ ${t('q_retry')}</button>`}</div>`}
         <${Queue} docs=${S.docs.filter(x => x.id !== d.id)} />
-        ${!(d.error && !d.total) && html`<div className="card"><div className="tiles">
-            ${d.total === 0 && !d.done && html`<div className="tile run"><div className="pg"></div><span className="spin" aria-hidden="true"></span> …</div>`}
-            ${range(d.total).map(n => {
-                const p = d.pages[n], listo = p && p.status === 'done';
-                const cls = 'tile' + (p && p.status === 'run' ? ' run' : '') + (listo ? ' done' : '');
-                const cuerpo = html`<div className="pg"></div>${t('pag')} ${n}<br />${tileBody(p)}`;
-                // Las páginas ya transcritas se abren en revisión aunque el resto siga en el OCR.
-                return listo
-                    ? html`<a key=${n} href="#revisio" className=${cls} title=${t('obrir')} style=${{ textDecoration: 'none', color: 'inherit' }} onClick=${() => setCur(n)}>${cuerpo}</a>`
-                    : html`<div key=${n} className=${cls}>${cuerpo}</div>`;
-            })}
-        </div></div>`}
+        ${!(d.error && !d.total) && html`<div className="card">
+            <div className="tool doc-s">${info}</div>
+            <div className="tiles">
+                ${d.total === 0 && !d.done && html`<div className="tile run"><div className="pg"></div><span className="spin" aria-hidden="true"></span> …</div>`}
+                ${range(d.total).map(n => {
+                    const p = d.pages[n], listo = p && p.status === 'done';
+                    const cls = 'tile' + (p && p.status === 'run' ? ' run' : '') + (listo ? ' done' : '');
+                    const cuerpo = html`<div className="pg"></div>${t('pag')} ${n}<br />${tileBody(p)}`;
+                    // Las páginas ya transcritas se abren en revisión aunque el resto siga en el OCR.
+                    return listo
+                        ? html`<a key=${n} href="#revisio" className=${cls} title=${t('obrir')} style=${{ textDecoration: 'none', color: 'inherit' }} onClick=${() => setCur(n)}>${cuerpo}</a>`
+                        : html`<div key=${n} className=${cls}>${cuerpo}</div>`;
+                })}
+            </div></div>`}
         ${d.error && !d.total && html`<a className="btn" href="#safata">${t('tornar_safata')}</a>`}
         ${d.done && !(d.error && !d.total) && html`<div className="card" style=${{ marginTop: '16px', padding: '16px 18px' }}>
             <div className="row wrap">
@@ -1487,6 +1512,8 @@ function Revisio() {
     const dot = s => (s === 'esc' ? 'bad' : s);
     // Zoom del original: 50–300 % en pasos de 25; 100 % = ancho de la columna.
     const zoom = z => { S.zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100)); up(); };
+    // Zoom del editor: igual que el del original, pero escala la hoja y el texto (como en Word).
+    const setZoomTxt = z => { S.zoomTxt = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100)); up(); };
     // Barra separadora original/editor: el original se queda entre el 25 % y el 80 % del ancho.
     const setSplit = v => { S.revSplit = Math.min(0.8, Math.max(0.25, Math.round(v * 100) / 100)); up(); };
     const splitKey = e => {
@@ -1563,12 +1590,17 @@ function Revisio() {
             <div className="card rtxt">
                 <div className="tool"><b style=${{ color: 'var(--t)' }}>Text</b> · ${ed ? t('desat') : t('nomes_lect')}
                     ${done && p.quality !== 'bad' && html`<span className=${'chip ' + (p.diff ? (p.diff.some(x => x.diff) ? 'bad' : 'ok') : 'n')}>${p.diff ? `${t('dues_l')} · ${p.diff.filter(x => x.diff).length} ${t('difs')}` : t('una_l')}</span>`}
-                    <span className="sp"></span>${done ? `${t('contrast')} ${p.contrast ?? '—'}` : ''} · ${t('seg')}</div>
+                    <span className="sp"></span>${done ? `${t('contrast')} ${p.contrast ?? '—'}` : ''} · ${t('seg')}
+                    ${done && html`<span className="zoom" role="group" aria-label=${t('zoom_ed_fit')}>
+                        <button type="button" aria-label=${t('zoom_ed_out')} title=${t('zoom_ed_out')} onClick=${() => setZoomTxt(S.zoomTxt - 0.25)}>−</button>
+                        <button type="button" className="pct" aria-label=${t('zoom_ed_fit')} title=${t('zoom_ed_fit')} onClick=${() => setZoomTxt(1)}>${Math.round(S.zoomTxt * 100)}%</button>
+                        <button type="button" aria-label=${t('zoom_ed_in')} title=${t('zoom_ed_in')} onClick=${() => setZoomTxt(S.zoomTxt + 0.25)}>+</button>
+                    </span>`}</div>
                 ${!done ? html`<div style=${{ padding: '20px' }} className="doc-s">${p.status === 'run' ? html`<span className="spin" aria-hidden="true"></span> ${t('pend_pag')}` : t('en_cua')}</div>`
                 : st === 'bad' || (p.quality === 'bad' && p.esc) ? html`<div style=${{ padding: '20px' }}><div className="banner bad"><b>✕ ${t('il_t')}</b> (${t('contrast').toLowerCase()} ${p.contrast + ' < 80'})<br />${t('il_s2')}</div>
                     ${p.esc && html`<div className="banner w">${t('marcar_esc')} ✓</div>`}</div>`
                 : html`<${Frag}><${FmtBar} d=${d} p=${p} ed=${ed} /><div className="hoja-wrap"><div className="hoja"
-                    style=${p.ancho && p.alto ? { '--ratio': `${p.ancho} / ${p.alto}` } : undefined}><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${TablasCad} p=${p} /><${ImgsBorradas} d=${d} p=${p} /></div></div><//>`}
+                    style=${{ ...(p.ancho && p.alto ? { '--ratio': `${p.ancho} / ${p.alto}` } : null), zoom: S.zoomTxt }}><${TextPane} key=${d.id + n + '-' + p.ver} d=${d} p=${p} /><${TablasCad} p=${p} /><${ImgsBorradas} d=${d} p=${p} /></div></div><//>`}
                 ${hl === 'none' && html`<div className="tool foot doc-s">${t('no_capa')}</div>`}
             </div>
         </div>
@@ -2158,7 +2190,7 @@ function Pop() {
     return html`<div className="pop" role="dialog" aria-label=${s.kind === 'doubt' ? t('dues') : t(s.sub + '_bad')} style=${style} ref=${ref}>
         ${s.kind === 'doubt'
             ? html`<b>${t('dues')}</b>${t('l1')}: «${s.t}» · ${t('l2')}: «${s.alt}»<br />${t('comprova')}
-                <div className="row wrap"><button type="button" className="btn pri" onClick=${() => fix(s.alt)}>${t('usar')} «${corto(s.alt)}»</button><button type="button" className="btn" onClick=${() => fix(s.t)}>${t('mantenir')} «${corto(s.t)}»</button></div>`
+                <div className="row wrap"><button type="button" className="btn pri" onClick=${() => fix(s.alt)}>${t('usar')} «${corto(s.alt)}»</button><button type="button" className="btn" onClick=${() => fix(s.t)}>${t('mantenir')} «${corto(s.t)}»</button><button type="button" className="btn" onClick=${() => fix(s.t, true)}>${t('editar')}</button></div>`
             : html`<b>${t(s.sub + '_bad')}</b>${t(s.sub + '_sug2')}
                 <div className="row wrap"><button type="button" className="btn pri" onClick=${() => fix(s.alt)}>${t('corregir')} ${corto(s.alt)}</button><button type="button" className="btn" onClick=${() => fix(s.t, true)}>${t('editar')}</button></div>`}
     </div>`;
