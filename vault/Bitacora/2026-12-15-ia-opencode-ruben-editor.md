@@ -8,6 +8,7 @@
 - **ETA que descuenta la página en curso**: `marcaPaginas` apunta cuándo cambió el número de páginas hechas y `etaSeg` resta los segundos transcurridos desde entonces. Antes la ETA se quedaba clavada entre página y página y daba un salto al terminar cada una.
 - **Tiempos en el progreso del documento**: la pantalla del documento en transcripción muestra «Páginas 3/10 · 30 % · En proceso 1:23 · Restante ~4:10» sobre la rejilla de páginas, con reloj propio cada segundo (el sondeo va a 2 s). `pollDoc` guarda `elapsed`, `elapsedAt`, `avg_page` y `last_page`, que antes solo rellenaba la lista de la cola.
 - Textos nuevos en catalán y castellano (`zoom_ed_out`, `zoom_ed_in`, `zoom_ed_fit`) y tres reglas CSS para los botones del zoom dentro de `.tool`.
+- **Segunda vuelta** (la cabecera se salía de la pantalla): `.tool` pasa a `flex-wrap:wrap`, así que el zoom baja a una segunda línea cuando no cabe en vez de empujar los botones fuera; y se quita el texto «Contrast 255 · Ctrl+→ següent avís» de esa cabecera, con su clave `seg` en los dos idiomas (el atajo `Ctrl+→` sigue funcionando, solo no se anuncia ahí).
 
 ## Siguiente
 
