@@ -51,3 +51,16 @@
 
 - Dos cosas no se pueden provocar de forma fiable con el OCR simulado y quedan como «no aplica» si el orden no acompaña: cancelar con el documento aún en cola (el mock termina en menos de un segundo) y el estado intermedio del reintento.
 - Las carreras se lanzan en hilos, así que dependen del pool de conexiones y del `threadpool` de FastAPI; con un solo worker ya chocan de verdad. Con `workers > 1` hay más ventana y más posibilidades de destapar la carrera.
+
+## 2026-12-15 (tercera parte) · primera tanda en el servidor
+
+### Hecho
+
+- El runner se caía en la carrera de A-09 (`aprueban mientras se añade una anotación`) con `AttributeError: 'NoneType' object has no attribute 'status_code'`: `_nueva_anotacion` devuelve `None` cuando no encuentra bloque o categoría, y `_codigos` daba por hecho que toda llamada vuelve con una respuesta. Ahora usa `getattr` y esa carrera se anota como media («una llamada no llegó a salir») en vez de tumbar toda la tanda. Un 5xx o una excepción siguen siendo graves.
+- Corpus base: el PDF de 1.000 páginas baja a **100** (`pdf_100_paginas.pdf`). Era el fichero que se comía el tiempo de la tanda sin aportar nada que no pruebe ya el de `estructura/pdf_2000_paginas.pdf` de tortura.
+- `run.py --check` cubre los dos casos nuevos (llamada con `None` y `_codigos`).
+
+### Bloqueos / preguntas
+
+- `estructura/pdf_2000_paginas.pdf` (tortura) sigue siendo el documento más caro de la tanda; si el tiempo molesta, es el siguiente candidato a bajar.
+- El arreglo de `libatomic1` no entró en `main` con el PR #161: va aparte en el PR #162.

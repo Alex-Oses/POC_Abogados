@@ -117,7 +117,7 @@ def corpus() -> dict[str, bytes]:
         "pdf_truncado.pdf": valido[: len(valido) // 2],
         "pdf_cifrado.pdf": pdf_cifrado(),
         "pdf_con_javascript.pdf": pdf_con_javascript(),
-        "pdf_1000_paginas.pdf": pdf(1000),
+        "pdf_100_paginas.pdf": pdf(100),
         "png_cmyk.png": png_color_no_soportado(),
         "jpg_exif_girado.jpg": jpg_exif_girado(),
         "jpg_que_es_zip.jpg": zip_llamado_jpg(),
@@ -136,7 +136,7 @@ ESPERADO = {
     "pdf_truncado.pdf": "cualquiera",
     "pdf_cifrado.pdf": "rechaza",
     "pdf_con_javascript.pdf": "cualquiera",
-    "pdf_1000_paginas.pdf": "acepta",
+    "pdf_100_paginas.pdf": "acepta",
     "png_cmyk.png": "cualquiera",
     "jpg_exif_girado.jpg": "acepta",
     "jpg_que_es_zip.jpg": "rechaza",
@@ -159,7 +159,7 @@ def _check() -> None:
     assert c["pdf_0_bytes.pdf"] == b""
     assert c["pdf_truncado.pdf"].startswith(b"%PDF")
     assert c["pdf_cifrado.pdf"].startswith(b"%PDF")
-    assert c["pdf_1000_paginas.pdf"].startswith(b"%PDF")
+    assert c["pdf_100_paginas.pdf"].startswith(b"%PDF")
     assert c["png_cmyk.png"][:8] == b"\x89PNG\r\n\x1a\n"
     assert c["jpg_exif_girado.jpg"][:2] == b"\xff\xd8"
     assert c["jpg_que_es_zip.jpg"][:4] == b"PK\x03\x04"

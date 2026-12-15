@@ -267,7 +267,8 @@ def a_la_vez(llamadas: list):
 
 
 def _codigos(respuestas) -> list[int | None]:
-    return [None if isinstance(r, Exception) else r.status_code for r in respuestas]
+    # None cubre las dos formas de no tener respuesta: excepción y llamada que no llegó a salir.
+    return [getattr(r, "status_code", None) for r in respuestas]
 
 
 def _carrera(nombre: str, llamadas: list, bien=None, nota_ok: str = "", nota_mal: str = "",
@@ -280,8 +281,12 @@ def _carrera(nombre: str, llamadas: list, bien=None, nota_ok: str = "", nota_mal
     respuestas = a_la_vez(llamadas)
     codigos = _codigos(respuestas)
     detalle = f"códigos {codigos}"
-    if None in codigos or any(c >= 500 for c in codigos):
+    if any(isinstance(r, Exception) for r in respuestas) or any(c and c >= 500 for c in codigos):
         gravedad, nota = "grave", f"{detalle} · 5xx o conexión cortada"
+    elif None in codigos:
+        # El helper no pudo montar la llamada (sin bloque, sin categoría, timeout interno):
+        # no es un 5xx de la app, pero la carrera se quedó sin probar.
+        gravedad, nota = "medio", f"{detalle} · una llamada no llegó a salir"
     elif bien and not bien(codigos, respuestas):
         gravedad, nota = peor, f"{detalle} · {nota_mal}"
     else:
@@ -823,12 +828,16 @@ def _check() -> None:
             self.status_code, self.content = codigo, contenido
 
     assert _codigos([Falsa(204), httpx.ConnectError("sin red")]) == [204, None]
+    assert _codigos([None]) == [None]
     assert _mismos_pdf([Falsa(200, b"%PDF-1.4 x"), Falsa(200, b"%PDF-1.4 x")])
     assert not _mismos_pdf([Falsa(200, b"%PDF-1.4 x"), Falsa(200, b"%PDF-1.4 y")])
     # Un 5xx es grave aunque la comprobación del caso lo diera por bueno.
     _carrera("(autocomprobación)", [lambda: Falsa(500)], bien=lambda c, r: True)
     assert FILAS.pop()["gravedad"] == "grave"
     _carrera("(autocomprobación)", [lambda: Falsa(409)], bien=lambda c, r: False)
+    assert FILAS.pop()["gravedad"] == "medio"
+    # Una llamada que devuelve None (helper que no pudo montarla) no tumba el runner.
+    _carrera("(autocomprobación)", [lambda: None], bien=lambda c, r: True)
     assert FILAS.pop()["gravedad"] == "medio"
     print("ok: clasificación y helpers del runner")
 

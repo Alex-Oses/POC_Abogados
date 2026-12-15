@@ -158,7 +158,7 @@ python scripts/monkey/generar.py --enorme         # + PDF de 500 MB (ocupa disco
 python scripts/monkey/generar.py --check          # autocomprobación, sin escribir
 ```
 
-Genera: PDF vacío, truncado, cifrado, con JavaScript y de 1.000 páginas; PNG con color no
+Genera: PDF vacío, truncado, cifrado, con JavaScript y de 100 páginas; PNG con color no
 soportado; JPEG con EXIF girado; ZIP renombrado a `.jpg`; SVG renombrado a `.pdf`; y textos
 de 10.000 caracteres, de control, bidi y emoji. No se versiona ningún fichero generado.
 
