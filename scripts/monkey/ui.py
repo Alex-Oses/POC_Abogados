@@ -24,7 +24,10 @@ SALIDA = Path(os.environ.get("MONKEY_SALIDA", "/salida"))
 CLAVE = os.environ.get("ADMIN_PASSWORD", "monkey-ficticio")
 DOMINIO = os.environ.get("MONKEY_EMAIL", "transcriptor@monkey.local").rsplit("@", 1)[-1]
 # En contenedor sin privilegios: sin sandbox (ya está aislado por red y capabilities) y sin /dev/shm.
-ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+# Chromium «sube» http:// a https:// antes de probar (HttpsUpgrades): contra la app en HTTP eso da
+# ERR_SSL_PROTOCOL_ERROR y tumba la capa 8, así que se apaga el intento.
+ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
+        "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeIncognito"]
 
 
 def fila(nombre: str, gravedad: str, nota: str = "", captura: str | None = None) -> dict:
