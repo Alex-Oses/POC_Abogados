@@ -21,7 +21,7 @@ Bóveda compartida del equipo. Vive dentro del repo: cada `git pull` la actualiz
   - [[Estructura del backend (Python)]] · [[Estructura del backend (CSharp)]] · [[Estructura del backend (Java)]]: carpetas e imports previstos, una por lenguaje
 - `docs/api/` y `docs/reglas/`: contrato completo y reglas de negocio (detalle)
 - `docs/export/`: generación del PDF final desde la estructura guardada
-- `vault/Investigacion/`: investigaciones con su coste (deuda técnica), p. ej. [[Anonimizacion con Presidio]]; los scripts de los bancos de pruebas están en `investigacion/`
+- `vault/Investigacion/`: investigaciones con su coste (deuda técnica), p. ej. [[Anonimizacion con Presidio]] y [[SSO del ICAT]] (tenant de Microsoft, extranet y las tres salidas); los scripts de los bancos de pruebas están en `investigacion/`
 - `Decisiones/`: decisiones de diseño (ADR)
 - `Bitacora/`: una nota por autor y día
 - `Plantillas/`: plantillas de decisión y bitácora

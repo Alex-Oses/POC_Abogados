@@ -15,6 +15,8 @@ El proyecto tiene hoy dos respuestas incompatibles y ninguna escrita como decisi
 
 Es el bloqueante B2 de [[Coherencia]] y bloquea a B1: de la respuesta depende qué tablas existen (`sesiones_usuario` siempre; `tokens_usuario` solo si hay contraseña), cómo se da de alta a la gente y si hay que montar SMTP. La maqueta ya dibuja la pantalla de login, así que también condiciona el frontend.
 
+Lo comprobado desde fuera —extranet, UNITRAM y EPJ con login propio; correo en Microsoft 365 sobre `icatarragona.com`, con tenant `0c6a2fe8-5109-4f60-881e-4da594dc2003`, y ese correo **opcional y de pago**— está en [[SSO del ICAT]]. La cobertura (si todos los colegiados tienen cuenta en el tenant) sigue sin confirmar.
+
 ## Opciones
 
 1. **Solo SSO Office 365** (OIDC). Sin contraseñas, sin invitaciones, sin proveedor de correo. Depende de que el ICAT registre la aplicación y de que su tenant esté disponible: si el proveedor cae o el ICAT retira el permiso, **nadie puede entrar**, ni siquiera a consultar lo ya aprobado.
