@@ -24,8 +24,7 @@ ejercita sin cuota. Después, dentro de un contenedor:
    caracteres, NUL, emoji, doble extensión), con bytes distintos en cada uno,
 5. espera a que el OCR de cada documento llegue a su estado final (no basta el 202),
 6. comprueba los permisos de cada rol (sin sesión, transcriptor, revisor, admin → 401/403),
-7. pone dos revisores a la vez sobre el mismo documento: editar la misma página, abrir la
-   revisión, tomarla (`claim`) y anotar la misma entidad,
+7. pone a dos personas a la vez sobre lo mismo (ver tabla de abajo),
 8. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, subida por `#pdfFile`,
    revisión, anonimización con una línea de 4.000 caracteres y dos pestañas pulsando lo mismo,
 9. fuzzea la API con schemathesis,
@@ -35,6 +34,43 @@ Cada hallazgo medio o grave de la interfaz deja además un **PNG** en la misma c
 prueba de los dos revisores deja **traza** de Playwright si falla
 (`playwright show-trace ui-traza-dos-a-la-vez-1.zip`). Las capturas se enlazan desde la tabla
 del informe.
+
+### Dos a la vez
+
+Todas se lanzan en hilos distintos y se valoran por lo que **queda** en la base, no solo por
+el código de respuesta:
+
+| Carrera | Qué se espera |
+|---|---|
+| Subir el mismo fichero dos veces | uno entra (202) y el otro se marca duplicado (409) |
+| Subir dos ficheros distintos con el mismo nombre | dos documentos, ninguno descartado |
+| Cancelar el OCR dos veces | como mucho una cancelación gana |
+| Reintentar el OCR dos veces | solo uno vuelve a la cola |
+| Borrar el mismo documento dos veces | 204 y 404; después, el detalle da 404 |
+| Borrar mientras otro edita la misma página | 404/409 para el que llega tarde, nunca 500 |
+| Editar y validar la misma página | las dos entran y el texto final es una de las dos, no una mezcla |
+| Releer la misma página dos veces | las dos responden; una sola versión nueva |
+| Exportar el mismo documento dos veces | dos PDF válidos e idénticos (el export es determinista) |
+| Exportar mientras otro edita | el PDF sale entero (`%PDF`) y la edición entra |
+| Anonimizar el mismo documento dos veces | una sola versión anonimizada |
+| Abrir la revisión dos veces | una sola revisión abierta |
+| Tomar (`claim`) la revisión dos veces | solo uno se la queda |
+| Asignar la revisión dos veces | las dos responden y la revisión queda con un solo dueño |
+| Cerrar con la misma marca `If-Match` | un solo cierre entra; el otro da 409 |
+| Reabrir dos veces | un 201, una versión y una revisión |
+| Tomar y asignar la revisión nueva a la vez | un solo dueño |
+| Decidir la misma anotación dos veces | una decisión final, no una mezcla |
+| Decidir y borrar la misma anotación | el segundo se la encuentra cerrada o borrada |
+| Borrar la misma anotación dos veces | 204 y 404 |
+| Aprobar mientras otro añade una anotación | uno de los dos gana; nunca queda aprobado con pendientes (A-09) |
+| Cambiar la misma clave de configuración | valor final = uno de los dos, no una mezcla |
+| Cerrar la misma sesión dos veces | 204 y 401 |
+| Preguntar a la IA dos veces | dos respuestas enteras, cada una en su sesión |
+| Comprobar justicia gratuita dos veces | las dos terminan y coinciden |
+
+Que ganen los dos donde solo puede ganar uno (dos revisiones abiertas, dos cierres, dos
+versiones o dos documentos idénticos) es grave: la base queda en un estado que la app no sabe
+pintar.
 
 Al terminar borra los contenedores y volúmenes de `icat-monkey`; la app real y su base de
 datos no se tocan. Devuelve código 1 si hay algún 5xx, una subida sin respuesta o si el fuzz

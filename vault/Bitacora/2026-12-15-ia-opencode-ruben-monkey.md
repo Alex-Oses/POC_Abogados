@@ -29,3 +29,24 @@
 - No se ha ejecutado nada contra la app: aquí no hay Docker. Validado en local con `py_compile`, imports, `generar.py --check`, `run.py --check` y el YAML de los dos compose.
 - El tag `alpine/socat:1.8.0.0` del `preview` sigue sin verificar.
 - Chromium añade ~400 MB a la imagen del monkey; si molesta, `MONKEY_UI=0` lo salta.
+
+## 2026-12-15 (segunda parte) · carreras
+
+### Hecho
+
+- Ampliadas las pruebas de concurrencia de `run.py` de 4 llamadas sueltas a **26 casos** (`_carrera`):
+  - subidas: el mismo fichero dos veces (debe quedar uno) y el mismo nombre con otro contenido (deben quedar dos);
+  - OCR: dos cancelaciones, dos reintentos, dos borrados, borrado mientras otro edita;
+  - edición: dos ediciones de la misma página, dos relecturas (`/pages/{n}/ocr`), dos exportaciones y exportación mientras se edita;
+  - revisión: dos anonimizaciones, dos exportaciones del anonimizado, dos aperturas, dos `claim`, dos `assign`, cierre con la misma marca `If-Match`, dos reaperturas y `claim`+`assign` sobre la revisión nueva;
+  - anotaciones: dos decisiones sobre la misma, decisión y borrado, dos borrados, y aprobación mientras se añade una anotación (A-09);
+  - sistema: dos cambios de la misma clave de configuración, dos cierres de sesión, dos preguntas a la IA y dos comprobaciones de justicia gratuita.
+- Cada carrera se valora por **lo que queda en la base** (versiones, revisiones, dueño, decisión final, documento borrado), no solo por el código HTTP. 5xx o conexión cortada es grave; ganar dos donde solo puede ganar uno (dos revisiones abiertas, dos cierres, dos versiones o dos documentos idénticos) también.
+- Los tokens se guardan por cuenta (`cabeceras_de`): el login cuesta un bcrypt y el tope por IP es de 10.
+- `generar.py` gana `pdf_marca`, para que dos subidas simultáneas puedan tener bytes distintos sin chocar con el corpus.
+- README con la tabla de las 24 carreras y `run.py --check` al día.
+
+### Bloqueos / preguntas
+
+- Dos cosas no se pueden provocar de forma fiable con el OCR simulado y quedan como «no aplica» si el orden no acompaña: cancelar con el documento aún en cola (el mock termina en menos de un segundo) y el estado intermedio del reintento.
+- Las carreras se lanzan en hilos, así que dependen del pool de conexiones y del `threadpool` de FastAPI; con un solo worker ya chocan de verdad. Con `workers > 1` hay más ventana y más posibilidades de destapar la carrera.
