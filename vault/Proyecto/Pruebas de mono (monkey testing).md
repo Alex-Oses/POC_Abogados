@@ -53,7 +53,7 @@ Levanta **otra** copia en el proyecto de Compose `icat-monkey` (ver [[0025-monke
 |---|---|---|
 | Fuzz de la API desde el OpenAPI | [`schemathesis`](https://schemathesis.readthedocs.io) | `schemathesis run http://127.0.0.1:8010/openapi.json` |
 | Propiedades de funciones puras | `hypothesis` | offsets, `tablas.ubicar`, `con_tabs`, paginación |
-| Corpus de ficheros rotos | generador propio | `scripts/monkey/generar.py` (13 ficheros base) y `tortura.py` (88 de tortura, con `manifiesto.json` y lo esperado de cada uno); se generan **fuera del repo** |
+| Corpus de ficheros rotos | generador propio | `scripts/monkey/generar.py` (13 ficheros base) y `tortura.py` (87 de tortura, con `manifiesto.json` y lo esperado de cada uno); se generan **fuera del repo** |
 | IA de JG y del chat | stub propio | `scripts/monkey/stub_llm.py`: compatible OpenAI/SSE, con respuestas rotas a propósito; no gasta cuota |
 | UI | Playwright | `page.route()` para simular red caída |
 | Texto aleatorio | generador propio | unicode, bidi, control chars, longitudes extremas |

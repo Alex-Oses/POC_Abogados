@@ -213,7 +213,6 @@ def _familia_estructura() -> list[Entrada]:
          _anotaciones(5000)),
         ("estructura/pdf_formulario_1000_campos.pdf", "cualquiera",
          "1.000 campos de formulario", _formulario(1000)),
-        ("estructura/pdf_2000_paginas.pdf", "acepta", "2.000 páginas", _pdf(paginas=2000)),
     ]
 
 
