@@ -21,18 +21,30 @@ ejercita sin cuota. Después, dentro de un contenedor:
 3. sube el corpus base y el de **tortura** (88 ficheros) a `POST /transform/document`,
    comparando cada respuesta con lo que se espera de ese fichero,
 4. sube un PDF válido con nombres de fichero hostiles (`../../etc/passwd.pdf`, 250
-   caracteres, NUL, emoji, doble extensión),
-5. fuzzea la API con schemathesis,
-6. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
+   caracteres, NUL, emoji, doble extensión), con bytes distintos en cada uno,
+5. espera a que el OCR de cada documento llegue a su estado final (no basta el 202),
+6. comprueba los permisos de cada rol (sin sesión, transcriptor, revisor, admin → 401/403),
+7. pone dos revisores a la vez sobre el mismo documento: editar la misma página, abrir la
+   revisión, tomarla (`claim`) y anotar la misma entidad,
+8. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, subida por `#pdfFile`,
+   revisión, anonimización con una línea de 4.000 caracteres y dos pestañas pulsando lo mismo,
+9. fuzzea la API con schemathesis,
+10. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
+
+Cada hallazgo medio o grave de la interfaz deja además un **PNG** en la misma carpeta, y la
+prueba de los dos revisores deja **traza** de Playwright si falla
+(`playwright show-trace ui-traza-dos-a-la-vez-1.zip`). Las capturas se enlazan desde la tabla
+del informe.
 
 Al terminar borra los contenedores y volúmenes de `icat-monkey`; la app real y su base de
 datos no se tocan. Devuelve código 1 si hay algún 5xx, una subida sin respuesta o si el fuzz
 no llega a arrancar.
 
 Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis), `MONKEY_CHECKS=all` (chequeos
-estrictos, más ruidosos) y `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube
-`MAX_UPLOAD_MB` a 550 **solo ahí**). Requiere Docker en marcha; la primera vez construye la
-imagen de la app (la reutiliza si ya está).
+estrictos, más ruidosos), `MONKEY_ESPERA_OCR=600` (segundos por documento), `MONKEY_UI=0`
+(sin navegador) y `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube
+`MAX_UPLOAD_MB` a 550 **solo ahí**). Requiere Docker en marcha; la primera vez construye las
+imágenes (las reutiliza si ya están).
 
 ### Ver la web y convivir con la app real
 
@@ -97,9 +109,9 @@ pip install -r scripts/monkey/requirements.txt
 | 1. Contratos de API | `schemathesis run http://127.0.0.1:8010/openapi.json --checks all` |
 | 2. Subida y 3. OCR/texto | `generar.py` + `tortura.py` |
 | 4. Editor y 5. Exportación | a mano + `sesion.py` para el informe |
-| 6. Auth y permisos | a mano (no fuerces el login: `limitar_login` bloquea la cuenta) |
-| 7. Concurrencia | dos pestañas o dos `curl` en paralelo |
-| 8. Frontend | Playwright (`page.route()` para simular red caída, zoom 400 %, dobles clics) |
+| 6. Auth y permisos | `run.py` (`roles`) |
+| 7. Concurrencia | `run.py` (`carreras`) y dos pestañas |
+| 8. Frontend | `run.py` + `ui.py`: Chromium sin pantalla, captura y traza del fallo (a mano queda el zoom 400 %, la red caída con `page.route()` y `axe-core`) |
 
 ## Corpus base
 
@@ -163,5 +175,5 @@ Entre capas, revisa la coherencia de la base de datos con
 ## Pendiente en próximos PRs
 
 Suites de anonimización (matriz de los 6 modos y comprobador de fugas), de justicia gratuita
-(detección, edición manual, caché y envío) y monkey de interfaz con Playwright de 30 min
-(inventario de elementos, clics aleatorios con semilla, cobertura y `axe-core`).
+(detección, edición manual, caché y envío) y el resto del monkey de interfaz: inventario de
+elementos, clics aleatorios con semilla, zoom 400 %, red caída y `axe-core`.

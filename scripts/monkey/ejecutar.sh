@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Arranca la app con una base de datos temporal (RAM), red sin salida y el stub de IA,
-# ejecuta el monkey test y lo borra. La app real y su PostgreSQL no se tocan: otro proyecto
-# de Compose (icat-monkey), otros volúmenes y otra imagen.
+# Arranca la app con una base de datos temporal (RAM), ejecuta el monkey test y lo borra.
+# La app real y su PostgreSQL no se tocan: otro proyecto de Compose (icat-monkey), otros
+# volúmenes y otra imagen.
 #
-#   bash scripts/monkey/ejecutar.sh
-#   MONKEY_EXAMPLES=20 bash scripts/monkey/ejecutar.sh
-#   MONKEY_ENORME=1 bash scripts/monkey/ejecutar.sh     # añade el PDF de 500 MB
-#   MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh   # no borra: queda en 8012 para mirar
+#   bash scripts/monkey/ejecutar.sh          # mocks: OCR simulado y stub de IA (por defecto)
+#   bash scripts/monkey/ejecutar.sh real     # Ollama compartido + Spark AI con tus claves
+#   bash scripts/monkey/ejecutar.sh mock     # vuelve a mocks sin tocar ficheros
 #
-# Pista de calidad (Ollama real): REAL=1 bash scripts/monkey/ejecutar.sh
+# Para no escribir nada: pon MONKEY_REAL=1 en el `.env` de la raíz (o en backend/.env) y el
+# comando es siempre el mismo. Los valores de los .env se leen aquí; el de la raíz gana.
+#
+# Ajustes: MONKEY_EXAMPLES=20, MONKEY_CHECKS=all, MONKEY_ENORME=1 (PDF de 500 MB) y
+# MONKEY_MANTENER=1 (no borra: deja la web en 8012 para mirarla).
 #
 # Resultados: salida-monkey/ (informe Markdown, JSON y log de schemathesis).
 set -uo pipefail
@@ -16,10 +19,36 @@ cd "$(dirname "$0")/../.."
 mkdir -p salida-monkey
 export MONKEY_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || echo desconocido)"
 
+# Lee una clave de los .env del proyecto sin ejecutarlos; el de la raíz gana sobre backend.
+leer_env() { [ -f "$2" ] && awk -v k="$1" 'index($0, k "=") == 1 { print substr($0, length(k) + 2); exit }' "$2" | tr -d '\r'; }
+valor() {
+  local v; v="$(leer_env "$1" backend/.env)"
+  local r; r="$(leer_env "$1" .env)"
+  printf '%s' "${r:-$v}"
+}
+
+REAL="${REAL:-}"
+case "${1:-}" in
+  real) REAL=1 ;;
+  mock) REAL=0 ;;
+esac
+[ -z "$REAL" ] && REAL="$(valor MONKEY_REAL)"
+
 FICHEROS=(-f docker-compose.monkey.yml)
 if [ "${REAL:-0}" = "1" ]; then
   FICHEROS+=(-f docker-compose.monkey.real.yml)
-  echo "Pista de calidad: Ollama y IA reales (necesita el servidor en ventana ociosa)."
+  # Claves y URLs de los .env del proyecto; lo que ya esté en el entorno manda.
+  export OLLAMA_URL_MONKEY="${OLLAMA_URL_MONKEY:-$(valor OLLAMA_URL_DOCKER)}"
+  export LLM_URL_MONKEY="${LLM_URL_MONKEY:-$(valor LLM_URL)}"
+  export LLM_API_KEY_MONKEY="${LLM_API_KEY_MONKEY:-$(valor LLM_API_KEY)}"
+  export LLM_API_KEY_JG_MONKEY="${LLM_API_KEY_JG_MONKEY:-$(valor LLM_API_KEY_JG)}"
+  echo "Pista real: Ollama en ${OLLAMA_URL_MONKEY:-el host} y Spark AI en ${LLM_URL_MONKEY:-el del compose}."
+  echo "Ojo: es el Ollama compartido con la app real y las claves gastan cuota. Ventana ociosa."
+  if [ -z "${LLM_API_KEY_MONKEY:-}" ]; then
+    echo "Sin LLM_API_KEY en los .env: la IA de JG y del chat quedará desactivada."
+  fi
+else
+  echo "Mocks: OCR por capa de texto y stub de IA local (sin Ollama ni cuota)."
 fi
 
 dc() { docker compose "${FICHEROS[@]}" "$@"; }

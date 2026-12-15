@@ -2143,6 +2143,8 @@ function Informes() {
 // ---------- popover, modales, guía ----------
 function Pop() {
     const P = S.pop, ref = useRef(null);
+    // La etiqueta del botón se corta: el texto entero ya está en el cuerpo del aviso.
+    const corto = s => (s.length > 80 ? s.slice(0, 80) + '…' : s);
     useEffect(() => { if (P.type === 'warn') { const b = ref.current && ref.current.querySelector('button'); if (b) b.focus(); } }, [P]);
     const style = { left: Math.max(8, Math.min(P.left, innerWidth - 320)) + 'px', top: P.top + 'px' };
     if (P.type === 'ent') {
@@ -2156,9 +2158,9 @@ function Pop() {
     return html`<div className="pop" role="dialog" aria-label=${s.kind === 'doubt' ? t('dues') : t(s.sub + '_bad')} style=${style} ref=${ref}>
         ${s.kind === 'doubt'
             ? html`<b>${t('dues')}</b>${t('l1')}: «${s.t}» · ${t('l2')}: «${s.alt}»<br />${t('comprova')}
-                <div className="row wrap"><button type="button" className="btn pri" onClick=${() => fix(s.alt)}>${t('usar')} «${s.alt}»</button><button type="button" className="btn" onClick=${() => fix(s.t)}>${t('mantenir')} «${s.t}»</button></div>`
+                <div className="row wrap"><button type="button" className="btn pri" onClick=${() => fix(s.alt)}>${t('usar')} «${corto(s.alt)}»</button><button type="button" className="btn" onClick=${() => fix(s.t)}>${t('mantenir')} «${corto(s.t)}»</button></div>`
             : html`<b>${t(s.sub + '_bad')}</b>${t(s.sub + '_sug2')}
-                <div className="row wrap"><button type="button" className="btn pri" onClick=${() => fix(s.alt)}>${t('corregir')} ${s.alt}</button><button type="button" className="btn" onClick=${() => fix(s.t, true)}>${t('editar')}</button></div>`}
+                <div className="row wrap"><button type="button" className="btn pri" onClick=${() => fix(s.alt)}>${t('corregir')} ${corto(s.alt)}</button><button type="button" className="btn" onClick=${() => fix(s.t, true)}>${t('editar')}</button></div>`}
     </div>`;
 }
 function Modal() {
