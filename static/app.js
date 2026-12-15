@@ -1590,7 +1590,7 @@ function Revisio() {
             <div className="card rtxt">
                 <div className="tool"><b style=${{ color: 'var(--t)' }}>Text</b> · ${ed ? t('desat') : t('nomes_lect')}
                     ${done && p.quality !== 'bad' && html`<span className=${'chip ' + (p.diff ? (p.diff.some(x => x.diff) ? 'bad' : 'ok') : 'n')}>${p.diff ? `${t('dues_l')} · ${p.diff.filter(x => x.diff).length} ${t('difs')}` : t('una_l')}</span>`}
-                    <span className="sp"></span>${done ? `${t('contrast')} ${p.contrast ?? '—'}` : ''} · ${t('seg')}
+                    <span className="sp"></span>
                     ${done && html`<span className="zoom" role="group" aria-label=${t('zoom_ed_fit')}>
                         <button type="button" aria-label=${t('zoom_ed_out')} title=${t('zoom_ed_out')} onClick=${() => setZoomTxt(S.zoomTxt - 0.25)}>−</button>
                         <button type="button" className="pct" aria-label=${t('zoom_ed_fit')} title=${t('zoom_ed_fit')} onClick=${() => setZoomTxt(1)}>${Math.round(S.zoomTxt * 100)}%</button>
