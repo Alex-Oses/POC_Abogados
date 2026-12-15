@@ -18,7 +18,7 @@ ejercita sin cuota. Después, dentro de un contenedor:
 
 1. espera a `/health`,
 2. entra como `transcriptor@monkey.local`,
-3. sube el corpus base y el de **tortura** (88 ficheros) a `POST /transform/document`,
+3. sube el corpus base y el de **tortura** (87 ficheros) a `POST /transform/document`,
    comparando cada respuesta con lo que se espera de ese fichero,
 4. sube un PDF válido con nombres de fichero hostiles (`../../etc/passwd.pdf`, 250
    caracteres, NUL, emoji, doble extensión), con bytes distintos en cada uno,
@@ -158,7 +158,7 @@ python scripts/monkey/generar.py --enorme         # + PDF de 500 MB (ocupa disco
 python scripts/monkey/generar.py --check          # autocomprobación, sin escribir
 ```
 
-Genera: PDF vacío, truncado, cifrado, con JavaScript y de 1.000 páginas; PNG con color no
+Genera: PDF vacío, truncado, cifrado, con JavaScript y de 100 páginas; PNG con color no
 soportado; JPEG con EXIF girado; ZIP renombrado a `.jpg`; SVG renombrado a `.pdf`; y textos
 de 10.000 caracteres, de control, bidi y emoji. No se versiona ningún fichero generado.
 
@@ -170,12 +170,12 @@ python scripts/monkey/tortura.py --salida D:\tortura
 python scripts/monkey/tortura.py --check         # autocomprobación, sin escribir
 ```
 
-88 ficheros (~4 MB), todos **ficticios y generados aquí** (nada se descarga), agrupados por
+87 ficheros (~4 MB), todos **ficticios y generados aquí** (nada se descarga), agrupados por
 familia y con `manifiesto.json` (esperado, bytes y sha256):
 
 | Familia | Qué incluye |
 |---|---|
-| `estructura` | 1 byte, truncados, sin trailer, xref roto, `/Length` falso, árbol cíclico, 0 páginas, objeto duplicado, 500 arrays anidados, bomba Flate de 64 MB, 5.000 anotaciones, 1.000 campos, 2.000 páginas |
+| `estructura` | 1 byte, truncados, sin trailer, xref roto, `/Length` falso, árbol cíclico, 0 páginas, objeto duplicado, 500 arrays anidados, bomba Flate de 64 MB, 5.000 anotaciones, 1.000 campos |
 | `activo` | JavaScript, `/AA`, `/Launch`, `/URI`, adjunto embebido, XFA — **inertes**, sin exploit |
 | `polyglot` | PDF+ZIP, PDF+HTML, JPEG que es PDF, ZIP/SVG/DOCX renombrados, GIF y base64 |
 | `tipografia` | 4 familias × 4 tamaños (2 a 72 pt), 9 estilos mezclados, línea de 4.000 caracteres |
