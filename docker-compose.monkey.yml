@@ -133,6 +133,9 @@ services:
       MONKEY_EXAMPLES: ${MONKEY_EXAMPLES:-5}
       MONKEY_CHECKS: ${MONKEY_CHECKS:-not_a_server_error}
       MONKEY_ENORME: ${MONKEY_ENORME:-0}
+      MONKEY_ESPERA_OCR: ${MONKEY_ESPERA_OCR:-600}
+      MONKEY_UI: ${MONKEY_UI:-1}
+      HOME: /tmp                        # Chromium necesita un HOME escribible; el resto es de solo lectura
       MONKEY_COMMIT: ${MONKEY_COMMIT:-desconocido}
     volumes:
       - ./salida-monkey:/salida

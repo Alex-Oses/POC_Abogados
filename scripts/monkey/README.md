@@ -21,18 +21,66 @@ ejercita sin cuota. Después, dentro de un contenedor:
 3. sube el corpus base y el de **tortura** (88 ficheros) a `POST /transform/document`,
    comparando cada respuesta con lo que se espera de ese fichero,
 4. sube un PDF válido con nombres de fichero hostiles (`../../etc/passwd.pdf`, 250
-   caracteres, NUL, emoji, doble extensión),
-5. fuzzea la API con schemathesis,
-6. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
+   caracteres, NUL, emoji, doble extensión), con bytes distintos en cada uno,
+5. espera a que el OCR de cada documento llegue a su estado final (no basta el 202),
+6. comprueba los permisos de cada rol (sin sesión, transcriptor, revisor, admin → 401/403),
+7. pone a dos personas a la vez sobre lo mismo (ver tabla de abajo),
+8. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, subida por `#pdfFile`,
+   revisión, anonimización con una línea de 4.000 caracteres y dos pestañas pulsando lo mismo,
+9. fuzzea la API con schemathesis,
+10. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
+
+Cada hallazgo medio o grave de la interfaz deja además un **PNG** en la misma carpeta, y la
+prueba de los dos revisores deja **traza** de Playwright si falla
+(`playwright show-trace ui-traza-dos-a-la-vez-1.zip`). Las capturas se enlazan desde la tabla
+del informe.
+
+### Dos a la vez
+
+Todas se lanzan en hilos distintos y se valoran por lo que **queda** en la base, no solo por
+el código de respuesta:
+
+| Carrera | Qué se espera |
+|---|---|
+| Subir el mismo fichero dos veces | uno entra (202) y el otro se marca duplicado (409) |
+| Subir dos ficheros distintos con el mismo nombre | dos documentos, ninguno descartado |
+| Cancelar el OCR dos veces | como mucho una cancelación gana |
+| Reintentar el OCR dos veces | solo uno vuelve a la cola |
+| Borrar el mismo documento dos veces | 204 y 404; después, el detalle da 404 |
+| Borrar mientras otro edita la misma página | 404/409 para el que llega tarde, nunca 500 |
+| Editar y validar la misma página | las dos entran y el texto final es una de las dos, no una mezcla |
+| Releer la misma página dos veces | las dos responden; una sola versión nueva |
+| Exportar el mismo documento dos veces | dos PDF válidos e idénticos (el export es determinista) |
+| Exportar mientras otro edita | el PDF sale entero (`%PDF`) y la edición entra |
+| Anonimizar el mismo documento dos veces | una sola versión anonimizada |
+| Abrir la revisión dos veces | una sola revisión abierta |
+| Tomar (`claim`) la revisión dos veces | solo uno se la queda |
+| Asignar la revisión dos veces | las dos responden y la revisión queda con un solo dueño |
+| Cerrar con la misma marca `If-Match` | un solo cierre entra; el otro da 409 |
+| Reabrir dos veces | un 201, una versión y una revisión |
+| Tomar y asignar la revisión nueva a la vez | un solo dueño |
+| Decidir la misma anotación dos veces | una decisión final, no una mezcla |
+| Decidir y borrar la misma anotación | el segundo se la encuentra cerrada o borrada |
+| Borrar la misma anotación dos veces | 204 y 404 |
+| Aprobar mientras otro añade una anotación | uno de los dos gana; nunca queda aprobado con pendientes (A-09) |
+| Cambiar la misma clave de configuración | valor final = uno de los dos, no una mezcla |
+| Cerrar la misma sesión dos veces | 204 y 401 |
+| Preguntar a la IA dos veces | dos respuestas enteras, cada una en su sesión |
+| Comprobar justicia gratuita dos veces | las dos terminan y coinciden |
+
+Que ganen los dos donde solo puede ganar uno (dos revisiones abiertas, dos cierres, dos
+versiones o dos documentos idénticos) es grave: la base queda en un estado que la app no sabe
+pintar.
 
 Al terminar borra los contenedores y volúmenes de `icat-monkey`; la app real y su base de
 datos no se tocan. Devuelve código 1 si hay algún 5xx, una subida sin respuesta o si el fuzz
 no llega a arrancar.
 
 Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis), `MONKEY_CHECKS=all` (chequeos
-estrictos, más ruidosos) y `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube
-`MAX_UPLOAD_MB` a 550 **solo ahí**). Requiere Docker en marcha; la primera vez construye la
-imagen de la app (la reutiliza si ya está).
+estrictos, más ruidosos), `MONKEY_ESPERA_OCR=600` (segundos por documento), `MONKEY_UI=0`
+(sin navegador) y `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube
+`MAX_UPLOAD_MB` a 550 **solo ahí**). Requiere Docker en marcha; la primera vez construye las
+imágenes (las reutiliza si ya están).
 
 ### Ver la web y convivir con la app real
 
@@ -97,9 +145,9 @@ pip install -r scripts/monkey/requirements.txt
 | 1. Contratos de API | `schemathesis run http://127.0.0.1:8010/openapi.json --checks all` |
 | 2. Subida y 3. OCR/texto | `generar.py` + `tortura.py` |
 | 4. Editor y 5. Exportación | a mano + `sesion.py` para el informe |
-| 6. Auth y permisos | a mano (no fuerces el login: `limitar_login` bloquea la cuenta) |
-| 7. Concurrencia | dos pestañas o dos `curl` en paralelo |
-| 8. Frontend | Playwright (`page.route()` para simular red caída, zoom 400 %, dobles clics) |
+| 6. Auth y permisos | `run.py` (`roles`) |
+| 7. Concurrencia | `run.py` (`carreras`) y dos pestañas |
+| 8. Frontend | `run.py` + `ui.py`: Chromium sin pantalla, captura y traza del fallo (a mano queda el zoom 400 %, la red caída con `page.route()` y `axe-core`) |
 
 ## Corpus base
 
@@ -163,5 +211,5 @@ Entre capas, revisa la coherencia de la base de datos con
 ## Pendiente en próximos PRs
 
 Suites de anonimización (matriz de los 6 modos y comprobador de fugas), de justicia gratuita
-(detección, edición manual, caché y envío) y monkey de interfaz con Playwright de 30 min
-(inventario de elementos, clics aleatorios con semilla, cobertura y `axe-core`).
+(detección, edición manual, caché y envío) y el resto del monkey de interfaz: inventario de
+elementos, clics aleatorios con semilla, zoom 400 %, red caída y `axe-core`.

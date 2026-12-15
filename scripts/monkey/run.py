@@ -3,45 +3,94 @@
 Se lanza solo dentro del contenedor `monkey` (ver docker-compose.monkey.yml):
 
 - espera a `/health`;
-- entra como transcriptor;
-- sube el corpus base y el corpus de tortura a `POST /transform/document`, comparando cada
-  respuesta con lo que se espera de ese fichero;
-- sube un PDF válido con nombres de fichero hostiles;
+- entra como transcriptor y sube el corpus base y el de tortura a `POST /transform/document`,
+  comparando cada respuesta con lo esperado y esperando a que el OCR termine;
+- sube un PDF válido con nombres de fichero hostiles, con bytes distintos en cada uno;
+- comprueba los permisos de cada rol (sin sesión, transcriptor, revisor, admin);
+- pone a dos personas a la vez sobre lo mismo: subir el mismo fichero, cancelar y reintentar
+  el OCR, editar, releer y exportar la misma página, anonimizar, abrir/tomar/asignar/cerrar y
+  reabrir la misma revisión, decidir y borrar la misma anotación, cambiar la misma
+  configuración, cerrar la misma sesión, dos preguntas a la IA y dos justicias gratuitas;
+- recorre la interfaz con Chromium sin pantalla (ui.py): subida, revisión, anonimización con
+  una línea de 4.000 caracteres y dos pestañas pulsando la misma entidad;
 - fuzzea la API con schemathesis;
 - deja informe Markdown + JSON en `/salida`.
 
-Gravedad: 5xx, caída de conexión o reinicio del contenedor son graves; un resultado distinto
-del esperado (acepta/rechaza) es medio. Devuelve 1 si hay algún grave o el fuzz no arranca.
+Gravedad: 5xx, caída de conexión o error de JavaScript son graves; un resultado distinto del
+esperado (acepta/rechaza/permiso) es medio, salvo las carreras que dejan la base en un estado
+imposible (dos revisiones abiertas, dos cierres o dos versiones), que también son graves.
+Devuelve 1 si hay algún grave o el fuzz no arranca.
 
 Ajustes por entorno: MONKEY_EXAMPLES (ejemplos de schemathesis), MONKEY_CHECKS,
+MONKEY_ESPERA_OCR (segundos de espera por documento, 600), MONKEY_UI=0 (sin navegador),
 MONKEY_ENORME=1 (añade el PDF de 500 MB; el perfil de mono sube MAX_UPLOAD_MB).
 """
 
+import hashlib
 import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
 
 import httpx
 import tortura
+import ui
 from generar import ESPERADO as ESPERADO_BASE
-from generar import corpus, enorme, pdf
+from generar import corpus, enorme, pdf, pdf_linea_larga, pdf_marca
 
 BASE = os.environ.get("MONKEY_BASE", "http://app:8000")
 SALIDA = Path(os.environ.get("MONKEY_SALIDA", "/salida"))
 EMAIL = os.environ.get("MONKEY_EMAIL", "transcriptor@monkey.local")
+DOMINIO = EMAIL.rsplit("@", 1)[-1]
 CLAVE = os.environ.get("ADMIN_PASSWORD", "monkey-ficticio")
 EJEMPLOS = os.environ.get("MONKEY_EXAMPLES", "5")
 CHECKS = os.environ.get("MONKEY_CHECKS", "not_a_server_error")
+ESPERA_OCR = int(os.environ.get("MONKEY_ESPERA_OCR", "600"))
 CORPUS = Path("/tmp/corpus")
 NOMBRES = ["../../etc/passwd.pdf", "../storage/fuera.pdf", "a.pdf\x00.jpg",
            "x" * 250 + ".pdf", "solicitud-ñ-漢字.pdf", "doble.pdf.exe",
            "con espacio y (parentesis).pdf"]
 
-GRAVEDAD = {"grave": 0, "medio": 0, "ok": 0}
+FILAS: list[dict] = []
+
+
+def clasificar(esperado: str, codigo: int | None) -> str:
+    """5xx o sin respuesta es grave; no cumplir lo esperado es medio."""
+    if codigo is None or codigo >= 500:
+        return "grave"
+    if esperado == "cualquiera":
+        return "ok"
+    if esperado == "acepta" and 200 <= codigo < 300:
+        return "ok"
+    if esperado == "rechaza" and 400 <= codigo < 500:
+        return "ok"
+    return "medio"
+
+
+def anotar(seccion: str, nombre: str, esperado: str, codigo: int | None,
+           nota: str = "", extra: dict | None = None, gravedad: str | None = None) -> dict:
+    fila = {"seccion": seccion, "ruta": nombre, "fichero": Path(nombre).name,
+            "esperado": esperado, "http": codigo,
+            "gravedad": gravedad or clasificar(esperado, codigo),
+            "nota": nota[:300], **(extra or {})}
+    FILAS.append(fila)
+    print(f"  {seccion:<9} {Path(nombre).name[:52]:<52} {codigo or 'ERROR':>5} {fila['gravedad']}")
+    return fila
+
+
+URL = f"{BASE}/api/v1"
+CABECERAS: dict[str, dict] = {}
+
+
+def cabeceras_de(cliente: httpx.Client, cuenta: str) -> dict:
+    """Un token por cuenta: cada login cuesta un bcrypt y el tope por IP es de 10."""
+    if cuenta not in CABECERAS:
+        CABECERAS[cuenta] = entrar_como(cliente, f"{cuenta}@{DOMINIO}")
+    return CABECERAS[cuenta]
 
 
 def esperar(cliente: httpx.Client, segundos: int = 300) -> None:
@@ -56,62 +105,587 @@ def esperar(cliente: httpx.Client, segundos: int = 300) -> None:
     raise SystemExit(f"La app no responde en {BASE}/health tras {segundos} s")
 
 
-def entrar(cliente: httpx.Client) -> dict:
+def entrar_como(cliente: httpx.Client, email: str) -> dict:
     for _ in range(40):  # la app siembra las cuentas al arrancar; puede tardar
-        r = cliente.post(f"{BASE}/api/v1/user/login", json={"email": EMAIL, "password": CLAVE})
+        r = cliente.post(f"{BASE}/api/v1/user/login", json={"email": email, "password": CLAVE})
         if r.status_code == 200:
             return {"Authorization": f"Bearer {r.json()['access_token']}"}
         time.sleep(2)
-    raise SystemExit(f"No se pudo entrar como {EMAIL}: {r.status_code} {r.text[:200]}")
+    raise SystemExit(f"No se pudo entrar como {email}: {r.status_code} {r.text[:200]}")
 
 
-def clasificar(esperado: str, codigo: int | None) -> str:
-    """5xx o sin respuesta es grave; no cumplir lo esperado es medio."""
-    if codigo is None or codigo >= 500:
-        return "grave"
-    if esperado == "cualquiera":
-        return "ok"
-    if esperado == "acepta" and codigo == 202:
-        return "ok"
-    if esperado == "rechaza" and 400 <= codigo < 500:
-        return "ok"
-    return "medio"
+def esperar_ocr(cliente: httpx.Client, cabeceras: dict, doc_id: str) -> str:
+    """Un 202 solo dice que el documento se encoló: se espera al estado final."""
+    fin = time.time() + ESPERA_OCR
+    estado = "desconocido"
+    while time.time() < fin:
+        try:
+            r = cliente.get(f"{BASE}/api/v1/documents/{doc_id}", headers=cabeceras, timeout=30)
+            if r.status_code == 200:
+                estado = r.json().get("estado", estado)
+                if estado not in ("pendiente", "ocr_procesando"):
+                    return estado
+        except httpx.HTTPError:
+            pass
+        time.sleep(2)
+    return f"sin terminar ({estado})"
 
 
 def subir(cliente: httpx.Client, cabeceras: dict, nombre: str, datos: bytes,
-          esperado: str = "cualquiera") -> dict:
-    nota = ""
+          esperado: str = "cualquiera") -> tuple[dict, str | None]:
+    """Sube un fichero con OCR en doble lectura (el modo por defecto de la app)."""
+    nota, doc_id = "", None
     try:
         r = cliente.post(f"{BASE}/api/v1/transform/document", headers=cabeceras,
                          files={"file": (nombre, datos, "application/octet-stream")},
-                         data={"modo": "simple"}, timeout=180)
+                         data={"modo": "doble"}, timeout=180)
         codigo, nota = r.status_code, r.text[:160]
+        if codigo == 202:
+            doc_id = r.json().get("id")
     except httpx.HTTPError as e:  # red, timeout o conexión cortada: también es hallazgo
         codigo, nota = None, f"{type(e).__name__}: {e}"
-    nivel = clasificar(esperado, codigo)
-    GRAVEDAD[nivel] += 1
-    print(f"  {nombre[:60]:<60} {codigo or 'ERROR':>5} {nivel}")
-    return {"fichero": nombre, "bytes": len(datos), "esperado": esperado,
-            "http": codigo, "gravedad": nivel, "nota": nota}
+    fila = anotar("subidas", nombre, esperado, codigo, nota,
+                  {"bytes": len(datos), "doc_id": doc_id})
+    return fila, doc_id
 
 
 def subir_corpus(cliente: httpx.Client, cabeceras: dict, partes: dict[str, bytes],
-                 esperado: dict[str, str], seccion: str) -> list[dict]:
-    filas = []
+                 esperado: dict[str, str], seccion: str) -> None:
+    """`esperado` va por ruta completa (el manifiesto de tortura usa `familia/fichero`)."""
     for ruta, datos in partes.items():
-        nombre = Path(ruta).name
-        fila = subir(cliente, cabeceras, nombre, datos, esperado.get(nombre, "cualquiera"))
-        fila["seccion"] = seccion
-        fila["ruta"] = ruta
-        filas.append(fila)
-    return filas
+        fila, doc_id = subir(cliente, cabeceras, Path(ruta).name, datos,
+                             esperado.get(ruta, esperado.get(Path(ruta).name, "cualquiera")))
+        fila["seccion"], fila["ruta"] = seccion, ruta
+        if doc_id:
+            estado = esperar_ocr(cliente, cabeceras, doc_id)
+            fila["ocr"] = estado
+            if estado.startswith("sin terminar"):
+                anotar(seccion, ruta, "acepta", None, estado).update(
+                    {"gravedad": "medio", "http": "-", "ocr": estado})
+
+
+def preparar_documento_interfaz(cliente: httpx.Client, cabeceras: dict, nombre: str,
+                                datos: bytes) -> str | None:
+    """Sube, espera al OCR y anonimiza el documento que luego se recorre en el navegador."""
+    fila, doc_id = subir(cliente, cabeceras, nombre, datos, "acepta")
+    fila["seccion"], fila["ruta"] = "ui", f"interfaz/{nombre}"
+    if not doc_id:
+        return None
+    if not esperar_ocr(cliente, cabeceras, doc_id).startswith("ocr_completado"):
+        anotar("ui", f"interfaz/{nombre}", "acepta", None,
+               "no llegó a OCR completado").update({"gravedad": "medio", "http": "-"})
+        return None
+    r = cliente.post(f"{BASE}/api/v1/documents/{doc_id}/anonymize", headers=cabeceras,
+                     json={"modo": "censurar"}, timeout=180)
+    if r.status_code >= 300:
+        anotar("ui", f"interfaz/{nombre} (anonimizar)", "acepta", r.status_code, r.text[:160])
+        return None
+    return doc_id
+
+
+def _bloque_y_categoria(cliente: httpx.Client, cabeceras: dict,
+                        doc_id: str) -> tuple[str | None, str | None, int]:
+    """Id del primer bloque y de una categoría activa: lo mínimo para crear una anotación."""
+    try:
+        paginas = cliente.get(f"{URL}/documents/{doc_id}/pages", headers=cabeceras).json()
+        cats = cliente.get(f"{URL}/categories?activa=true", headers=cabeceras).json()
+    except (httpx.HTTPError, ValueError):
+        return None, None, 0
+    bloques = [b for p in paginas.get("items", [])
+               for b in (p.get("bloques") or []) if b.get("id")]
+    if not bloques or not cats.get("items"):
+        return None, None, 0
+    return bloques[0]["id"], cats["items"][0]["id"], len(bloques[0].get("texto") or "")
+
+
+def _nueva_anotacion(cliente: httpx.Client, cabeceras: dict, doc_id: str,
+                     largo: int | None = None):
+    """Crea una anotación manual; `largo` recorta el tramo (4.000 para la prueba de interfaz)."""
+    bloque, categoria, texto = _bloque_y_categoria(cliente, cabeceras, doc_id)
+    if not bloque or not texto:
+        return None
+    return cliente.post(f"{URL}/documents/{doc_id}/annotations", headers=cabeceras,
+                        json={"bloque_id": bloque, "categoria_id": categoria,
+                              "inicio_offset": 0, "fin_offset": min(largo or texto, texto),
+                              "accion_aplicada": "censurar"})
+
+
+def preparar_anotacion_larga(cliente: httpx.Client, doc_id: str) -> None:
+    """Marca a mano toda la línea sin espacios: la interfaz debe poder pintarla y pulsarla."""
+    try:
+        r = _nueva_anotacion(cliente, cabeceras_de(cliente, "trabajador1"), doc_id, 4000)
+    except httpx.HTTPError as e:
+        r = None
+        nota = f"{type(e).__name__}: {e}"
+    else:
+        nota = r.text[:160] if r else "sin bloque o sin categorías"
+    anotar("ui", "anotación manual de 4.000 caracteres",
+           "acepta" if r else "cualquiera", getattr(r, "status_code", None), nota,
+           gravedad=None if r and r.status_code < 300 else "medio")
+
+
+def comprobar_roles(cliente: httpx.Client, doc_id: str | None) -> None:
+    """Cada rol solo puede lo suyo: 403 con mensaje, nunca 500 ni acceso de más."""
+    if not doc_id:
+        return
+    casos = [
+        ("sin_sesion", None, "GET", "/reviews", None, "rechaza"),
+        ("transcriptor", "transcriptor", "GET", "/reviews", None, "rechaza"),
+        ("transcriptor", "transcriptor", "POST", f"/documents/{doc_id}/reviews", None, "rechaza"),
+        ("transcriptor", "transcriptor", "GET", f"/documents/{doc_id}/annotations", None, "rechaza"),
+        ("revisor", "revisor", "GET", "/reviews", None, "acepta"),
+        ("revisor", "revisor", "GET", "/admin/users", None, "rechaza"),
+        ("admin", "admin", "GET", "/admin/users", None, "acepta"),
+        ("admin", "admin", "GET", "/reviews", None, "acepta"),
+    ]
+    for usuario, cuenta, metodo, ruta, cuerpo, esperado in casos:
+        cabeceras = {} if cuenta is None else cabeceras_de(cliente, cuenta)
+        try:
+            codigo = cliente.request(metodo, URL + ruta, headers=cabeceras,
+                                     json=cuerpo, timeout=60).status_code
+        except httpx.HTTPError:
+            codigo = None
+        anotar("roles", f"{usuario} {metodo} {ruta}", esperado, codigo)
+
+
+def a_la_vez(llamadas: list):
+    """Lanza las llamadas en hilos distintos para que choquen de verdad."""
+    salida: list = [None] * len(llamadas)
+
+    def corre(i, f):
+        try:
+            salida[i] = f()
+        except httpx.HTTPError as e:
+            salida[i] = e
+
+    hilos = [threading.Thread(target=corre, args=(i, f)) for i, f in enumerate(llamadas)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    return salida
+
+
+def _codigos(respuestas) -> list[int | None]:
+    return [None if isinstance(r, Exception) else r.status_code for r in respuestas]
+
+
+def _carrera(nombre: str, llamadas: list, bien=None, nota_ok: str = "", nota_mal: str = "",
+             peor: str = "medio") -> list:
+    """Lanza las llamadas a la vez y deja una fila.
+
+    5xx o conexión cortada es siempre grave. Si no, manda `bien(codigos, respuestas)`; fallar
+    esa comprobación deja la fila en `peor` (grave solo si la base queda en un estado imposible).
+    """
+    respuestas = a_la_vez(llamadas)
+    codigos = _codigos(respuestas)
+    detalle = f"códigos {codigos}"
+    if None in codigos or any(c >= 500 for c in codigos):
+        gravedad, nota = "grave", f"{detalle} · 5xx o conexión cortada"
+    elif bien and not bien(codigos, respuestas):
+        gravedad, nota = peor, f"{detalle} · {nota_mal}"
+    else:
+        gravedad, nota = "ok", detalle + (f" · {nota_ok}" if nota_ok else "")
+    anotar("carreras", nombre, "cualquiera", codigos[0], nota, gravedad=gravedad)
+    return respuestas
+
+
+def _detalle_doc(cliente: httpx.Client, cabeceras: dict, doc_id: str) -> dict:
+    r = cliente.get(f"{URL}/documents/{doc_id}", headers=cabeceras)
+    return r.json() if r.status_code == 200 else {}
+
+
+def _revisiones(cliente: httpx.Client, cabeceras: dict) -> list[dict]:
+    r = cliente.get(f"{URL}/reviews?limit=100", headers=cabeceras)
+    return r.json().get("items", []) if r.status_code == 200 else []
+
+
+def _revision_de(cliente: httpx.Client, cabeceras: dict, doc_id: str) -> dict:
+    """La revisión más reciente de ese documento (la lista viene de la más antigua)."""
+    return next((r for r in reversed(_revisiones(cliente, cabeceras))
+                 if str(r.get("documento_id")) == doc_id), {})
+
+
+def _versiones(cliente: httpx.Client, cabeceras: dict, doc_id: str) -> int:
+    r = cliente.get(f"{URL}/documents/{doc_id}/versions", headers=cabeceras)
+    return len(r.json().get("items", [])) if r.status_code == 200 else -1
+
+
+def _anotaciones(cliente: httpx.Client, cabeceras: dict, doc_id: str) -> list[dict]:
+    r = cliente.get(f"{URL}/documents/{doc_id}/annotations", headers=cabeceras)
+    return r.json().get("items", []) if r.status_code == 200 else []
+
+
+def _id_usuario(cliente: httpx.Client, cabeceras: dict) -> str | None:
+    r = cliente.get(f"{URL}/user/me", headers=cabeceras)
+    return r.json().get("id") if r.status_code == 200 else None
+
+
+def _mismos_pdf(respuestas) -> bool:
+    """Las dos exportaciones devuelven un PDF entero y byte a byte igual."""
+    cuerpos = [r.content for r in respuestas
+               if not isinstance(r, Exception) and r.status_code == 200]
+    return (len(cuerpos) == 2 and all(c.startswith(b"%PDF") for c in cuerpos)
+            and hashlib.sha256(cuerpos[0]).digest() == hashlib.sha256(cuerpos[1]).digest())
+
+
+def _documento(cliente: httpx.Client, cabeceras: dict, nombre: str, datos: bytes) -> str | None:
+    """Sube un documento del test de carreras y espera al OCR; deja la fila de la subida."""
+    fila, doc = subir(cliente, cabeceras, nombre, datos, "acepta")
+    fila["seccion"], fila["ruta"] = "carreras", f"carreras/{nombre}"
+    if not doc:
+        return None
+    estado = esperar_ocr(cliente, cabeceras, doc)
+    fila["ocr"] = estado
+    if estado.startswith("ocr_completado"):
+        return doc
+    anotar("carreras", f"carreras/{nombre}", "acepta", None,
+           f"no llegó a OCR completado: {estado}", gravedad="medio").update({"http": "-"})
+    return None
+
+
+def carreras_subidas(cliente: httpx.Client, cabeceras: dict) -> None:
+    """El mismo fichero dos veces y el mismo nombre con otro contenido, a la vez."""
+    def sube(nombre: str, datos: bytes):
+        return cliente.post(f"{URL}/transform/document", headers=cabeceras,
+                            data={"modo": "doble"}, timeout=180,
+                            files={"file": (nombre, datos, "application/pdf")})
+
+    igual = pdf_marca("duplicado a la vez")
+    _carrera("dos suben el mismo fichero a la vez",
+             [lambda: sube("duplicado.pdf", igual), lambda: sube("duplicado.pdf", igual)],
+             bien=lambda c, r: sorted(c) == [202, 409],
+             nota_ok="uno entra y el otro se marca duplicado",
+             nota_mal="dos documentos para el mismo fichero, o ninguno entra")
+    _carrera("dos suben el mismo nombre a la vez",
+             [lambda: sube("mismo_nombre.pdf", pdf_marca("contenido A")),
+              lambda: sube("mismo_nombre.pdf", pdf_marca("contenido B"))],
+             bien=lambda c, r: c == [202, 202],
+             nota_mal="contenido distinto y aun así se descarta como duplicado")
+
+
+def carreras_ocr(cliente: httpx.Client, cabeceras: dict) -> None:
+    """Cancelar, reintentar y borrar mientras el OCR de la app va por detrás."""
+    doc = _documento(cliente, cabeceras, "ocr_en_carrera.pdf", pdf_marca("ocr en carrera"))
+    if doc:
+        cancelar = f"{URL}/documents/{doc}/cancel"
+        _carrera("dos cancelan el OCR a la vez",
+                 [lambda: cliente.post(cancelar, headers=cabeceras)] * 2,
+                 bien=lambda c, r: all(x in (200, 409) for x in c) and c.count(200) <= 1,
+                 nota_ok="como mucho una cancelación gana",
+                 nota_mal="las dos cancelaciones dan por cancelado el OCR")
+        reintentar = f"{URL}/documents/{doc}/retry"
+        _carrera("dos reintentan el OCR a la vez",
+                 [lambda: cliente.post(reintentar, headers=cabeceras)] * 2,
+                 bien=lambda c, r: all(x in (200, 202, 409) for x in c) and 409 in c,
+                 nota_ok="solo uno vuelve a la cola",
+                 nota_mal="los dos reintentos encolan el mismo documento")
+        _carrera("dos borran el mismo documento a la vez",
+                 [lambda: cliente.delete(f"{URL}/documents/{doc}", headers=cabeceras)] * 2,
+                 bien=lambda c, r: all(x in (204, 404) for x in c) and 204 in c,
+                 nota_mal="no lo borra ninguno")
+        resto = cliente.get(f"{URL}/documents/{doc}", headers=cabeceras)
+        anotar("carreras", "el documento sigue vivo tras dos borrados", "rechaza",
+               resto.status_code, "después de borrar, el detalle debe dar 404")
+
+    otro = _documento(cliente, cabeceras, "borrar_mientras_editan.pdf",
+                      pdf_marca("borrado y edición"))
+    if otro:
+        _carrera("borran mientras otro edita la misma página",
+                 [lambda: cliente.delete(f"{URL}/documents/{otro}", headers=cabeceras),
+                  lambda: cliente.patch(f"{URL}/documents/{otro}/pages/1", headers=cabeceras,
+                                        json={"texto": "edición mientras borran", "validada": True})],
+                 bien=lambda c, r: all(x in (204, 404, 409) for x in c) and 204 in c,
+                 nota_ok="el que llega segundo se lleva 404 o 409",
+                 nota_mal="el borrado o la edición se quedan sin respuesta válida")
+
+
+def carreras_edicion(cliente: httpx.Client, cabeceras: dict) -> None:
+    """Editar, releer y exportar la misma transcripción a la vez."""
+    doc = _documento(cliente, cabeceras, "edicion_a_la_vez.pdf", pdf_marca("edición a la vez"))
+    if not doc:
+        return
+    revisor = cabeceras_de(cliente, "revisor")
+    pagina = f"{URL}/documents/{doc}/pages/1"
+
+    _carrera("dos editan y validan la misma página",
+             [lambda: cliente.patch(pagina, headers=cabeceras,
+                                    json={"texto": "edición de la persona 1", "validada": True}),
+              lambda: cliente.patch(pagina, headers=cabeceras,
+                                    json={"texto": "edición de la persona 2", "validada": True})],
+             bien=lambda c, r: c == [204, 204],
+             nota_mal="alguna de las dos ediciones se pierde")
+    paginas = cliente.get(f"{URL}/documents/{doc}/pages", headers=cabeceras)
+    items = paginas.json().get("items", []) if paginas.status_code == 200 else []
+    texto = next((p.get("texto") for p in items if p.get("numero") == 1), None)
+    if texto not in ("edición de la persona 1", "edición de la persona 2"):
+        anotar("carreras", "la página queda a medias de las dos ediciones", "acepta", 200,
+               f"texto final: {str(texto)[:80]}", gravedad="medio")
+
+    antes = _versiones(cliente, revisor, doc)
+    _carrera("dos releen la misma página a la vez",
+             [lambda: cliente.post(f"{pagina}/ocr", headers=cabeceras, data={"modo": "doble"},
+                                   timeout=180)] * 2,
+             bien=lambda c, r: all(x in (200, 202) for x in c),
+             nota_mal="la relectura falla o se queda colgada")
+    nuevas = _versiones(cliente, revisor, doc) - antes
+    if antes >= 0 and nuevas > 1:
+        anotar("carreras", "dos relecturas de la misma página", "acepta", 202,
+               f"{nuevas} versiones nuevas para una sola página", gravedad="medio")
+
+    export = f"{URL}/documents/{doc}/export/transcrito"
+    _carrera("dos exportan el mismo documento a la vez",
+             [lambda: cliente.post(export, headers=cabeceras, timeout=180)] * 2,
+             bien=lambda c, r: c == [200, 200] and _mismos_pdf(r),
+             nota_ok="los dos PDF son idénticos",
+             nota_mal="uno de los PDF falla o no coinciden")
+    _carrera("exportan mientras otro edita la página",
+             [lambda: cliente.post(export, headers=cabeceras, timeout=180),
+              lambda: cliente.patch(pagina, headers=cabeceras,
+                                    json={"texto": "edición durante el export", "validada": True})],
+             bien=lambda c, r: c[0] == 200 and c[1] == 204 and r[0].content.startswith(b"%PDF"),
+             nota_ok="el PDF sale entero aunque el texto cambie a la vez",
+             nota_mal="el PDF o la edición fallan")
+
+
+def carreras_revision(cliente: httpx.Client, cabeceras: dict) -> None:
+    """Dos revisores sobre la misma revisión: anonimizar, abrir, tomar, asignar, cerrar, reabrir."""
+    doc = _documento(cliente, cabeceras, "dos_revisores.pdf", pdf_marca("dos revisores"))
+    if not doc:
+        return
+    r1 = cabeceras_de(cliente, "trabajador1")
+    r2 = cabeceras_de(cliente, "trabajador2")
+    id1, id2 = _id_usuario(cliente, r1), _id_usuario(cliente, r2)
+
+    antes = _versiones(cliente, r1, doc)
+    _carrera("dos anonimizan el mismo documento a la vez",
+             [lambda: cliente.post(f"{URL}/documents/{doc}/anonymize", headers=cabeceras,
+                                   json={"modo": "censurar"}, timeout=180)] * 2,
+             bien=lambda c, r: c.count(201) == 1,
+             nota_ok="una sola versión anonimizada",
+             nota_mal="dos versiones anonimizadas, o ninguna")
+    nuevas = _versiones(cliente, r1, doc) - antes
+    if nuevas > 1:
+        FILAS[-1]["gravedad"] = "grave"
+        FILAS[-1]["nota"] = f"{FILAS[-1]['nota']} · {nuevas} versiones nuevas"
+    if nuevas < 1:
+        return
+
+    export = f"{URL}/documents/{doc}/export"
+    _carrera("dos exportan el PDF anonimizado a la vez",
+             [lambda: cliente.post(export, headers=cabeceras, timeout=180)] * 2,
+             bien=lambda c, r: c == [200, 200] and _mismos_pdf(r),
+             nota_ok="los dos PDF son idénticos",
+             nota_mal="uno de los PDF falla o no coinciden")
+
+    abrir = f"{URL}/documents/{doc}/reviews"
+    abiertas = _carrera("dos abren la revisión a la vez",
+                        [lambda: cliente.post(abrir, headers=r1),
+                         lambda: cliente.post(abrir, headers=r2)],
+                        bien=lambda c, r: c.count(201) == 1,
+                        nota_ok="una sola revisión abierta",
+                        nota_mal="dos revisiones abiertas para el mismo documento", peor="grave")
+    rev = next((r.json().get("id") for r in abiertas
+                if not isinstance(r, Exception) and r.status_code == 201), None)
+    if not rev:
+        anotar("carreras", "sin revisión para las carreras", "acepta", None,
+               "no se pudo abrir la revisión", gravedad="medio").update({"http": "-"})
+        return
+
+    tomar = f"{URL}/reviews/{rev}/claim"
+    _carrera("dos toman la revisión a la vez",
+             [lambda: cliente.post(tomar, headers=r1), lambda: cliente.post(tomar, headers=r2)],
+             bien=lambda c, r: c.count(200) == 1,
+             nota_ok="solo uno se la queda",
+             nota_mal="los dos se quedan la revisión", peor="grave")
+
+    asignar = f"{URL}/reviews/{rev}/assign"
+    _carrera("dos asignan la revisión a la vez",
+             [lambda: cliente.patch(asignar, headers=r1,
+                                    json={"asignado_a": id1, "comentario": "carrera 1"}),
+              lambda: cliente.patch(asignar, headers=r2,
+                                    json={"asignado_a": id2, "comentario": "carrera 2"})],
+             bien=lambda c, r: c == [200, 200],
+             nota_mal="una de las dos asignaciones falla")
+    actual = _revision_de(cliente, r1, doc)
+    if actual.get("asignado_a") not in (id1, id2) or actual.get("estado") != "en_proceso":
+        anotar("carreras", "la revisión queda sin dueño tras asignarla", "acepta", 200,
+               f"estado {actual.get('estado')} · asignado {actual.get('asignado_a')}",
+               gravedad="medio")
+
+    if actual.get("estado") == "en_proceso" and actual.get("actualizado_en"):
+        marca = {"If-Match": actual["actualizado_en"]}
+        cuerpo = {"estado": "rechazado_con_cambios", "comentario_general": "carrera"}
+        _carrera("dos cierran la revisión con la misma marca",
+                 [lambda: cliente.patch(f"{URL}/reviews/{rev}", headers={**r1, **marca},
+                                        json=cuerpo),
+                  lambda: cliente.patch(f"{URL}/reviews/{rev}", headers={**r2, **marca},
+                                        json=cuerpo)],
+                 bien=lambda c, r: c.count(200) == 1,
+                 nota_ok="If-Match deja pasar un solo cierre",
+                 nota_mal="dos cierres con la misma marca, o ninguno", peor="grave")
+
+    estado_doc = _detalle_doc(cliente, r1, doc).get("estado")
+    if estado_doc in ("rechazado", "aprobado"):
+        reabrir = f"{URL}/documents/{doc}/reopen"
+        antes = _versiones(cliente, r1, doc)
+        _carrera("dos reabren el mismo documento a la vez",
+                 [lambda: cliente.post(reabrir, headers=r1, json={"comentario": "carrera"}),
+                  lambda: cliente.post(reabrir, headers=r2, json={"comentario": "carrera"})],
+                 bien=lambda c, r: c.count(201) == 1,
+                 nota_ok="una sola versión y una sola revisión",
+                 nota_mal="dos versiones y dos revisiones para una reapertura", peor="grave")
+        if _versiones(cliente, r1, doc) - antes > 1:
+            FILAS[-1]["gravedad"] = "grave"
+            FILAS[-1]["nota"] = f"{FILAS[-1]['nota']} · dos versiones anonimizadas nuevas"
+        nueva = _revision_de(cliente, r1, doc)
+        if nueva.get("id"):
+            _carrera("toman y asignan la revisión nueva a la vez",
+                     [lambda: cliente.post(f"{URL}/reviews/{nueva['id']}/claim", headers=r1),
+                      lambda: cliente.patch(f"{URL}/reviews/{nueva['id']}/assign", headers=r2,
+                                            json={"asignado_a": id2, "comentario": "carrera"})],
+                     bien=lambda c, r: all(x in (200, 409) for x in c) and 200 in c,
+                     nota_ok="la revisión nueva queda con un solo dueño",
+                     nota_mal="la revisión nueva queda sin dueño")
+    else:
+        anotar("carreras", "dos reabren el mismo documento a la vez", "cualquiera", None,
+               f"no aplica: el documento quedó en {estado_doc}", gravedad="ok").update({"http": "-"})
+
+
+def carreras_anotaciones(cliente: httpx.Client, cabeceras: dict) -> None:
+    """Dos revisores decidiendo y borrando la misma anotación."""
+    doc = _documento(cliente, cabeceras, "anotaciones_a_la_vez.pdf", pdf_marca("anotaciones"))
+    if not doc:
+        return
+    revisor = cabeceras_de(cliente, "revisor")
+    anonimizado = cliente.post(f"{URL}/documents/{doc}/anonymize", headers=cabeceras,
+                               json={"modo": "censurar"}, timeout=180)
+    abierta = cliente.post(f"{URL}/documents/{doc}/reviews", headers=revisor)
+    if anonimizado.status_code >= 300 or abierta.status_code >= 300:
+        anotar("carreras", "preparar las carreras de anotaciones", "acepta", None,
+               f"anonimizar {anonimizado.status_code} · revisión {abierta.status_code}",
+               gravedad="medio").update({"http": "-"})
+        return
+    rev = abierta.json().get("id")
+    cliente.post(f"{URL}/reviews/{rev}/claim", headers=revisor)
+
+    primera = _nueva_anotacion(cliente, revisor, doc)
+    if not primera or primera.status_code >= 300:
+        anotar("carreras", "crear una anotación para las carreras", "acepta",
+               getattr(primera, "status_code", None), "sin anotación no hay carrera",
+               gravedad="medio")
+        return
+    anotacion = primera.json().get("id")
+    decidir = f"{URL}/annotations/{anotacion}"
+    _carrera("dos deciden la misma anotación a la vez",
+             [lambda: cliente.patch(decidir, headers=revisor,
+                                    json={"decision_revisor": "confirmado"}),
+              lambda: cliente.patch(decidir, headers=revisor,
+                                    json={"decision_revisor": "falso_positivo"})],
+             bien=lambda c, r: c == [200, 200],
+             nota_ok="una decisión final, no una mezcla",
+             nota_mal="una de las dos decisiones falla")
+    final = next((a for a in _anotaciones(cliente, revisor, doc) if a.get("id") == anotacion), {})
+    if final.get("decision_revisor") not in ("confirmado", "falso_positivo"):
+        anotar("carreras", "la anotación queda sin una decisión clara", "acepta", 200,
+               f"decisión final: {final.get('decision_revisor')}", gravedad="medio")
+
+    segunda = _nueva_anotacion(cliente, revisor, doc)
+    if segunda and segunda.status_code < 300:
+        otra = segunda.json().get("id")
+        _carrera("deciden y borran la misma anotación a la vez",
+                 [lambda: cliente.patch(f"{URL}/annotations/{otra}", headers=revisor,
+                                        json={"decision_revisor": "modificado"}),
+                  lambda: cliente.delete(f"{URL}/annotations/{otra}", headers=revisor)],
+                 bien=lambda c, r: all(x in (200, 204, 404, 409) for x in c),
+                 nota_ok="el segundo se la encuentra cerrada o borrada",
+                 nota_mal="la decisión y el borrado se pisan")
+
+    tercera = _nueva_anotacion(cliente, revisor, doc)
+    if tercera and tercera.status_code < 300:
+        otra = tercera.json().get("id")
+        _carrera("dos borran la misma anotación a la vez",
+                 [lambda: cliente.delete(f"{URL}/annotations/{otra}", headers=revisor)] * 2,
+                 bien=lambda c, r: all(x in (204, 404) for x in c) and 204 in c,
+                 nota_mal="no la borra ninguno")
+
+    # A-09: no se aprueba con anotaciones sin decidir. Si la anotación entra justo después de
+    # la comprobación, el documento queda aprobado con pendientes: eso es un fallo real.
+    actual = _revision_de(cliente, revisor, doc)
+    if actual.get("estado") == "en_proceso" and actual.get("actualizado_en"):
+        _carrera("aprueban mientras se añade una anotación",
+                 [lambda: cliente.patch(f"{URL}/reviews/{rev}",
+                                        headers={**revisor, "If-Match": actual["actualizado_en"]},
+                                        json={"estado": "aprobado"}),
+                  lambda: _nueva_anotacion(cliente, revisor, doc)],
+                 bien=lambda c, r: all(x in (200, 201, 409, 422) for x in c),
+                 nota_ok="uno de los dos gana y el otro se rechaza",
+                 nota_mal="la aprobación y la anotación no se ponen de acuerdo")
+        pendientes = cliente.get(f"{URL}/documents/{doc}/annotations?pendientes=true",
+                                 headers=revisor)
+        quedan = len(pendientes.json().get("items", [])) if pendientes.status_code == 200 else 0
+        if _detalle_doc(cliente, revisor, doc).get("estado") == "aprobado" and quedan:
+            anotar("carreras", "aprobado con anotaciones pendientes (A-09)", "rechaza", 200,
+                   f"{quedan} anotaciones sin decidir en un documento aprobado", gravedad="grave")
+
+
+def carreras_sistema(cliente: httpx.Client, cabeceras: dict, doc_id: str | None) -> None:
+    """Configuración, sesión, IA y justicia gratuita: lo que no cuelga de una revisión."""
+    admin = cabeceras_de(cliente, "admin")
+    clave = "monkey/carrera"
+    _carrera("dos cambian la misma configuración a la vez",
+             [lambda: cliente.put(f"{URL}/config/{clave}", headers=admin, json={"valor": {"v": 1}}),
+              lambda: cliente.put(f"{URL}/config/{clave}", headers=admin,
+                                  json={"valor": {"v": 2}})],
+             bien=lambda c, r: c == [200, 200],
+             nota_mal="uno de los dos cambios de configuración falla")
+    final = next((c for c in cliente.get(f"{URL}/config", headers=admin).json().get("items", [])
+                  if c.get("clave") == clave), {})
+    if str(final.get("valor")) not in ("{'v': 1}", "{'v': 2}", '{"v": 1}', '{"v": 2}'):
+        anotar("carreras", "la configuración queda mezclada", "acepta", 200,
+               f"valor final: {str(final.get('valor'))[:80]}", gravedad="medio")
+
+    # Cuenta propia para no invalidar las sesiones que usan el resto de pruebas.
+    salida = entrar_como(cliente, f"trabajador3@{DOMINIO}")
+    _carrera("dos cierran la misma sesión a la vez",
+             [lambda: cliente.post(f"{URL}/user/logout", headers=salida)] * 2,
+             bien=lambda c, r: all(x in (204, 401) for x in c),
+             nota_ok="el segundo ya no encuentra sesión",
+             nota_mal="un cierre de sesión falla")
+
+    cuerpo = {"mensajes": [{"role": "user", "content": "¿Qué es la justicia gratuita?"}]}
+    _carrera("dos preguntan a la IA a la vez",
+             [lambda: cliente.post(f"{URL}/chat", headers=cabeceras, json=cuerpo, timeout=300)] * 2,
+             bien=lambda c, r: c == [200, 200] and all(
+                 (x.json().get("respuesta") or "").strip() for x in r
+                 if not isinstance(x, Exception)),
+             nota_ok="las dos respuestas llegan enteras",
+             nota_mal="una respuesta vuelve vacía o falla")
+
+    if doc_id:
+        _carrera("dos comprueban la justicia gratuita a la vez",
+                 [lambda: cliente.post(
+                     f"{URL}/documents/{doc_id}/justicia-gratuita?recalcular=true",
+                     headers=cabeceras, timeout=300)] * 2,
+                 bien=lambda c, r: c == [200, 200],
+                 nota_mal="la comprobación de justicia gratuita falla al ir en paralelo")
+
+
+def comprobar_carreras(cliente: httpx.Client, cabeceras: dict, doc_ui: str | None) -> None:
+    """Todo lo que se rompe cuando dos personas o dos pestañas llegan a la vez."""
+    carreras_subidas(cliente, cabeceras)
+    carreras_ocr(cliente, cabeceras)
+    carreras_edicion(cliente, cabeceras)
+    carreras_revision(cliente, cabeceras)
+    carreras_anotaciones(cliente, cabeceras)
+    carreras_sistema(cliente, cabeceras, doc_ui)
 
 
 def fuzz(token: str) -> tuple[int, str]:
-    """schemathesis 3.x: `--header` espera «Nombre: valor», no solo el valor."""
+    """schemathesis 3.x: `--header` espera «Nombre: valor» y el tope es `--hypothesis-max-examples`."""
     cmd = ["schemathesis", "run", f"{BASE}/openapi.json",
            "--header", f"Authorization: Bearer {token}",
-           "--checks", CHECKS, "--max-examples", EJEMPLOS]
+           "--checks", CHECKS, "--hypothesis-max-examples", EJEMPLOS]
     print("schemathesis:", " ".join(cmd))
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=7200, check=False)
     salida = (r.stdout or "") + (r.stderr or "")
@@ -122,67 +696,95 @@ def fuzz(token: str) -> tuple[int, str]:
 def _tabla(filas: list[dict], columnas: tuple[str, ...]) -> list[str]:
     lineas = ["| " + " | ".join(columnas) + " |", "|" + "---|" * len(columnas)]
     for f in filas:
-        lineas.append("| " + " | ".join(str(f.get(c, "")) for c in columnas) + " |")
+        celdas = [f"[ver]({f['captura']})" if c == "captura" and f.get("captura")
+                  else str(f.get(c, "")).replace("|", "\\|") for c in columnas]
+        lineas.append("| " + " | ".join(celdas) + " |")
     return lineas
 
 
 def main() -> int:
     SALIDA.mkdir(parents=True, exist_ok=True)
     inicio = datetime.now()
-    filas: list[dict] = []
+    fichero_ui = Path("/tmp/monkey-ui.pdf")
+    fichero_ui.write_bytes(pdf(1))
+    nombre_largo = "linea_de_4000_caracteres.pdf"
+
     with httpx.Client(timeout=60) as cliente:
         esperar(cliente)
-        cabeceras = entrar(cliente)
+        cabeceras = entrar_como(cliente, EMAIL)
         token = cabeceras["Authorization"].removeprefix("Bearer ")
 
         print("Corpus base:")
-        base = corpus()
-        filas += subir_corpus(cliente, cabeceras, base, ESPERADO_BASE, "base")
+        subir_corpus(cliente, cabeceras, corpus(), ESPERADO_BASE, "base")
 
         print("Tortura por familia:")
         tortura_dir = CORPUS / "tortura"
         manifiesto = json.loads(tortura.generar(tortura_dir).read_text(encoding="utf-8"))
         piezas = {ruta: (tortura_dir / ruta).read_bytes() for ruta in manifiesto}
         esperado = {ruta: manifiesto[ruta]["esperado"] for ruta in manifiesto}
-        filas += subir_corpus(cliente, cabeceras, piezas, esperado, "tortura")
+        subir_corpus(cliente, cabeceras, piezas, esperado, "tortura")
 
         if os.environ.get("MONKEY_ENORME") == "1":
             print("PDF de 500 MB:")
-            filas += subir_corpus(cliente, cabeceras, {"enorme/pdf_500_mb.pdf": enorme()},
-                                  {"pdf_500_mb.pdf": "cualquiera"}, "enorme")
+            subir_corpus(cliente, cabeceras, {"enorme/pdf_500_mb.pdf": enorme()},
+                         {"pdf_500_mb.pdf": "cualquiera"}, "enorme")
 
         print("Nombres de fichero hostiles:")
-        valido = pdf(1)
-        filas += subir_corpus(cliente, cabeceras,
-                              {f"nombres/{n}": valido for n in NOMBRES}, {}, "nombres")
+        # Bytes distintos por fichero: con los mismos, la app responde 409 duplicado y el
+        # nombre nunca se evalúa.
+        for i, nombre in enumerate(NOMBRES):
+            fila, _ = subir(cliente, cabeceras, nombre, pdf(1 + i))
+            fila["seccion"] = "nombres"
+
+        print("Preparando el documento de la interfaz:")
+        doc_largo = preparar_documento_interfaz(cliente, cabeceras, nombre_largo,
+                                                pdf_linea_larga())
+        if doc_largo:
+            preparar_anotacion_larga(cliente, doc_largo)
+        print("Permisos por rol:")
+        comprobar_roles(cliente, doc_largo)
+        print("Carreras: subidas, OCR, edición, revisión, anotaciones y sistema")
+        comprobar_carreras(cliente, cabeceras, doc_largo)
+
+    print("Interfaz (Chromium sin pantalla):")
+    FILAS.extend(ui.corre(fichero_ui, nombre_largo))
     codigo_fuzz, log = fuzz(token)
 
-    graves = [f for f in filas if f["gravedad"] == "grave"]
-    medios = [f for f in filas if f["gravedad"] == "medio"]
+    graves = [f for f in FILAS if f["gravedad"] == "grave"]
+    medios = [f for f in FILAS if f["gravedad"] == "medio"]
+    ok = [f for f in FILAS if f["gravedad"] == "ok"]
     fuzz_roto = codigo_fuzz == 2
     informe = SALIDA / f"monkey-{inicio:%Y-%m-%d-%H%M}.md"
     lineas = [
         f"# Monkey test automático — {inicio:%Y-%m-%d %H:%M}", "",
         f"- **Commit**: `{os.environ.get('MONKEY_COMMIT', 'desconocido')}`",
         f"- **App**: {BASE} (PostgreSQL temporal en RAM, red sin salida, datos ficticios)",
-        f"- **Subidas**: {len(filas)} · graves {len(graves)} · medios {len(medios)}",
+        f"- **Subidas**: {len([f for f in FILAS if f['seccion'] in ('base', 'tortura', 'enorme', 'nombres')])}"
+        f" · graves {len(graves)} · medios {len(medios)} · correctos {len(ok)}",
+        f"- **Sin esperar al OCR**: {ESPERA_OCR} s por documento · "
+        f"**Interfaz**: {'sí' if os.environ.get('MONKEY_UI') != '0' else 'no'} (Chromium sin pantalla)",
         (f"- **Schemathesis**: código {codigo_fuzz} · chequeos `{CHECKS}` · "
          f"{EJEMPLOS} ejemplos por operación"), "",
     ]
     if graves:
         lineas += ["## Graves", ""]
-        lineas += _tabla(graves, ("ruta", "fichero", "bytes", "http", "nota"))
+        lineas += _tabla(graves, ("seccion", "ruta", "esperado", "http", "nota", "captura"))
         lineas += [""]
     if medios:
         lineas += ["## Medios (no cumplen lo esperado)", ""]
-        lineas += _tabla(medios, ("ruta", "esperado", "http", "nota"))
-        lineas += [""]
-    for seccion, titulo in (("tortura", "Tortura: resultado por fichero"),
-                            ("base", "Corpus base")):
-        grupo = [f for f in filas if f["seccion"] == seccion]
+        lineas += _tabla(medios, ("seccion", "ruta", "esperado", "http", "nota", "captura"))
+        lineas += ["", "Las capturas y las trazas viven junto a este informe y se borran con él.", ""]
+    for seccion, titulo, columnas in (
+            ("tortura", "Tortura: resultado por fichero", ("ruta", "esperado", "http", "gravedad", "ocr")),
+            ("base", "Corpus base", ("ruta", "esperado", "http", "gravedad", "ocr")),
+            ("nombres", "Nombres de fichero hostiles", ("fichero", "http", "gravedad")),
+            ("roles", "Permisos por rol", ("ruta", "esperado", "http", "gravedad", "nota")),
+            ("carreras", "Dos usuarios a la vez", ("ruta", "http", "gravedad", "nota")),
+            ("ui", "Interfaz (Chromium sin pantalla)", ("ruta", "gravedad", "nota", "captura"))):
+        grupo = [f for f in FILAS if f["seccion"] == seccion]
         if grupo:
             lineas += [f"## {titulo}", ""]
-            lineas += _tabla(grupo, ("ruta", "esperado", "http", "gravedad"))
+            lineas += _tabla(grupo, columnas)
             lineas += [""]
     lineas += ["## Fuzzing de la API", "",
                f"Código de salida: **{codigo_fuzz}**"
@@ -190,21 +792,49 @@ def main() -> int:
                + ". Log completo en `schemathesis.log`.", "",
                "```", "\n".join(log.strip().splitlines()[-25:]), "```", "",
                "## Resumen", "",
-               f"- Graves (5xx o caída): {len(graves)}",
+               f"- Graves (5xx, caída o JavaScript roto): {len(graves)}",
                f"- Medios: {len(medios)}",
-               f"- Correctos: {GRAVEDAD['ok']}",
+               f"- Correctos: {len(ok)}",
                "",
                "Los graves van al Tablero como tarea; medios y leves, a lista aparte."]
     informe.write_text("\n".join(lineas), encoding="utf-8")
     (SALIDA / f"monkey-{inicio:%Y-%m-%d-%H%M}.json").write_text(json.dumps(
         {"inicio": inicio.isoformat(), "base": BASE, "commit":
-         os.environ.get("MONKEY_COMMIT"), "subidas": filas,
+         os.environ.get("MONKEY_COMMIT"), "filas": FILAS,
          "schemathesis": {"codigo": codigo_fuzz}}, ensure_ascii=False, indent=2),
         encoding="utf-8")
     print(f"\nInforme: {informe}")
-    print(f"Graves {len(graves)} · medios {len(medios)} · correctos {GRAVEDAD['ok']}")
+    print(f"Graves {len(graves)} · medios {len(medios)} · correctos {len(ok)}")
     return 1 if graves or fuzz_roto else 0
 
 
+def _check() -> None:
+    """Autocomprobación sin app: la clasificación de gravedad es lo único que decide el informe."""
+    assert clasificar("rechaza", 415) == "ok"
+    assert clasificar("rechaza", 202) == "medio"
+    assert clasificar("acepta", 202) == "ok"
+    assert clasificar("acepta", 201) == "ok"
+    assert clasificar("cualquiera", 415) == "ok"
+    assert clasificar("cualquiera", 500) == "grave"
+    assert clasificar("acepta", None) == "grave"
+
+    class Falsa:  # lo mínimo que mira el runner de una respuesta
+        def __init__(self, codigo, contenido=b""):
+            self.status_code, self.content = codigo, contenido
+
+    assert _codigos([Falsa(204), httpx.ConnectError("sin red")]) == [204, None]
+    assert _mismos_pdf([Falsa(200, b"%PDF-1.4 x"), Falsa(200, b"%PDF-1.4 x")])
+    assert not _mismos_pdf([Falsa(200, b"%PDF-1.4 x"), Falsa(200, b"%PDF-1.4 y")])
+    # Un 5xx es grave aunque la comprobación del caso lo diera por bueno.
+    _carrera("(autocomprobación)", [lambda: Falsa(500)], bien=lambda c, r: True)
+    assert FILAS.pop()["gravedad"] == "grave"
+    _carrera("(autocomprobación)", [lambda: Falsa(409)], bien=lambda c, r: False)
+    assert FILAS.pop()["gravedad"] == "medio"
+    print("ok: clasificación y helpers del runner")
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    if "--check" in sys.argv:
+        _check()
+    else:
+        sys.exit(main())

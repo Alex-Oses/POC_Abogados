@@ -35,6 +35,26 @@ def pdf(paginas: int = 1) -> bytes:
     return buf.getvalue()
 
 
+def pdf_linea_larga(caracteres: int = 4000) -> bytes:
+    """PDF de una página con una sola línea sin espacios: el peor caso para la interfaz."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    c.drawString(20, 800, "L" * caracteres)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def pdf_marca(marca: str) -> bytes:
+    """PDF de una página con una marca única: dos ficheros que solo cambian en el texto."""
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    c.drawString(72, 800, f"Documento ficticio: {marca}")
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def pdf_cifrado(clave: str = "clave-ficticia") -> bytes:
     buf = io.BytesIO()
     c = canvas.Canvas(buf, encrypt=pdfencrypt.StandardEncryption(clave))
@@ -145,6 +165,8 @@ def _check() -> None:
     assert c["jpg_que_es_zip.jpg"][:4] == b"PK\x03\x04"
     assert c["svg_renombrado.pdf"].startswith(b"<svg")
     assert len(texto_largo(10_000)) == 10_000
+    assert pdf_linea_larga().startswith(b"%PDF")
+    assert pdf_marca("a") != pdf_marca("b")
     assert "\u202e" in TEXTO_BIDI and "\x00" in texto_control()
     assert len(enorme(1)) == 1024 * 1024
     print(f"ok: {len(c)} ficheros del corpus y los textos extremos")
