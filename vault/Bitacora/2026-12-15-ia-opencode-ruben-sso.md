@@ -4,7 +4,8 @@
 
 - El informe del SSO vivía solo en `local/investigacion-sso-icat.md`, y `local/` está en `.git/info/exclude`: no viaja con el repo, así que ni los demás agentes ni GitHub lo veían. Pasa a [[SSO del ICAT]] tal cual, con una cabecera de bóveda (estado, responsable, fecha, decisiones relacionadas, origen) y sin cambiar el texto del informe.
 - **Antigüedad anotada**: la observación directa de las webs del ICAT es del 25/11/2026. Los datos públicos (registros DNS, tenant) envejecen; el análisis de las tres salidas no. La cabecera lo dice para que nadie lo tome por una foto de hoy.
-- Enlazado donde se busca: [[Inicio]] (mapa de `vault/Investigacion/`) y [[0009-identidad]], que hasta ahora hablaba del tenant en abstracto y ya lleva el ID, el dominio del correo y el aviso de que ese correo es opcional y de pago.
+- Enlazado donde se busca: [[Inicio]] (mapa de `vault/Investigacion/`) y [[0009-identidad]], que hasta ahora hablaba del tenant en abstracto y ya lleva el dominio del correo y el aviso de que ese correo es opcional y de pago.
+- **El identificador del tenant se queda fuera del repo** (15/12, a petición de @Rubén): se ha quitado de la nota, de la decisión 0009 y del Tablero. Sigue en `local/investigacion-sso-icat.md`, que no se versiona. Queda apuntado en el Tablero como detalle a cambiar, junto con los dominios de ejemplo mal escritos.
 
 ## Siguiente
 

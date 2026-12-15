@@ -60,7 +60,7 @@ El 25 de noviembre de 2026 se revisaron las páginas públicas de acceso y los d
 
 - La **extranet de colegiados** presenta un formulario de **usuario y contraseña** que envía los datos a `/procesos/login.php`. Está construida en **PHP** y gestiona sus propias cuentas. No muestra ningún botón de «entrar con Microsoft» ni ningún otro proveedor externo.
 - **UNITRAM** y la **Escola de Pràctica Jurídica (EPJ)** están construidas con **ASP.NET**, una tecnología de Microsoft para aplicaciones web. También tienen formularios de usuario y contraseña propios. En el login de EPJ, el bloque reservado a proveedores externos está desactivado y el propio sistema declara: «No existen servicios de autenticación externos configurados».
-- El **correo corporativo** del colegio funciona sobre **Microsoft 365**. Los registros públicos del dominio apuntan a los servidores de correo de Microsoft y el dominio figura verificado dentro de un espacio de identidad de Microsoft (un *tenant*), con identificador `0c6a2fe8-5109-4f60-881e-4da594dc2003`.
+- El **correo corporativo** del colegio funciona sobre **Microsoft 365**. Los registros públicos del dominio apuntan a los servidores de correo de Microsoft y el dominio figura verificado dentro de un espacio de identidad de Microsoft (un *tenant*). Su identificador no se reproduce aquí: queda **privado**, en la copia local del informe.
 - Ese correo **es un servicio de pago y opcional**: la propia web explica que la cuenta `@icatarragona.com` cuesta 85 € más IVA al año y que, si no se tiene, se puede solicitar. Es decir, **no consta que todos los colegiados la tengan**.
 
 ### 4.2. Qué no se puede comprobar desde fuera
