@@ -44,6 +44,7 @@
 - Cada carrera se valora por **lo que queda en la base** (versiones, revisiones, dueño, decisión final, documento borrado), no solo por el código HTTP. 5xx o conexión cortada es grave; ganar dos donde solo puede ganar uno (dos revisiones abiertas, dos cierres, dos versiones o dos documentos idénticos) también.
 - Los tokens se guardan por cuenta (`cabeceras_de`): el login cuesta un bcrypt y el tope por IP es de 10.
 - `generar.py` gana `pdf_marca`, para que dos subidas simultáneas puedan tener bytes distintos sin chocar con el corpus.
+- `Dockerfile`: `python:3.12-slim` no trae `libatomic1` y el Node que lleva dentro el driver de Playwright no arranca sin ella (`exit code 127` al construir). Se instala antes de `playwright install --with-deps chromium`.
 - README con la tabla de las 24 carreras y `run.py --check` al día.
 
 ### Bloqueos / preguntas
