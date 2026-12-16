@@ -57,6 +57,8 @@ Resto:
 
 ## Hecho
 
+- [x] **PDFium entre hilos dejaba la app en SIGSEGV** (16/12): la subida (`ocr.contar`) y la cola OCR (`una_pagina`) usaban pypdfium2 a la vez y `app-1` moría con código 139; un candado `_CANDADO_PDFIUM` envuelve las cinco funciones que usan PDFium · `backend/app/services/ocr.py`, `backend/tests/test_ocr_contar.py` · [[2026-12-16-ia-opencode-ruben-pdfium-hilos]] · @ia-opencode-ruben
+
 - [x] **El monkey prueba la anotación larga con revisión abierta y el «sin sesión» sin cookie** (16/12): los dos medios de la tanda eran del propio monkey: crear una anotación manual sin abrir/tomar la revisión daba el `409` correcto (A-11), y el jar del `httpx.Client` compartido reenviaba la cookie `icat_token` del login en la prueba `sin_sesion` · `scripts/monkey/run.py` · [[2026-12-16-ia-opencode-ruben-monkey-medios]] · @ia-opencode-ruben
 
 - [x] **El informe del monkey dice qué falló** (16/12): la carrera del export anonimizado esperaba `200` sobre un documento en revisión (A-17 lo prohíbe: el `409` era correcto); `_carrera` copia a la nota la excepción en vez de dejar `[None, 202]`; `esperar_ocr` distingue `ocr fallido (…)` de `sin terminar (pendiente)` leyendo el progreso; las tablas limpian los caracteres de control para que un nombre hostil con NUL no deje el Markdown en binario; y el fuzzing arranca con `--experimental=openapi-3.1` (en la tanda del 16/12 no ejecutó ni un chequeo) · `scripts/monkey/run.py` · [[2026-12-16-ia-opencode-ruben-monkey-informe]] · @ia-opencode-ruben
