@@ -1474,6 +1474,21 @@ function Processant() {
 
 // ---------- revisió ----------
 function setCur(n) { S.cur = n; S.hl = null; S.pop = null; up(); }
+// Imagen de página: al cambiar de página no se queda la anterior a la vista; se muestra un
+// spinner hasta que la nueva carga (y un aviso si falla).
+function PageImg({ src, alt, ratio, onLoad }) {
+    const [cargada, setCargada] = useState('');
+    const [fallo, setFallo] = useState('');
+    const lista = cargada === src, error = fallo === src;
+    return html`<${Frag}>
+        <img key=${src} src=${src} alt=${lista ? alt : ''} className=${lista ? '' : 'img-oculta'}
+            onLoad=${e => { setCargada(src); onLoad?.(e); }} onError=${() => setFallo(src)} />
+        ${!lista && html`<div className="imgload" style=${ratio ? { aspectRatio: ratio } : null}
+            role="status" aria-label=${error ? t('img_load_err') : t('carregant')}>
+            ${error ? html`<span className="doc-s">${t('img_load_err')}</span>` : html`<span className="spin" aria-hidden="true"></span>`}
+        </div>`}
+    <//>`;
+}
 function Revisio() {
     const d = S.curDoc;
     const [nat, setNat] = useState(null); // tamaño real del PNG: las cajas vienen en píxeles
@@ -1579,7 +1594,8 @@ function Revisio() {
                 </div>
                 <div className=${'pimg' + (hl === 'none' ? ' outline' : hl === 'wait' ? ' wait' : '') + (st === 'bad' ? ' ilegible' : '')}
                     style=${{ width: Math.round(S.zoom * 100) + '%', maxWidth: S.zoom > 1 ? 'none' : '100%' }}>
-                    ${d.id && html`<img src=${`${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`} alt=${`${t('pag')} ${n}`}
+                    ${d.id && html`<${PageImg} src=${`${API}/documents/${d.id}/pages/${n}/image?v=${p.img || 0}`} alt=${`${t('pag')} ${n}`}
+                        ratio=${p.ancho && p.alto ? `${p.ancho} / ${p.alto}` : null}
                         onLoad=${e => setNat([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />`}
                     ${box && html`<span className="hlbox" style=${box}></span>`}
                 </div>
@@ -1728,6 +1744,21 @@ function JG() {
         <${JgPreview} j=${j} /><//>`}
     <//>`;
 }
+// Miniatura que solo pide la imagen al entrar en la zona visible: en documentos largos no se
+// lanzan decenas de peticiones de golpe (cada una abre transacción y bloquea el pool).
+function LazyImg({ src, alt }) {
+    const ref = useRef(null), [ver, setVer] = useState(false);
+    useEffect(() => {
+        if (ver || !ref.current) return;
+        const el = ref.current;
+        const io = new IntersectionObserver(([e]) => {
+            if (e.isIntersecting) { setVer(true); io.disconnect(); }
+        }, { root: el.closest('.jgthumbs'), rootMargin: '60px' });
+        io.observe(el);
+        return () => io.disconnect();
+    }, [ver, src]);
+    return html`<img ref=${ref} src=${ver ? src : undefined} alt=${alt} />`;
+}
 // Vista previa: miniaturas de todas las páginas con su tipo detectado; clic en una o en un documento la amplía.
 const jgName = x => (t('jgt_' + x.tipo) === 'jgt_' + x.tipo ? x.nombre : t('jgt_' + x.tipo));
 function JgPreview({ j }) {
@@ -1740,10 +1771,10 @@ function JgPreview({ j }) {
     return html`<div className="card" style=${{ marginTop: '16px' }}><div className="box-h row">${t('jg_prev')}<span className="sp"></span>
             <button type="button" className="btn" onClick=${async () => { try { await loadDoc(j.id); S.cur = cur; S.hl = null; go('#revisio'); } catch (e) { fail(e); } }}>${t('jg_obrir')} →</button></div>
         <div className="jgprev">
+            <div className="scan"><div className="pimg"><${PageImg} src=${src(cur)} alt=${`${t('pag')} ${cur}`} /></div></div>
             <div className="jgthumbs">${Array.from({ length: total }, (_, i) => i + 1).map(n => html`<button type="button" key=${n}
                 className=${'thumb' + (n === cur ? ' on' : '')} onClick=${() => { S.jgPage = n; up(); }}>
-                <img src=${src(n)} alt="" loading="lazy" /><span><b>${t('pag')} ${n}</b><br />${tipoDe[n] || t('sense_classif')}</span></button>`)}</div>
-            <div className="scan"><div className="pimg"><img key=${cur} src=${src(cur)} alt=${`${t('pag')} ${cur}`} /></div></div>
+                <${LazyImg} src=${src(n)} alt=${''} /><span><b>${t('pag')} ${n}</b><br />${tipoDe[n] || t('sense_classif')}</span></button>`)}</div>
         </div></div>`;
 }
 
