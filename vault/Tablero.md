@@ -57,6 +57,8 @@ Resto:
 
 ## Hecho
 
+- [x] **La carrera de aprobación prepara la anotación antes** (16/12): si la aprobación ganaba, los GET de bloque/categoría podían no devolver bloque y la segunda llamada no salía (`[200, None]`); ahora se leen antes y la carrera es aprobar contra el POST · `scripts/monkey/run.py` · [[2026-12-16-ia-opencode-ruben-carrera-aprobacion]] · @ia-opencode-ruben
+
 - [x] **PDFium entre hilos dejaba la app en SIGSEGV** (16/12): la subida (`ocr.contar`) y la cola OCR (`una_pagina`) usaban pypdfium2 a la vez y `app-1` moría con código 139; un candado `_CANDADO_PDFIUM` envuelve las cinco funciones que usan PDFium · `backend/app/services/ocr.py`, `backend/tests/test_ocr_contar.py` · [[2026-12-16-ia-opencode-ruben-pdfium-hilos]] · @ia-opencode-ruben
 
 - [x] **El monkey prueba la anotación larga con revisión abierta y el «sin sesión» sin cookie** (16/12): los dos medios de la tanda eran del propio monkey: crear una anotación manual sin abrir/tomar la revisión daba el `409` correcto (A-11), y el jar del `httpx.Client` compartido reenviaba la cookie `icat_token` del login en la prueba `sin_sesion` · `scripts/monkey/run.py` · [[2026-12-16-ia-opencode-ruben-monkey-medios]] · @ia-opencode-ruben
