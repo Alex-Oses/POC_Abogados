@@ -119,3 +119,9 @@ def test_alta_manual_respeta_la_sustitucion_escrita(monkeypatch):
     insertar = next(p for s, p in conexion.ejecutadas if s == SQL["anotacion_insertar"])
     assert insertar["sustitucion"] == "Código postal"
     assert insertar["texto"] == "08001"
+
+
+def test_censurar_mantiene_la_longitud_del_original():
+    """«censurar» guarda un █ por carácter: una entidad de 4.000 necesita TEXT, no 500."""
+    texto = "x" * 4000
+    assert anonymize.sustitucion("censurar", texto, "NOMBRE_PERSONA", {}) == "█" * 4000
