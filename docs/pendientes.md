@@ -93,6 +93,7 @@ Los once puntos revisados, las cinco preguntas contestadas y el orden están en 
 3. **El `bbox` no es un problema de OCR**: se resuelve leyendo el PDF original. Lo caro sería dar por hecho que no hay capa de texto sin medirlo.
 4. **El SSO es una dependencia externa**, no una tarea. Si el ICAT no registra la app, el piloto arranca con cuentas locales: la decisión 0009 ya lo contempla.
 5. **Cada migración nueva toca los índices de V10** (`idx_usuarios_rol_activo` cae con `activo`). Los índices van en la misma migración que la columna, no en otra.
+6. **El texto por versión crece con cada hito** y hoy está en claro en la BD: cada versión guarda `contenido_texto`/`contenido_html` y copia todas las filas de `bloques_layout` de la anterior. Decidirlo **después** de cargar documentos reales obliga a migrar texto y reescribir export, visor y anotaciones; el problema está apuntado en [0026](../vault/Decisiones/0026-que-guarda-cada-version.md) y **no hay decisión**. El esquema no cambia mientras siga en propuesta.
 
 ## 6. Cómo mantenerlo
 
