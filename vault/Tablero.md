@@ -57,6 +57,8 @@ Resto:
 
 ## Hecho
 
+- [x] **La subida rechaza lo que el OCR no puede abrir** (16/12): `png_cmyk.png` y `pdf_kids_ciclico.pdf` entraban con `202` y se quedaban en `pendiente`; `ocr.contar()` abre las imágenes con PIL y carga la primera página del PDF, así que un fichero dañado da `415` en la subida · `backend/app/services/ocr.py`, `backend/tests/test_ocr_contar.py` · [[2026-12-16-ia-opencode-ruben-subida-valida]] · @ia-opencode-ruben
+
 - [x] **La investigación del SSO del ICAT, en la bóveda** (15/12): el informe estaba solo en `local/`, que no se versiona, así que nadie más lo veía; ahora es [[SSO del ICAT]], con su antigüedad (observación del 25/11/2026), el dominio del correo (`icatarragona.com`, opcional y de pago), la extranet/UNITRAM/EPJ con login propio y las tres salidas con su coste; el identificador del tenant de Microsoft queda **privado**, fuera del repo · `vault/Investigacion/SSO del ICAT.md`, `vault/Inicio.md`, `vault/Decisiones/0009-identidad.md` · [[2026-12-15-ia-opencode-ruben-sso]] · @ia-opencode-ruben
 
 - [x] **`/docs` y el `openapi.json` presentables** (10/12): resumen en español en los 59 endpoints, título y descripción de la API, los 7 grupos documentados y el Bearer declarado en el esquema (sin él, «Authorize» no aparece y Swagger no puede llamar a nada) · `backend/app/api/v1/*.py`, `backend/app/main.py`, `backend/tests/test_routes_loaded.py` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
