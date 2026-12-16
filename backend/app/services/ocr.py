@@ -73,11 +73,17 @@ def renderizar(datos: bytes, mime: str) -> list[dict]:
 
 
 def contar(datos: bytes, mime: str) -> int:
+    """Valida al subir: una imagen que no se abre o una página que no carga se rechaza luego
+    en el OCR, y el documento se queda en `pendiente` con error."""
     if mime != "application/pdf":
+        _imagen(datos)
         return 1
     doc = _pdfium(datos)
     try:
-        return len(doc)
+        paginas = len(doc)
+        if paginas:
+            doc[0]  # pdfium puede contar un árbol de páginas que no sabe cargar
+        return paginas
     finally:
         doc.close()
 
