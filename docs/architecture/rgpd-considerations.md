@@ -8,6 +8,7 @@
 - `sesiones_usuario.token_hash` guarda el SHA-256 del token opaco, nunca el token.
 - `regla_categorias.configuracion` guarda acción, umbral y excepciones, no datos de las personas.
 - `auditoria.detalle` registra **acciones**, no contenido sensible (`hash_anterior` garantiza integridad sin replicar datos).
+- **Abierto (0026)**: el texto sí está en claro en la BD, una copia por hito (`versiones_documento.contenido_texto` y `contenido_html`, más todas las filas de `bloques_layout` de la versión anterior). No es una fuga, es minimización y peso a largo plazo: [0026](../../vault/Decisiones/0026-que-guarda-cada-version.md) recoge las salidas y **no hay decisión**; el esquema no cambia mientras siga en propuesta.
 
 ## 2. Derecho al Olvido / Supresión (Art. 17 RGPD)
 | Tabla | Estrategia |

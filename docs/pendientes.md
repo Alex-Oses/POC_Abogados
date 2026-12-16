@@ -1,6 +1,6 @@
 # Lo que queda del modelo y la integración
 
-- **Estado:** actualizado · 26/11/2026, repasado el 30/11/2026 (validación desde cero hecha y cola de OCR decidida)
+- **Estado:** actualizado · 26/11/2026, repasado el 30/11/2026 (validación desde cero hecha y cola de OCR decidida) y el 16/12/2026 (§5, riesgo 6: qué guarda cada versión, [0026](../vault/Decisiones/0026-que-guarda-cada-version.md))
 - **Autor:** @ia-opencode-ruben
 - **Para qué:** el contrato, las reglas y el esquema ya describen autenticación, bloques de layout, cola de revisión y export; aquí queda solo lo que falta validar o pedir a terceros.
 - **Qué no es:** no decide nada. Los bloqueantes se citan por su ID de [Coherencia](../vault/Proyecto/Coherencia.md) y las decisiones por su número; aquí solo se agrupa lo que hoy no se puede implementar.
@@ -93,6 +93,7 @@ Los once puntos revisados, las cinco preguntas contestadas y el orden están en 
 3. **El `bbox` no es un problema de OCR**: se resuelve leyendo el PDF original. Lo caro sería dar por hecho que no hay capa de texto sin medirlo.
 4. **El SSO es una dependencia externa**, no una tarea. Si el ICAT no registra la app, el piloto arranca con cuentas locales: la decisión 0009 ya lo contempla.
 5. **Cada migración nueva toca los índices de V10** (`idx_usuarios_rol_activo` cae con `activo`). Los índices van en la misma migración que la columna, no en otra.
+6. **El texto por versión crece con cada hito** y hoy está en claro en la BD: cada versión guarda `contenido_texto`/`contenido_html` y copia todas las filas de `bloques_layout` de la anterior. Decidirlo **después** de cargar documentos reales obliga a migrar texto y reescribir export, visor y anotaciones; el problema está apuntado en [0026](../vault/Decisiones/0026-que-guarda-cada-version.md) y **no hay decisión**. El esquema no cambia mientras siga en propuesta.
 
 ## 6. Cómo mantenerlo
 

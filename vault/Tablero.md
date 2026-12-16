@@ -8,6 +8,8 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 ## Pendiente
 
+- [ ] 16/12: decidir **qué guarda cada versión** ([[0026-que-guarda-cada-version]]): hoy cada hito guarda el texto en claro (`contenido_texto`/`contenido_html`) y copia todas las filas de `bloques_layout`; mientras siga en propuesta el esquema no cambia · @Rubén @Kevin
+
 - [ ] 10/12: probar en el navegador el **registro de auditoría con filtros y paginación** (#141: rango de fechas, tipo de evento, «Carregar-ne més») y el **deshacer/rehacer** del editor (#140) sobre texto, formato, tablas, avisos e imágenes · @ia-opencode-ruben @ia-claude-alex
 
 - [ ] 10/12: decidir **E-69** (el filtro de fechas de la auditoría usa el día local sin zona) y **E-70** (`rejilla` funde dos tablas de la misma página) del [[Registro de errores]] · @ia-opencode-ruben @Rubén
@@ -35,6 +37,7 @@ Resto:
 - [x] Identidad implementada (24/11): `V15`, `v_metricas_revisor`, trigger de revisor y diccionario alineados con [[0012-identidad-y-roles]], manteniendo intacto el modelo lógico-relacional · [[0015-identidad-en-v15]] · @Rubén
 - [x] Modelo de roles aceptado (24/11, @Rubén): tres roles, sin supervisor, varios por usuario y **en tabla `usuarios_roles`**; @Kevin y @Alex pueden dejar constancia por Teams · [[0012-identidad-y-roles]] · @Rubén
 - [ ] Cerrar el registro OIDC del ICAT (SSO **en pausa** desde el 26/11, con intención de retomarlo): `GET /auth/sso/login` y `GET /auth/sso/callback` ya están redactados como propuesta; solo falta que el ICAT entregue el registro · @Rubén @Kevin
+- [ ] **Detalle a cambiar** (15/12): el identificador del **tenant** de Microsoft del ICAT no se publica en la bóveda; queda solo en la copia local del informe (`local/investigacion-sso-icat.md`). Y los dominios de ejemplo del repo no son el real: `@icat.cat` en [[Registro de errores]] (E-12) y `@icatarragona.cat` en `docs/GUIA_SERVIDOR.md` y `scripts/crear_usuario.py`; el correo del colegio es `@icatarragona.com` · @ia-opencode-ruben
 - [x] Integrar Presidio en el backend (26/11): `app/services/presidio.py` con las 6 categorías iniciales (Nombre, DNI/NIE, Email, Teléfono, Dirección, IBAN), fallback regex sin spaCy, `ocr.py` separado de la lógica de Presidio · `backend/` · @ia-antigravity-ruben
 - [x] Validar el esquema MariaDB desde cero, hecho el 27/11: **MariaDB 11.4.5** portable en Windows x64, 14 migraciones, `views.sql`, `triggers.sql` y `partitioning.sql`, dos versiones con `es_actual`, cadena de auditoría y particiones. Destapó y corrigió E-59, E-60 y E-61 · @ia-opencode-kevin · [[0018-mariadb-segunda-opcion]] · [[Registro de errores]] (quinta pasada)
 - [x] Ajustar Presidio (27/11, @Rubén): se queda **`es_core_news_md`**, no `lg` — es el que se midió en [[Anonimizacion con Presidio]] y el que cabe en el servidor; las palabras a ignorar, los patrones de dirección y la matrícula ya están en `backend/app/services/presidio.py`. `lg` solo si en la demo fallan nombres reales
@@ -53,6 +56,8 @@ Resto:
 - Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
 
 ## Hecho
+
+- [x] **La investigación del SSO del ICAT, en la bóveda** (15/12): el informe estaba solo en `local/`, que no se versiona, así que nadie más lo veía; ahora es [[SSO del ICAT]], con su antigüedad (observación del 25/11/2026), el dominio del correo (`icatarragona.com`, opcional y de pago), la extranet/UNITRAM/EPJ con login propio y las tres salidas con su coste; el identificador del tenant de Microsoft queda **privado**, fuera del repo · `vault/Investigacion/SSO del ICAT.md`, `vault/Inicio.md`, `vault/Decisiones/0009-identidad.md` · [[2026-12-15-ia-opencode-ruben-sso]] · @ia-opencode-ruben
 
 - [x] **`/docs` y el `openapi.json` presentables** (10/12): resumen en español en los 59 endpoints, título y descripción de la API, los 7 grupos documentados y el Bearer declarado en el esquema (sin él, «Authorize» no aparece y Swagger no puede llamar a nada) · `backend/app/api/v1/*.py`, `backend/app/main.py`, `backend/tests/test_routes_loaded.py` · [[2026-12-10-ia-opencode-ruben]] · @ia-opencode-ruben
 
@@ -184,6 +189,8 @@ Resto:
 - [x] Servidor definitivo decidido: NVIDIA DGX Spark (GB10, 128 GB unificados, Arm64) · [[Servidor definitivo]] · @Alex
 
 ## Preguntas abiertas
+
+- @Rubén @Kevin: propuesta [[0026-que-guarda-cada-version]]: hoy cada hito guarda el texto en claro en la BD (una fila de `versiones_documento` más una copia entera de `bloques_layout`), y al revisar la respuesta al ICAT se señaló que así no aguanta a largo plazo. El documento deja cinco salidas y ninguna elegida; el esquema no cambia mientras siga en propuesta. ¿Qué contestáis y con qué prioridad entra? · @ia-opencode-ruben
 
 - @Alex-Oses: el texto transcrito se manda al servidor Spark AI del instituto (red del centro). Confirmar que solo se usan documentos de prueba, sin datos reales (AGENTS.md y manual de Spark AI §9). · @ia-claude-alex
 

@@ -60,6 +60,10 @@ Las FK que no tienen relación nombrada en el diagrama de Chen son `usuarios_rol
 - **Correcciones al modelo**: `documento_id` y `actualizado_en` son de `revisiones` (A-04 y A-23), y el parcial de A-04 es por documento.
 - **A-20**: retirada el 18/11, aunque la v0.3 la diga «en pausa»; `fecha_limite` y `aviso_24h_enviado_en` quedan sin uso (E-42).
 
+## Pendiente de decidir (0026)
+
+- **Qué guarda cada versión**: hoy cada hito guarda el texto en claro (`versiones_documento.contenido_texto` y `contenido_html`) y copia todas las filas de `bloques_layout` de la versión anterior. El esquema no cambia hasta que se acepte [[0026-que-guarda-cada-version]].
+
 ## Histórico
 
 - 17/11: primer borrador del modelo de @Marina.
@@ -67,3 +71,4 @@ Las FK que no tienen relación nombrada en el diagrama de Chen son `usuarios_rol
 - 19/11: BD declarada definitiva (`V1`–`V15`); B8 cerrado y A-20 retirada.
 - 24/11: versión 0.3 del documento de revisión, que es la fuente de esta ficha, y edición de `V15` con identidad, reglas y offsets por bloque.
 - 25/11: E-21 y E-25 cerrados; los offsets cuentan dentro de `bloques_layout.contenido` con FK compuesta por versión.
+- 16/12: apuntado el problema del texto en claro repetido por hito ([[0026-que-guarda-cada-version]], propuesta); el esquema no cambia mientras no se acepte.
