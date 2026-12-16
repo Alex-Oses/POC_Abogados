@@ -187,6 +187,9 @@ details[open] summary{margin-bottom:6px}
 .scan{align-items:flex-start}
 .pimg{position:relative;display:inline-block;max-width:100%}
 .pimg img{display:block;max-width:100%;height:auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2)}
+.img-oculta{position:absolute;inset:0;width:100%;height:100%;visibility:hidden}
+.imgload{width:100%;aspect-ratio:210/297;display:flex;align-items:center;justify-content:center;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.2);border-radius:2px;color:var(--m);padding:12px;text-align:center}
+.imgload .spin{width:26px;height:26px;border-width:3px}
 .pimg.outline{outline:3px solid var(--p);outline-offset:3px}
 .pimg.ilegible img{opacity:.6}
 .hlbox{position:absolute;border:2px solid var(--p);background:rgba(178,5,27,.18);border-radius:2px;pointer-events:none}
@@ -249,10 +252,12 @@ details[open] summary{margin-bottom:6px}
 .jgdoc:hover{border-color:var(--p)}
 .check.click{cursor:pointer}.check.click:hover{background:#FAF9F7}
 .jgprev{display:grid;grid-template-columns:200px 1fr;gap:12px;padding:0 18px 18px;height:560px}
-.jgthumbs{overflow:auto}
+.jgthumbs{grid-column:1;grid-row:1;overflow:auto}
 .jgthumbs .thumb img{width:34px;height:46px;object-fit:cover;border:1px solid var(--line);flex:none}
-.jgprev .scan{border-radius:6px}
-@media(max-width:900px){.jgprev{grid-template-columns:1fr;height:auto}.jgthumbs{display:flex;gap:8px;overflow-x:auto}.jgthumbs .thumb{min-width:150px}}
+.jgprev .scan{grid-column:2;grid-row:1;border-radius:6px}
+.jgprev .pimg{display:block;width:100%;max-width:900px;margin:0 auto}
+.jgprev .pimg img{width:100%}
+@media(max-width:900px){.jgprev{grid-template-columns:1fr;height:auto}.jgprev .scan,.jgthumbs{grid-column:auto;grid-row:auto}.jgthumbs{display:flex;gap:8px;overflow-x:auto}.jgthumbs .thumb{min-width:150px}}
 /* Animaciones: solo transform/opacity/colores (baratas, sin JS). Con reduce-motion se apagan. */
 @keyframes in-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes in-fade{from{opacity:0}to{opacity:1}}
