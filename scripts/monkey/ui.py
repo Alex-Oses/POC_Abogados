@@ -17,17 +17,20 @@ Si el navegador no está instalado, devuelve una fila de aviso y el resto del mo
 """
 
 import os
+import socket
+import socketserver
+import threading
 from pathlib import Path
+from urllib.parse import urlsplit
 
 BASE = os.environ.get("MONKEY_BASE", "http://app:8000")
+# URL que abre el navegador. Puede ser la de un puente local (ver `_puente`).
+NAV = BASE
 SALIDA = Path(os.environ.get("MONKEY_SALIDA", "/salida"))
 CLAVE = os.environ.get("ADMIN_PASSWORD", "monkey-ficticio")
 DOMINIO = os.environ.get("MONKEY_EMAIL", "transcriptor@monkey.local").rsplit("@", 1)[-1]
 # En contenedor sin privilegios: sin sandbox (ya está aislado por red y capabilities) y sin /dev/shm.
-# Chromium «sube» http:// a https:// antes de probar (HttpsUpgrades): contra la app en HTTP eso da
-# ERR_SSL_PROTOCOL_ERROR y tumba la capa 8, así que se apaga el intento.
-ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
-        "--disable-features=HttpsUpgrades,HttpsFirstBalancedModeAutoEnable,HttpsFirstModeIncognito"]
+ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
 
 
 def fila(nombre: str, gravedad: str, nota: str = "", captura: str | None = None) -> dict:
@@ -58,7 +61,7 @@ def _entrar(nav, email: str):
     pag = ctx.new_page()
     errores: list[str] = []
     pag.on("pageerror", lambda e: errores.append(str(e)))
-    pag.goto(BASE + "/", wait_until="domcontentloaded")
+    pag.goto(NAV + "/", wait_until="domcontentloaded")
     pag.fill("input[type=email]", email)
     pag.fill("input[type=password]", CLAVE)
     pag.click("button[type=submit]")
@@ -167,18 +170,73 @@ def _dos_a_la_vez(nav, nombre: str) -> list[dict]:
     return filas
 
 
+def _bomba(origen: socket.socket, destino: socket.socket) -> None:
+    """Pasa bytes de un lado al otro hasta que se cierra, y cierra la escritura al acabar."""
+    try:
+        while datos := origen.recv(65536):
+            destino.sendall(datos)
+    except OSError:
+        pass
+    finally:
+        try:
+            destino.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+
+class _Reenvio(socketserver.BaseRequestHandler):
+    """Una conexión que entra por el puente local: se abre la misma contra la app y se unen."""
+
+    def handle(self) -> None:
+        destino = urlsplit(BASE)
+        try:
+            with socket.create_connection((destino.hostname, destino.port or 80), timeout=30) as fuera:
+                vuelta = threading.Thread(target=_bomba, args=(fuera, self.request), daemon=True)
+                vuelta.start()
+                _bomba(self.request, fuera)
+                vuelta.join()
+        except OSError:
+            pass
+
+
+def _puente() -> tuple[str, socketserver.ThreadingTCPServer | None]:
+    """URL para el navegador y el puente que la sirve.
+
+    Chromium intenta `https://` antes de probar `http://` (HttpsUpgrades) y la app del compose no
+    tiene TLS: ese primer intento da ERR_SSL_PROTOCOL_ERROR. Apagarle la función no sirve, porque
+    Playwright ya pasa su propio `--disable-features` y gana el suyo. La salida es que el navegador
+    entre por 127.0.0.1 (no se sube a https) y este puente lleve el tráfico a la app.
+    """
+    if BASE.startswith("https"):
+        return BASE, None
+    try:
+        srv = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _Reenvio)
+    except OSError as error:
+        print(f"  aviso: sin puente local ({error}); el navegador va directo a {BASE}")
+        return BASE, None
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    host, puerto = srv.server_address[:2]
+    return f"http://{host}:{puerto}", srv
+
+
 def corre(fichero, nombre_largo: str) -> list[dict]:
     """Ejecuta las comprobaciones de interfaz. `fichero` es un PDF de una página del corpus."""
+    global NAV
     if os.environ.get("MONKEY_UI") == "0":
         return []
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
         return [fila("sin_navegador", "medio", "playwright no está instalado: capa 8 sin ejecutar")]
+    NAV, puente = _puente()
     with sync_playwright() as p:
         try:
             nav = p.chromium.launch(headless=True, args=ARGS)
         except Exception as e:
+            if puente:
+                puente.shutdown()
+                puente.server_close()
             return [fila("sin_navegador", "medio", f"Chromium no arranca: {e}"[:300])]
         try:
             return (_subida_y_revision(nav, fichero)
@@ -186,3 +244,6 @@ def corre(fichero, nombre_largo: str) -> list[dict]:
                     + _dos_a_la_vez(nav, nombre_largo))
         finally:
             nav.close()
+            if puente:
+                puente.shutdown()
+                puente.server_close()
