@@ -639,12 +639,19 @@ def carreras_anotaciones(cliente: httpx.Client, cabeceras: dict) -> None:
     # A-09: no se aprueba con anotaciones sin decidir. Si la anotación entra justo después de
     # la comprobación, el documento queda aprobado con pendientes: eso es un fallo real.
     actual = _revision_de(cliente, revisor, doc)
-    if actual.get("estado") == "en_proceso" and actual.get("actualizado_en"):
+    bloque, categoria, texto = _bloque_y_categoria(cliente, revisor, doc)
+    if actual.get("estado") == "en_proceso" and actual.get("actualizado_en") and bloque and texto:
+        # El bloque y la categoría se leen antes: la carrera es aprobar contra escribir la
+        # anotación, no contra los GET de preparación (si gana la aprobación, esos GET pueden
+        # ya no devolver bloque y la carrera se quedaba sin segunda llamada).
+        cuerpo = {"bloque_id": bloque, "categoria_id": categoria, "inicio_offset": 0,
+                  "fin_offset": min(4000, texto), "accion_aplicada": "censurar"}
         _carrera("aprueban mientras se añade una anotación",
                  [lambda: cliente.patch(f"{URL}/reviews/{rev}",
                                         headers={**revisor, "If-Match": actual["actualizado_en"]},
                                         json={"estado": "aprobado"}),
-                  lambda: _nueva_anotacion(cliente, revisor, doc)],
+                  lambda: cliente.post(f"{URL}/documents/{doc}/annotations",
+                                       headers=revisor, json=cuerpo)],
                  bien=lambda c, r: all(x in (200, 201, 409, 422) for x in c),
                  nota_ok="uno de los dos gana y el otro se rechaza",
                  nota_mal="la aprobación y la anotación no se ponen de acuerdo")
