@@ -217,9 +217,16 @@ def _nueva_anotacion(cliente: httpx.Client, cabeceras: dict, doc_id: str,
 
 
 def preparar_anotacion_larga(cliente: httpx.Client, doc_id: str) -> None:
-    """Marca a mano toda la línea sin espacios: la interfaz debe poder pintarla y pulsarla."""
+    """Marca a mano toda la línea sin espacios: la interfaz debe poder pintarla y pulsarla.
+
+    Primero hay que abrir y tomar la revisión: una anotación manual exige revisión `en_proceso`
+    (A-11)."""
+    revisor = cabeceras_de(cliente, "revisor")
+    abierta = cliente.post(f"{URL}/documents/{doc_id}/reviews", headers=revisor)
+    if abierta.status_code < 300:
+        cliente.post(f"{URL}/reviews/{abierta.json().get('id')}/claim", headers=revisor)
     try:
-        r = _nueva_anotacion(cliente, cabeceras_de(cliente, "trabajador1"), doc_id, 4000)
+        r = _nueva_anotacion(cliente, revisor, doc_id, 4000)
     except httpx.HTTPError as e:
         r = None
         nota = f"{type(e).__name__}: {e}"
@@ -245,10 +252,14 @@ def comprobar_roles(cliente: httpx.Client, doc_id: str | None) -> None:
         ("admin", "admin", "GET", "/reviews", None, "acepta"),
     ]
     for usuario, cuenta, metodo, ruta, cuerpo, esperado in casos:
-        cabeceras = {} if cuenta is None else cabeceras_de(cliente, cuenta)
         try:
-            codigo = cliente.request(metodo, URL + ruta, headers=cabeceras,
-                                     json=cuerpo, timeout=60).status_code
+            if cuenta is None:
+                # Cliente limpio: en el compartido, el jar guarda la cookie `icat_token` del login.
+                with httpx.Client(timeout=60) as anonimo:
+                    codigo = anonimo.request(metodo, URL + ruta, json=cuerpo).status_code
+            else:
+                codigo = cliente.request(metodo, URL + ruta, headers=cabeceras_de(cliente, cuenta),
+                                         json=cuerpo, timeout=60).status_code
         except httpx.HTTPError:
             codigo = None
         anotar("roles", f"{usuario} {metodo} {ruta}", esperado, codigo)

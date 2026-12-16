@@ -57,6 +57,8 @@ Resto:
 
 ## Hecho
 
+- [x] **El monkey prueba la anotación larga con revisión abierta y el «sin sesión» sin cookie** (16/12): los dos medios de la tanda eran del propio monkey: crear una anotación manual sin abrir/tomar la revisión daba el `409` correcto (A-11), y el jar del `httpx.Client` compartido reenviaba la cookie `icat_token` del login en la prueba `sin_sesion` · `scripts/monkey/run.py` · [[2026-12-16-ia-opencode-ruben-monkey-medios]] · @ia-opencode-ruben
+
 - [x] **El informe del monkey dice qué falló** (16/12): la carrera del export anonimizado esperaba `200` sobre un documento en revisión (A-17 lo prohíbe: el `409` era correcto); `_carrera` copia a la nota la excepción en vez de dejar `[None, 202]`; `esperar_ocr` distingue `ocr fallido (…)` de `sin terminar (pendiente)` leyendo el progreso; las tablas limpian los caracteres de control para que un nombre hostil con NUL no deje el Markdown en binario; y el fuzzing arranca con `--experimental=openapi-3.1` (en la tanda del 16/12 no ejecutó ni un chequeo) · `scripts/monkey/run.py` · [[2026-12-16-ia-opencode-ruben-monkey-informe]] · @ia-opencode-ruben
 
 - [x] **Anonimizar con una entidad de más de 500 caracteres devolvía 500** (16/12): con `modo: censurar` la sustitución es un `█` por carácter y `anotaciones_entidad.texto_sustitucion` era `VARCHAR(500)`; la tanda del monkey murió ahí y se llevó por delante las dos comprobaciones de interfaz que abren ese mismo documento. La columna pasa a `TEXT` en `V6` (PostgreSQL y MariaDB) · `docs/architecture/migrations/V6__create_anotaciones_entidad.sql`, `docs/architecture/mariadb/migrations/V6__create_anotaciones_entidad.sql`, `backend/tests/test_anonymize_sin_bd.py` · [[2026-12-16-ia-opencode-ruben-anon-sustitucion]] · @ia-opencode-ruben
