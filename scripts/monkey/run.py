@@ -128,7 +128,13 @@ def esperar_ocr(cliente: httpx.Client, cabeceras: dict, doc_id: str) -> str:
         except httpx.HTTPError:
             pass
         time.sleep(2)
-    return f"sin terminar ({estado})"
+    # `pendiente` también puede ser un OCR que falló: el error vive en el progreso, no en el estado.
+    try:
+        r = cliente.get(f"{BASE}/api/v1/documents/{doc_id}/progress", headers=cabeceras, timeout=30)
+        error = r.json().get("error") if r.status_code == 200 else None
+    except httpx.HTTPError:
+        error = None
+    return f"ocr fallido ({error})" if error else f"sin terminar ({estado})"
 
 
 def subir(cliente: httpx.Client, cabeceras: dict, nombre: str, datos: bytes,
@@ -159,7 +165,7 @@ def subir_corpus(cliente: httpx.Client, cabeceras: dict, partes: dict[str, bytes
         if doc_id:
             estado = esperar_ocr(cliente, cabeceras, doc_id)
             fila["ocr"] = estado
-            if estado.startswith("sin terminar"):
+            if estado.startswith(("sin terminar", "ocr fallido")):
                 anotar(seccion, ruta, "acepta", None, estado).update(
                     {"gravedad": "medio", "http": "-", "ocr": estado})
 
@@ -281,8 +287,11 @@ def _carrera(nombre: str, llamadas: list, bien=None, nota_ok: str = "", nota_mal
     respuestas = a_la_vez(llamadas)
     codigos = _codigos(respuestas)
     detalle = f"códigos {codigos}"
-    if any(isinstance(r, Exception) for r in respuestas) or any(c and c >= 500 for c in codigos):
-        gravedad, nota = "grave", f"{detalle} · 5xx o conexión cortada"
+    # La excepción se guarda entera: sin ella, «[None, 202]» no dice si fue un timeout o un corte.
+    fallo = next((f"{type(r).__name__}: {r}"[:160] for r in respuestas
+                  if isinstance(r, Exception)), "")
+    if fallo or any(c and c >= 500 for c in codigos):
+        gravedad, nota = "grave", f"{detalle} · 5xx o conexión cortada" + (f" · {fallo}" if fallo else "")
     elif None in codigos:
         # El helper no pudo montar la llamada (sin bloque, sin categoría, timeout interno):
         # no es un 5xx de la app, pero la carrera se quedó sin probar.
@@ -477,11 +486,13 @@ def carreras_revision(cliente: httpx.Client, cabeceras: dict) -> None:
         return
 
     export = f"{URL}/documents/{doc}/export"
+    # A-17: sin aprobación no hay PDF. Lo que se comprueba aquí es que ninguna de las dos
+    # peticiones se salte el estado; el export concurrente de un aprobado ya se prueba arriba.
     _carrera("dos exportan el PDF anonimizado a la vez",
              [lambda: cliente.post(export, headers=cabeceras, timeout=180)] * 2,
-             bien=lambda c, r: c == [200, 200] and _mismos_pdf(r),
-             nota_ok="los dos PDF son idénticos",
-             nota_mal="uno de los PDF falla o no coinciden")
+             bien=lambda c, r: c == [409, 409],
+             nota_ok="en revisión no se exporta (A-17)",
+             nota_mal="una de las dos exporta un documento sin aprobar")
 
     abrir = f"{URL}/documents/{doc}/reviews"
     abiertas = _carrera("dos abren la revisión a la vez",
@@ -637,7 +648,7 @@ def carreras_anotaciones(cliente: httpx.Client, cabeceras: dict) -> None:
 def carreras_sistema(cliente: httpx.Client, cabeceras: dict, doc_id: str | None) -> None:
     """Configuración, sesión, IA y justicia gratuita: lo que no cuelga de una revisión."""
     admin = cabeceras_de(cliente, "admin")
-    clave = "monkey/carrera"
+    clave = "monkey-carrera"  # sin barra: la ruta /config/{clave} no admite tramos
     _carrera("dos cambian la misma configuración a la vez",
              [lambda: cliente.put(f"{URL}/config/{clave}", headers=admin, json={"valor": {"v": 1}}),
               lambda: cliente.put(f"{URL}/config/{clave}", headers=admin,
@@ -690,6 +701,8 @@ def fuzz(token: str) -> tuple[int, str]:
     """schemathesis 3.x: `--header` espera «Nombre: valor» y el tope es `--hypothesis-max-examples`."""
     cmd = ["schemathesis", "run", f"{BASE}/openapi.json",
            "--header", f"Authorization: Bearer {token}",
+           # El esquema de la app es OpenAPI 3.1 y schemathesis 3.x lo pide explícito.
+           "--experimental=openapi-3.1",
            "--checks", CHECKS, "--hypothesis-max-examples", EJEMPLOS]
     print("schemathesis:", " ".join(cmd))
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=7200, check=False)
@@ -698,11 +711,17 @@ def fuzz(token: str) -> tuple[int, str]:
     return r.returncode, salida
 
 
+def _celda(valor) -> str:
+    # Un nombre de fichero hostil trae un byte NUL y deja el Markdown en «binario»: se limpian
+    # los caracteres de control y se escapa la barra, que rompe la tabla.
+    return "".join(c for c in str(valor) if c >= " ").replace("|", "\\|")
+
+
 def _tabla(filas: list[dict], columnas: tuple[str, ...]) -> list[str]:
     lineas = ["| " + " | ".join(columnas) + " |", "|" + "---|" * len(columnas)]
     for f in filas:
         celdas = [f"[ver]({f['captura']})" if c == "captura" and f.get("captura")
-                  else str(f.get(c, "")).replace("|", "\\|") for c in columnas]
+                  else _celda(f.get(c, "")) for c in columnas]
         lineas.append("| " + " | ".join(celdas) + " |")
     return lineas
 
@@ -839,6 +858,16 @@ def _check() -> None:
     # Una llamada que devuelve None (helper que no pudo montarla) no tumba el runner.
     _carrera("(autocomprobación)", [lambda: None], bien=lambda c, r: True)
     assert FILAS.pop()["gravedad"] == "medio"
+
+    def sin_red():
+        raise httpx.ReadTimeout("180 s")
+
+    # La excepción se copia al informe: «[None, 202]» sin el motivo no se puede diagnosticar.
+    _carrera("(autocomprobación)", [sin_red, lambda: Falsa(202)])
+    assert "ReadTimeout" in FILAS.pop()["nota"]
+    # El nombre hostil con NUL deja el Markdown en binario si llega tal cual a la tabla.
+    assert "\x00" not in _celda("a.pdf\x00.jpg")
+    assert _celda("a|b") == "a\\|b"
     print("ok: clasificación y helpers del runner")
 
 

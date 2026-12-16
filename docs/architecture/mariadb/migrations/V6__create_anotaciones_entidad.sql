@@ -15,7 +15,7 @@ CREATE TABLE anotaciones_entidad (
     bbox_alto             DECIMAL(8,2),
     accion_aplicada       VARCHAR(30) NOT NULL
                           COMMENT 'tachado=████, pseudonimizado=[NOMBRE_1], eliminado="", mantenido=original, pendiente_revision=cola revisor',
-    texto_sustitucion     VARCHAR(500)
+    texto_sustitucion     TEXT
                           COMMENT 'Texto que reemplaza al original en versión anonimizada',
     confianza_deteccion   DECIMAL(4,3) NOT NULL,
     motor_deteccion       VARCHAR(50) NOT NULL,
