@@ -19,6 +19,7 @@ from app.core.logging import log
 from app.services import imagenes, tablas
 
 DPI = 150
+_CANDADO_PDFIUM = threading.Lock()  # PDFium no es seguro entre hilos (subida y cola OCR a la vez)
 _MOCK = ("Don Juan Pérez García, con DNI 12345678Z y domicilio en Barcelona, "
          "solicita justicia gratuita. IBAN ES91 2100 0418 4502 0005 1332.")
 
@@ -60,15 +61,16 @@ def renderizar(datos: bytes, mime: str) -> list[dict]:
     """Una entrada por página: PNG a 150 dpi, tamaño en píxeles y capa de texto (si hay)."""
     if mime != "application/pdf":
         return [_imagen(datos)]
-    doc = _pdfium(datos)
-    paginas = []
-    try:
-        for indice in range(len(doc)):
-            pagina = doc[indice]
-            png, ancho, alto = _png_de(pagina, DPI / 72)
-            paginas.append({"png": png, "ancho": ancho, "alto": alto, "capa": _capa(pagina)})
-    finally:
-        doc.close()
+    with _CANDADO_PDFIUM:
+        doc = _pdfium(datos)
+        paginas = []
+        try:
+            for indice in range(len(doc)):
+                pagina = doc[indice]
+                png, ancho, alto = _png_de(pagina, DPI / 72)
+                paginas.append({"png": png, "ancho": ancho, "alto": alto, "capa": _capa(pagina)})
+        finally:
+            doc.close()
     return paginas
 
 
@@ -78,14 +80,15 @@ def contar(datos: bytes, mime: str) -> int:
     if mime != "application/pdf":
         _imagen(datos)
         return 1
-    doc = _pdfium(datos)
-    try:
-        paginas = len(doc)
-        if paginas:
-            doc[0]  # pdfium puede contar un árbol de páginas que no sabe cargar
-        return paginas
-    finally:
-        doc.close()
+    with _CANDADO_PDFIUM:
+        doc = _pdfium(datos)
+        try:
+            paginas = len(doc)
+            if paginas:
+                doc[0]  # pdfium puede contar un árbol de páginas que no sabe cargar
+            return paginas
+        finally:
+            doc.close()
 
 
 def una_pagina(datos: bytes, mime: str, numero: int) -> dict:
@@ -94,25 +97,27 @@ def una_pagina(datos: bytes, mime: str, numero: int) -> dict:
         if numero != 1:
             raise IndexError("La imagen tiene una sola página")
         return _imagen(datos)
-    doc = _pdfium(datos)
-    try:
-        pagina = doc[numero - 1]
-        png, ancho, alto = _png_de(pagina, DPI / 72)
-        return {"png": png, "ancho": ancho, "alto": alto, "capa": _capa(pagina)}
-    finally:
-        doc.close()
+    with _CANDADO_PDFIUM:
+        doc = _pdfium(datos)
+        try:
+            pagina = doc[numero - 1]
+            png, ancho, alto = _png_de(pagina, DPI / 72)
+            return {"png": png, "ancho": ancho, "alto": alto, "capa": _capa(pagina)}
+        finally:
+            doc.close()
 
 
 def png_pagina(datos: bytes, mime: str, numero: int) -> bytes:
     if mime != "application/pdf":
         return _imagen(datos)["png"] if numero == 1 else b""
-    doc = _pdfium(datos)
-    try:
-        if not 1 <= numero <= len(doc):
-            return b""
-        return _png_de(doc[numero - 1], DPI / 72)[0]
-    finally:
-        doc.close()
+    with _CANDADO_PDFIUM:
+        doc = _pdfium(datos)
+        try:
+            if not 1 <= numero <= len(doc):
+                return b""
+            return _png_de(doc[numero - 1], DPI / 72)[0]
+        finally:
+            doc.close()
 
 
 def contraste(png: bytes) -> int:
@@ -401,22 +406,23 @@ def cajas(pdf: bytes | None, numero: int, candidatos: list[list[str]], escala: f
     if not pdf:
         return [None] * len(candidatos)
     try:
-        doc = _pdfium(pdf)
-        try:
-            pagina = doc[numero - 1]
-            alto_pt = pagina.get_height()
-            textpage = pagina.get_textpage()
+        with _CANDADO_PDFIUM:
+            doc = _pdfium(pdf)
             try:
-                salida = []
-                for lista in candidatos:
-                    caja = next((c for c in (_caja_texto(textpage, texto, alto_pt, escala)
-                                             for texto in lista if texto) if c), None)
-                    salida.append(caja)
-                return salida
+                pagina = doc[numero - 1]
+                alto_pt = pagina.get_height()
+                textpage = pagina.get_textpage()
+                try:
+                    salida = []
+                    for lista in candidatos:
+                        caja = next((c for c in (_caja_texto(textpage, texto, alto_pt, escala)
+                                                 for texto in lista if texto) if c), None)
+                        salida.append(caja)
+                    return salida
+                finally:
+                    textpage.close()
             finally:
-                textpage.close()
-        finally:
-            doc.close()
+                doc.close()
     except Exception:  # noqa: BLE001 - sin caja el aviso sigue valiendo
         return [None] * len(candidatos)
 

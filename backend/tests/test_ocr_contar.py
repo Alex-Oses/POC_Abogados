@@ -1,6 +1,8 @@
 """La validación de la subida (`contar`) rechaza lo que el OCR no podría renderizar."""
 
 import io
+import threading
+import time
 
 import pypdfium2 as pdfium
 import pytest
@@ -28,3 +30,34 @@ def test_pdf_con_arbol_de_paginas_ciclico_se_rechaza_en_la_subida():
               b"2 0 obj<< /Type /Pages /Kids [2 0 R] /Count 1 >>endobj\ntrailer<< /Root 1 0 R >>\n%%EOF")
     with pytest.raises(pdfium.PdfiumError):
         ocr.contar(cuerpo, "application/pdf")
+
+
+def test_dos_hilos_no_usan_pdfium_a_la_vez(monkeypatch):
+    # La subida (contar) y la cola OCR (una_pagina) corren en hilos distintos; PDFium no es
+    # seguro entre hilos y su uso simultáneo tumbaba la app con SIGSEGV.
+    candado, estado = threading.Lock(), {"activos": 0, "pico": 0}
+
+    class _Doc:
+        def __len__(self):
+            with candado:
+                estado["activos"] += 1
+                estado["pico"] = max(estado["pico"], estado["activos"])
+            time.sleep(0.05)
+            with candado:
+                estado["activos"] -= 1
+            return 1
+
+        def __getitem__(self, indice):
+            return None
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(ocr, "_pdfium", lambda datos: _Doc())
+    hilos = [threading.Thread(target=ocr.contar, args=(b"%PDF", "application/pdf"))
+             for _ in range(4)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+    assert estado["pico"] == 1
