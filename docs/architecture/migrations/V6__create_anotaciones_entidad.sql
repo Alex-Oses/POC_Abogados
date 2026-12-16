@@ -18,7 +18,7 @@ CREATE TABLE anotaciones_entidad (
     accion_aplicada         VARCHAR(30) NOT NULL CHECK (accion_aplicada IN (
         'tachado', 'pseudonimizado', 'eliminado', 'mantenido', 'pendiente_revision'
     )),
-    texto_sustitucion       VARCHAR(500),
+    texto_sustitucion       TEXT,
     confianza_deteccion     DECIMAL(4,3) NOT NULL CHECK (confianza_deteccion BETWEEN 0 AND 1),
     motor_deteccion         VARCHAR(50) NOT NULL,
     -- Revisión humana
@@ -33,5 +33,5 @@ CREATE TABLE anotaciones_entidad (
 
 COMMENT ON TABLE anotaciones_entidad IS 'Línea a línea: qué se detectó, qué se hizo, quién lo validó';
 COMMENT ON COLUMN anotaciones_entidad.accion_aplicada IS 'tachado=████, pseudonimizado=[NOMBRE_1], eliminado="", mantenido=original, pendiente_revision=cola revisor';
-COMMENT ON COLUMN anotaciones_entidad.texto_sustitucion IS 'Texto que reemplaza al original en versión anonimizada';
+COMMENT ON COLUMN anotaciones_entidad.texto_sustitucion IS 'Texto que reemplaza al original en versión anonimizada; TEXT porque «censurar» guarda un carácter por cada uno del original';
 COMMENT ON COLUMN anotaciones_entidad.decision_revisor IS 'Trazabilidad: revisor confirma/cambia/rechaza detección IA';

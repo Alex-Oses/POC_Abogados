@@ -648,7 +648,7 @@ def carreras_anotaciones(cliente: httpx.Client, cabeceras: dict) -> None:
 def carreras_sistema(cliente: httpx.Client, cabeceras: dict, doc_id: str | None) -> None:
     """Configuración, sesión, IA y justicia gratuita: lo que no cuelga de una revisión."""
     admin = cabeceras_de(cliente, "admin")
-    clave = "monkey/carrera"
+    clave = "monkey-carrera"  # sin barra: la ruta /config/{clave} no admite tramos
     _carrera("dos cambian la misma configuración a la vez",
              [lambda: cliente.put(f"{URL}/config/{clave}", headers=admin, json={"valor": {"v": 1}}),
               lambda: cliente.put(f"{URL}/config/{clave}", headers=admin,
