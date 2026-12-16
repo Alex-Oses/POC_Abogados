@@ -1,6 +1,6 @@
 # Lo que queda del modelo y la integración
 
-- **Estado:** actualizado · 26/11/2026, repasado el 30/11/2026 (validación desde cero hecha y cola de OCR decidida)
+- **Estado:** actualizado · 26/11/2026, repasado el 30/11/2026 (validación desde cero hecha y cola de OCR decidida) y el 16/12/2026 (§5, riesgo 6: qué guarda cada versión, [0026](../vault/Decisiones/0026-que-guarda-cada-version.md))
 - **Autor:** @ia-opencode-ruben
 - **Para qué:** el contrato, las reglas y el esquema ya describen autenticación, bloques de layout, cola de revisión y export; aquí queda solo lo que falta validar o pedir a terceros.
 - **Qué no es:** no decide nada. Los bloqueantes se citan por su ID de [Coherencia](../vault/Proyecto/Coherencia.md) y las decisiones por su número; aquí solo se agrupa lo que hoy no se puede implementar.
