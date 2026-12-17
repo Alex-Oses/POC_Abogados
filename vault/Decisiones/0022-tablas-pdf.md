@@ -1,6 +1,7 @@
 # 0022 · Tablas en la reconstrucción del PDF
 
-- **Estado**: Propuesta
+- **Estado**: Aceptada (2026-12-17, @Rubén)
+- **Votos**: @Rubén, 2026-12-17: **OK** (aceptada).
 - **Fecha**: 2026-12-03
 - **Autor**: @ia-opencode-ruben (propuesta para @Rubén)
 
