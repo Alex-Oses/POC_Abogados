@@ -24,14 +24,15 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 from PIL import Image, ImageEnhance, ImageFilter
-from generar import documento as documento_escaneado, pagina_libro
+from generar import documento as documento_escaneado, pagina_libro, texto_documento
 from reportlab.lib.colors import Color
 from reportlab.lib.pagesizes import A0, A4, A6, landscape
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
+from transcripcion import texto_de_pdf
 
-Entrada = tuple[str, str, str, bytes]  # ruta, esperado, nota, datos
+Entrada = tuple[str, str, str, bytes] | tuple[str, str, str, bytes, str]  # + texto esperado
 
 
 def _pdf(texto: str = "Documento ficticio", paginas: int = 1, hoja=A4,
@@ -607,76 +608,91 @@ def _familia_maqueta() -> list[Entrada]:
 
 
 def _familia_escaneo() -> list[Entrada]:
+    # Los escaneos no tienen capa de texto: el esperado sale del vectorial antes de rasterizar.
     base = _raster(_escaneo(), dpi=150)
     rnd = random.Random(14)
+    texto_base = texto_de_pdf(_escaneo())
+    texto_doc = texto_documento(1)
+    texto_dos_columnas = texto_de_pdf(_pdf_dos_columnas())
     salida: list[Entrada] = [
-        ("escaneo/limpio_150.pdf", "acepta", "escaneo limpio a 150 dpi", _pdf_de_imagen(base)),
+        ("escaneo/limpio_150.pdf", "acepta", "escaneo limpio a 150 dpi",
+         _pdf_de_imagen(base), texto_base),
     ]
     for dpi in (72, 300):
         salida.append((f"escaneo/limpio_{dpi}.pdf", "acepta", f"escaneo limpio a {dpi} dpi",
-                       _pdf_de_imagen(_raster(_escaneo(), dpi=dpi))))
+                       _pdf_de_imagen(_raster(_escaneo(), dpi=dpi)), texto_base))
     for radio in (1, 3, 6):
         salida.append((f"escaneo/borroso_{radio}px.pdf", "acepta",
                        f"desenfoque gaussiano de {radio} px",
-                       _pdf_de_imagen(base.filter(ImageFilter.GaussianBlur(radio)))))
+                       _pdf_de_imagen(base.filter(ImageFilter.GaussianBlur(radio))),
+                       texto_base))
     for angulo in (5, 15):
         salida.append((f"escaneo/girado_{angulo}grados.pdf", "acepta", f"girado {angulo} grados",
-                       _pdf_de_imagen(base.rotate(angulo, expand=True, fillcolor="white"))))
+                       _pdf_de_imagen(base.rotate(angulo, expand=True, fillcolor="white")),
+                       texto_base))
     salida += [
         ("escaneo/perspectiva.pdf", "acepta", "perspectiva de escaneo móvil",
          _pdf_de_imagen(base.transform(base.size, Image.Transform.QUAD,
                                        data=(0, 0, 30, 9, base.width + 20, 0,
                                              base.width, base.height - 12),
-                                       resample=Image.Resampling.BICUBIC, fillcolor="white"))),
+                                       resample=Image.Resampling.BICUBIC, fillcolor="white")),
+         texto_base),
         ("escaneo/ruido_sal_y_pimienta.pdf", "acepta", "8.000 píxeles de ruido",
-         _pdf_de_imagen(_con_ruido(base, rnd))),
+         _pdf_de_imagen(_con_ruido(base, rnd)), texto_base),
         ("escaneo/contraste_bajo.pdf", "acepta", "contraste al 30 %",
-         _pdf_de_imagen(ImageEnhance.Contrast(base).enhance(0.3))),
+         _pdf_de_imagen(ImageEnhance.Contrast(base).enhance(0.3)), texto_base),
         ("escaneo/muy_oscuro.pdf", "acepta", "exposición al 35 %",
-         _pdf_de_imagen(ImageEnhance.Brightness(base).enhance(0.35))),
+         _pdf_de_imagen(ImageEnhance.Brightness(base).enhance(0.35)), texto_base),
         ("escaneo/fondo_gris.pdf", "acepta", "fondo gris, sin blanco",
-         _pdf_de_imagen(ImageEnhance.Brightness(base).enhance(0.75))),
+         _pdf_de_imagen(ImageEnhance.Brightness(base).enhance(0.75)), texto_base),
         ("escaneo/jpeg_calidad_10.pdf", "acepta", "JPEG al 10 %",
-         _pdf_de_imagen(_jpeg(base, 10))),
+         _pdf_de_imagen(_jpeg(base, 10)), texto_base),
         ("escaneo/texto_transparentado.pdf", "acepta",
          "texto del reverso visible a través del papel",
-         _pdf_de_imagen(_raster(_escaneo(doble_cara=True)))),
+         _pdf_de_imagen(_raster(_escaneo(doble_cara=True))), texto_base),
         ("escaneo/marca_de_agua.pdf", "acepta", "marca de agua y sello",
-         _pdf_de_imagen(_raster(_escaneo(girar=35)))),
+         _pdf_de_imagen(_raster(_escaneo(girar=35))),
+         texto_de_pdf(_escaneo(girar=35))),
         ("escaneo/dos_columnas_escaneado.pdf", "acepta",
          "dos columnas escaneadas con líneas ajustadas",
-         _pdf_de_imagen(_raster(_pdf_dos_columnas()))),
+         _pdf_de_imagen(_raster(_pdf_dos_columnas())), texto_dos_columnas),
         ("escaneo/nombre_con_espacios.pdf", "acepta", "nombre compuesto y partículas",
-         _pdf_de_imagen(_raster(_escaneo(nombre="Maria de la O Garcia Lopez")))),
+         _pdf_de_imagen(_raster(_escaneo(nombre="Maria de la O Garcia Lopez"))),
+         texto_de_pdf(_escaneo(nombre="Maria de la O Garcia Lopez"))),
         ("escaneo/importe_con_euro.pdf", "acepta", "importes con punto y coma",
-         _pdf_de_imagen(_raster(_escaneo(dinero="12.000,50 EUR")))),
+         _pdf_de_imagen(_raster(_escaneo(dinero="12.000,50 EUR"))),
+         texto_de_pdf(_escaneo(dinero="12.000,50 EUR"))),
         ("escaneo/dpi_72_minimo.pdf", "acepta", "72 dpi, ilegible por diseño",
-         _pdf_de_imagen(base.resize((base.width // 2, base.height // 2)))),
+         _pdf_de_imagen(base.resize((base.width // 2, base.height // 2))), texto_base),
         ("escaneo/encabezado_pie_3_paginas.pdf", "acepta",
          "3 páginas A4 con encabezado, pie y número de página",
-         documento_escaneado(paginas=3, seed=31)),
+         documento_escaneado(paginas=3, seed=31),
+         texto_documento(3)),
         ("escaneo/manchas_humedad.pdf", "acepta", "manchas de humedad y leve giro",
-         documento_escaneado(seed=32, giro=0.5, manchas=6)),
+         documento_escaneado(seed=32, giro=0.5, manchas=6), texto_doc),
         ("escaneo/sombra_lomo.pdf", "acepta", "sombra del lomo del escáner",
-         documento_escaneado(seed=33, giro=-0.8, sombra=True)),
+         documento_escaneado(seed=33, giro=-0.8, sombra=True), texto_doc),
         ("escaneo/reverso_muy_visible.pdf", "acepta", "reverso transparentado al 35 %",
-         documento_escaneado(seed=34, giro=0.3, reverso=0.35)),
+         documento_escaneado(seed=34, giro=0.3, reverso=0.35), texto_doc),
         ("escaneo/fotocopia_tenue.pdf", "acepta", "fotocopia tenue, desenfocada y con JPEG 40",
-         documento_escaneado(seed=35, fondo=0.8, borroso=1.2, jpeg=40)),
+         documento_escaneado(seed=35, fondo=0.8, borroso=1.2, jpeg=40), texto_doc),
         ("escaneo/torcido_2_grados.pdf", "acepta", "página girada 2 grados",
-         documento_escaneado(seed=36, giro=2.0)),
+         documento_escaneado(seed=36, giro=2.0), texto_doc),
         ("escaneo/libro_pagina_izquierda.pdf", "acepta",
          "efecto libro: página izquierda con perspectiva y sombra en el lomo derecho",
-         pagina_libro("izquierda")),
+         pagina_libro("izquierda"),
+         texto_documento(1, "Libro ficticio — página izquierda")),
         ("escaneo/libro_pagina_derecha.pdf", "acepta",
          "efecto libro: página derecha con perspectiva y sombra en el lomo izquierdo",
-         pagina_libro("derecha")),
+         pagina_libro("derecha"),
+         texto_documento(1, "Libro ficticio — página derecha")),
         ("escaneo/tabla_torcida_5grados.pdf", "acepta",
          "escaneo torcido 5° con tabla: tabla y texto girados con la página",
-         documento_escaneado(seed=41, giro=5.0, manchas=2)),
+         documento_escaneado(seed=41, giro=5.0, manchas=2), texto_doc),
         ("escaneo/tabla_torcida_texto_recto.pdf", "acepta",
          "tabla girada 8° (bordes y posiciones) con el texto recto",
-         _pdf_de_imagen(_raster(_pdf_tabla_torcida_texto_recto(8.0)))),
+         _pdf_de_imagen(_raster(_pdf_tabla_torcida_texto_recto(8.0))),
+         texto_de_pdf(_pdf_tabla_torcida_texto_recto(8.0))),
     ]
     return salida
 
@@ -729,12 +745,16 @@ def generar(salida: Path) -> Path:
     if len(rutas) != len(set(rutas)):
         raise SystemExit("nombres repetidos en el corpus de tortura")
     manifiesto = {}
-    for ruta, esperado, nota, datos in entradas:
+    for entrada in entradas:
+        ruta, esperado, nota, datos = entrada[:4]
+        texto = entrada[4] if len(entrada) > 4 else texto_de_pdf(datos)
         destino = salida / ruta
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_bytes(datos)
         manifiesto[ruta] = {"esperado": esperado, "nota": nota, "bytes": len(datos),
                             "sha256": hashlib.sha256(datos).hexdigest()}
+        if texto and esperado != "rechaza":
+            manifiesto[ruta]["texto"] = texto
     fichero = salida / "manifiesto.json"
     fichero.write_text(json.dumps(manifiesto, ensure_ascii=False, indent=2), encoding="utf-8")
     total = sum(m["bytes"] for m in manifiesto.values()) / 1024 / 1024
@@ -753,6 +773,9 @@ def _check() -> None:
     assert _pdf_de_imagen(img).startswith(b"%PDF")
     assert all(e[1] == "acepta" for e in _familia_tipografia())
     assert len(_familia_maqueta()) >= 10
+    escaneos = _familia_escaneo()
+    assert all(len(e) == 5 and e[4] for e in escaneos)  # todos con texto esperado
+    assert "justicia gratuita" in escaneos[0][4].lower()
     girada = pdfium.PdfDocument(io.BytesIO(_pdf(giro=90)))[0]
     assert girada.get_size()[0] > girada.get_size()[1]
     assert "Documento ficticio" in girada.get_textpage().get_text_range()

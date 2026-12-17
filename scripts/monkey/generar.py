@@ -33,6 +33,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+import transcripcion
+
 
 # --- Escaneo ficticio: PDF -> imagen -> PDF -------------------------------------------
 
@@ -435,6 +437,19 @@ def corpus() -> dict[str, bytes]:
     return datos
 
 
+def texto_documento(paginas: int = 1,
+                    titulo: str = "Solicitud de justicia gratuita (ficticia)") -> str:
+    """Texto que el OCR real debería transcribir de un escaneo hecho con `documento()`."""
+    return transcripcion.texto_de_pdf(_documento_vector(paginas, titulo))
+
+
+def textos_corpus() -> dict[str, str]:
+    """Texto que el OCR real debería transcribir de cada escaneo del corpus base."""
+    base = texto_documento(1)
+    return {**{nombre: base for nombre in CORPUS_ESCANEO},
+            "pdf_100_paginas.pdf": texto_documento(100)}
+
+
 # Qué se espera de la app con cada fichero: `acepta` (202), `rechaza` (4xx sin 5xx) o
 # `cualquiera` (un 415 o un 202 valen; lo que no vale es un 5xx).
 ESPERADO = {
@@ -477,6 +492,10 @@ def _check() -> None:
     assert not "".join(doc[i].get_textpage().get_text_range()
                        for i in range(len(doc))).strip()
     assert c["pdf_escaneado_limpio.pdf"] != c["pdf_escaneado_torcido.pdf"]
+    textos = textos_corpus()
+    assert set(textos) == {"pdf_100_paginas.pdf", *CORPUS_ESCANEO}
+    assert "justicia gratuita" in textos["pdf_escaneado_limpio.pdf"].lower()
+    assert "Cláusula ficticia" in textos["pdf_100_paginas.pdf"]
     assert c["pdf_escaneado_manchas.pdf"] != c["pdf_escaneado_doble_cara.pdf"]
     assert c["png_cmyk.png"][:8] == b"\x89PNG\r\n\x1a\n"
     assert c["jpg_exif_girado.jpg"][:2] == b"\xff\xd8"

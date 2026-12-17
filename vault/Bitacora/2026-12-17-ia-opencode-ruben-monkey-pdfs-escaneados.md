@@ -29,3 +29,19 @@
 - Tablas: fuente ajustada al ancho de columna en la de 50 columnas; nuevas `tabla_bordes_completos.pdf` (cuadrícula completa), `tabla_columnas_desiguales.pdf` y `tabla_filas_irregulares.pdf` (anchos, alturas y relleno variables). La tabla del corpus base también lleva cuadrícula completa.
 - `escaneo/`: nuevas `libro_pagina_izquierda.pdf` y `libro_pagina_derecha.pdf` (perspectiva y sombra del lomo, izquierda y derecha), `tabla_torcida_5grados.pdf` (página y tabla giradas juntas) y `tabla_torcida_texto_recto.pdf` (tabla girada con texto recto).
 - `local/monkey-pdfs/` regenerado: 119 PDFs (47,0 MB).
+
+## Calidad OCR, timeout de IA y portada
+
+- `scripts/monkey/transcripcion.py` (nuevo): extrae el texto de PDFs vectoriales con PDFium, normaliza (minúsculas, sin acentos ni signos), compara con F1 de 4-gramas (tolera otro orden de columnas/tablas y errores aislados de OCR) y lee las páginas transcritas por la API (`bloques[].texto` sin duplicar `texto`). Autochequeo `--check`.
+- `generar.py`: `texto_documento()` y `textos_corpus()` dan el texto esperado de los escaneos del corpus base. `tortura.py`: las entradas de escaneo llevan el texto del vectorial de origen y `manifiesto.json` guarda `texto` cuando lo hay (reverso transparentado no cuenta).
+- `run.py`: con `MONKEY_CALIDAD_OCR=1` (activado en `docker-compose.monkey.real.yml`) y umbral `MONKEY_CALIDAD_MIN` (0.6) añade filas a la sección `calidad` del informe y a la cabecera; solo con `ocr_completado`. Se apaga con `MONKEY_CALIDAD_OCR=0`. En mocks no se ejecuta.
+- `run.py`: `dos preguntan a la IA a la vez` y la comprobación de JG usan `MONKEY_ESPERA_IA` (960 s por defecto = 3 rondas × 300 s) en vez de cortar a los 300 s; `MONKEY_ESPERA_IA` también está en el compose.
+- `templates/index.html`: `.doc-t` y `.doc-s` parten en cualquier punto (`overflow-wrap:anywhere`) para que un nombre de 250 caracteres no ensanche la portada. `ui.py` añade `_portada()` y comprueba en Chromium que no hay scroll horizontal con ese nombre.
+- `scripts/monkey/README.md` y `COMANDOS.md`: documentados los nuevos ajustes y el modo real.
+
+## Pruebas
+
+- `python -m py_compile` a todos los `scripts/monkey/*.py`: OK.
+- `python scripts/monkey/transcripcion.py --check`, `generar.py --check`, `tortura.py --check`, `run.py --check`: OK.
+- `tortura.py --salida <temp>`: 100 ficheros, manifiesto con `texto` en 77 entradas con capa de texto.
+- No se ha lanzado el monkey real ni con Docker en local; la portada y la carrera de IA se comprobarán en la tanda real.
