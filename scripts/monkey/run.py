@@ -23,7 +23,9 @@ Devuelve 1 si hay algún grave o el fuzz no arranca.
 
 Ajustes por entorno: MONKEY_EXAMPLES (ejemplos de schemathesis), MONKEY_CHECKS,
 MONKEY_ESPERA_OCR (segundos de espera por documento, 600), MONKEY_UI=0 (sin navegador),
-MONKEY_ENORME=1 (añade el PDF de 500 MB; el perfil de mono sube MAX_UPLOAD_MB).
+MONKEY_ENORME=1 (añade el PDF de 500 MB; el perfil de mono sube MAX_UPLOAD_MB),
+MONKEY_EXCLUIR (nombres o trozos de ruta separados por comas que no se suben; p. ej.
+`pdf_100_paginas.pdf` o `tabla_1000_filas.pdf`).
 """
 
 import hashlib
@@ -50,6 +52,7 @@ CLAVE = os.environ.get("ADMIN_PASSWORD", "monkey-ficticio")
 EJEMPLOS = os.environ.get("MONKEY_EXAMPLES", "5")
 CHECKS = os.environ.get("MONKEY_CHECKS", "not_a_server_error")
 ESPERA_OCR = int(os.environ.get("MONKEY_ESPERA_OCR", "600"))
+EXCLUIR = [x.strip() for x in os.environ.get("MONKEY_EXCLUIR", "").split(",") if x.strip()]
 CORPUS = Path("/tmp/corpus")
 NOMBRES = ["../../etc/passwd.pdf", "../storage/fuera.pdf", "a.pdf\x00.jpg",
            "x" * 250 + ".pdf", "solicitud-ñ-漢字.pdf", "doble.pdf.exe",
@@ -155,10 +158,16 @@ def subir(cliente: httpx.Client, cabeceras: dict, nombre: str, datos: bytes,
     return fila, doc_id
 
 
+def _excluida(ruta: str) -> bool:
+    return any(x in ruta for x in EXCLUIR)
+
+
 def subir_corpus(cliente: httpx.Client, cabeceras: dict, partes: dict[str, bytes],
                  esperado: dict[str, str], seccion: str) -> None:
     """`esperado` va por ruta completa (el manifiesto de tortura usa `familia/fichero`)."""
     for ruta, datos in partes.items():
+        if _excluida(ruta):
+            continue
         fila, doc_id = subir(cliente, cabeceras, Path(ruta).name, datos,
                              esperado.get(ruta, esperado.get(Path(ruta).name, "cualquiera")))
         fila["seccion"], fila["ruta"] = seccion, ruta
@@ -805,6 +814,7 @@ def main() -> int:
         f" · graves {len(graves)} · medios {len(medios)} · correctos {len(ok)}",
         f"- **Sin esperar al OCR**: {ESPERA_OCR} s por documento · "
         f"**Interfaz**: {'sí' if os.environ.get('MONKEY_UI') != '0' else 'no'} (Chromium sin pantalla)",
+        *([f"- **Excluidos**: {', '.join(EXCLUIR)}"] if EXCLUIR else []),
         (f"- **Schemathesis**: código {codigo_fuzz} · chequeos `{CHECKS}` · "
          f"{EJEMPLOS} ejemplos por operación"), "",
     ]
@@ -842,7 +852,7 @@ def main() -> int:
     informe.write_text("\n".join(lineas), encoding="utf-8")
     (SALIDA / f"monkey-{inicio:%Y-%m-%d-%H%M}.json").write_text(json.dumps(
         {"inicio": inicio.isoformat(), "base": BASE, "commit":
-         os.environ.get("MONKEY_COMMIT"), "filas": FILAS,
+         os.environ.get("MONKEY_COMMIT"), "filas": FILAS, "excluidos": EXCLUIR,
          "schemathesis": {"codigo": codigo_fuzz}}, ensure_ascii=False, indent=2),
         encoding="utf-8")
     print(f"\nInforme: {informe}")
@@ -886,6 +896,10 @@ def _check() -> None:
     # El nombre hostil con NUL deja el Markdown en binario si llega tal cual a la tabla.
     assert "\x00" not in _celda("a.pdf\x00.jpg")
     assert _celda("a|b") == "a\\|b"
+    EXCLUIR.append("pdf_100_paginas.pdf")
+    assert _excluida("pdf_100_paginas.pdf")
+    assert not _excluida("maqueta/tabla_1000_filas.pdf")
+    EXCLUIR.pop()
     print("ok: clasificación y helpers del runner")
 
 

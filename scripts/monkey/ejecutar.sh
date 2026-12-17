@@ -10,8 +10,9 @@
 # Para no escribir nada: pon MONKEY_REAL=1 en el `.env` de la raíz (o en backend/.env) y el
 # comando es siempre el mismo. Los valores de los .env se leen aquí; el de la raíz gana.
 #
-# Ajustes: MONKEY_EXAMPLES=20, MONKEY_CHECKS=all, MONKEY_ENORME=1 (PDF de 500 MB) y
-# MONKEY_MANTENER=1 (no borra: deja la web en 8012 para mirarla).
+# Ajustes: MONKEY_EXAMPLES=20, MONKEY_CHECKS=all, MONKEY_ENORME=1 (PDF de 500 MB),
+# MONKEY_EXCLUIR=pdf_100_paginas.pdf (no sube ese fichero; varios separados por comas) y
+# MONKEY_MANTENER=1 (deja la app encendida en 8012 al terminar el test, para mirarla).
 #
 # Resultados: salida-monkey/ (informe Markdown, JSON y log de schemathesis).
 set -uo pipefail
@@ -58,5 +59,18 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-trap 'if [ "${MONKEY_MANTENER:-0}" != "1" ]; then dc down -v >/dev/null 2>&1 || true; fi' EXIT
+if [ "${MONKEY_MANTENER:-0}" = "1" ]; then
+  # La web se levanta aparte y el test corre en un contenedor de un solo uso: al terminar,
+  # la app, la base temporal y el 8012 siguen encendidos para mirarlos.
+  dc build app monkey
+  dc up -d db app stub preview
+  dc run --rm --no-deps monkey
+  codigo=$?
+  echo "Monkey terminado (código $codigo). La web sigue en http://127.0.0.1:${MONKEY_PUERTO:-8012}/"
+  echo "Entra como transcriptor@monkey.local / monkey-ficticio."
+  echo "Para parar y borrar: docker compose ${FICHEROS[*]} down -v"
+  exit "$codigo"
+fi
+
+trap 'dc down -v >/dev/null 2>&1 || true' EXIT
 dc up --build --abort-on-container-exit --exit-code-from monkey
