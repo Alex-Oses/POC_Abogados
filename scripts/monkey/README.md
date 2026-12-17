@@ -78,9 +78,10 @@ no llega a arrancar.
 
 Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis), `MONKEY_CHECKS=all` (chequeos
 estrictos, más ruidosos), `MONKEY_ESPERA_OCR=600` (segundos por documento), `MONKEY_UI=0`
-(sin navegador) y `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube
-`MAX_UPLOAD_MB` a 550 **solo ahí**). Requiere Docker en marcha; la primera vez construye las
-imágenes (las reutiliza si ya están).
+(sin navegador), `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube
+`MAX_UPLOAD_MB` a 550 **solo ahí**) y `MONKEY_EXCLUIR` (nombres o trozos de ruta separados
+por comas que no se suben; p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf`).
+Requiere Docker en marcha; la primera vez construye las imágenes (las reutiliza si ya están).
 
 ### Ver la web y convivir con la app real
 
@@ -121,6 +122,17 @@ docker compose -f docker-compose.monkey.yml -f docker-compose.monkey.real.yml up
 compartido con la app real: úsalo en ventana ociosa, porque atiende en cola y una tanda de
 escaneos dejaría a los usuarios esperando. Las claves de Spark AI reales se pasan por
 `LLM_API_KEY_MONKEY` / `LLM_API_KEY_JG_MONKEY` si se quieren probar; si no, se queda el stub.
+
+Con OCR real conviene recortar la tanda: el PDF de 100 páginas y las tablas de 1.000 filas
+pesan horas. Para no subirlos:
+
+```bash
+MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real
+# o, saltando también las tablas grandes:
+MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf bash scripts/monkey/ejecutar.sh real
+```
+
+El informe anota en la cabecera qué se ha excluido.
 
 ## Antes de empezar (sesiones a mano)
 

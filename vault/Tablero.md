@@ -57,6 +57,8 @@ Resto:
 
 ## Hecho
 
+- [x] **El monkey puede excluir ficheros del corpus** (17/12): `MONKEY_EXCLUIR` (lista separada por comas, p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real`) evita subir los ficheros que casan; pensado para no esperar el PDF de 100 páginas ni las tablas grandes con OCR real · `scripts/monkey/run.py`, `scripts/monkey/ejecutar.sh`, `scripts/monkey/README.md`, `docker-compose.monkey.yml` · [[2026-12-17-ia-opencode-ruben-monkey-excluir]] · @ia-opencode-ruben
+
 - [x] **Spinner al cambiar de página y vista previa de JG más robusta** (16/12): al cambiar de página en `Revisió` ya no se queda la imagen anterior a la vista; `PageImg` muestra un spinner hasta que carga la nueva (y un aviso si falla) y se usa también en `JgPreview`. Las miniaturas de JG cargan de forma diferida (`LazyImg` con IntersectionObserver) para no lanzar decenas de peticiones de imagen a la vez en expedientes largos · `static/app.js`, `static/i18n.js`, `templates/index.html` · [[2026-12-16-ia-opencode-ruben-carga-paginas]] · @ia-opencode-ruben
 
 - [x] **La carrera de aprobación prepara la anotación antes** (16/12): si la aprobación ganaba, los GET de bloque/categoría podían no devolver bloque y la segunda llamada no salía (`[200, None]`); ahora se leen antes y la carrera es aprobar contra el POST · `scripts/monkey/run.py` · [[2026-12-16-ia-opencode-ruben-carrera-aprobacion]] · @ia-opencode-ruben

@@ -10,7 +10,8 @@
 # Para no escribir nada: pon MONKEY_REAL=1 en el `.env` de la raíz (o en backend/.env) y el
 # comando es siempre el mismo. Los valores de los .env se leen aquí; el de la raíz gana.
 #
-# Ajustes: MONKEY_EXAMPLES=20, MONKEY_CHECKS=all, MONKEY_ENORME=1 (PDF de 500 MB) y
+# Ajustes: MONKEY_EXAMPLES=20, MONKEY_CHECKS=all, MONKEY_ENORME=1 (PDF de 500 MB),
+# MONKEY_EXCLUIR=pdf_100_paginas.pdf (no sube ese fichero; varios separados por comas) y
 # MONKEY_MANTENER=1 (no borra: deja la web en 8012 para mirarla).
 #
 # Resultados: salida-monkey/ (informe Markdown, JSON y log de schemathesis).
