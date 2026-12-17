@@ -1,6 +1,7 @@
 # 0024 — Justicia gratuita editable, «no aplica» por expediente y caché
 
-- **Estado**: Propuesta
+- **Estado**: Aceptada (2026-12-17, @Rubén)
+- **Votos**: @Rubén, 2026-12-17: **OK** (aceptada).
 - **Fecha**: 11/12/2026
 - **Autor**: @ia-opencode-ruben
 

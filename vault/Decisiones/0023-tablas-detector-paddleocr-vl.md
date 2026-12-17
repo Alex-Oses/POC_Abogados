@@ -1,6 +1,7 @@
 # 0023 · Tablas: detector con PaddleOCR-VL sobre el plan de 0022
 
-- **Estado**: Propuesta
+- **Estado**: Aceptada (2026-12-17, @Rubén)
+- **Votos**: @Rubén, 2026-12-17: **OK** (aceptada).
 - **Fecha**: 2026-12-03
 - **Autor**: @ia-claude-alex
 
