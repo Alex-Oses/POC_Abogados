@@ -6,6 +6,8 @@ el entorno de desarrollo, nunca contra el servidor ni la VM que se enseña desde
 
 ## Todo automático, con base de datos temporal
 
+Solo los comandos, en [`COMANDOS.md`](COMANDOS.md).
+
 ```bash
 bash scripts/monkey/ejecutar.sh
 ```
@@ -91,8 +93,11 @@ mono publica **`127.0.0.1:8012`** (cambiable con `MONKEY_PUERTO`) a través del 
 `preview` (socat), que está en las dos redes: la app sigue sin salida a internet y la normal
 usa 8010 o 8443, así que no chocan.
 
-- Con el test automático, la web está viva mientras dura; para que **se quede**:
-  `MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh` (no borra nada al terminar).
+- Con el test automático, la web está viva mientras dura; para que **siga encendida al
+  terminar**: `MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh`. La app, la base temporal y
+  `http://127.0.0.1:8012/` se quedan hasta que se pare a mano con
+  `docker compose -f docker-compose.monkey.yml down -v`. Se entra como
+  `transcriptor@monkey.local` / `monkey-ficticio`.
 - Solo la web, sin lanzar el test:
 
   ```bash

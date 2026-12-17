@@ -7,6 +7,8 @@
 - Pasada por `docker-compose.monkey.yml` y documentada en `scripts/monkey/README.md` y la cabecera de `scripts/monkey/ejecutar.sh`, con el ejemplo para la tanda real:
   `MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real`.
 - Autocomprobación en `run.py --check` para `_excluida`; `python -m py_compile` y `--check` en verde.
+- `MONKEY_MANTENER=1` ahora deja de verdad la app encendida al terminar: antes `docker compose up --abort-on-container-exit` paraba los contenedores aunque el trap no los borrara. En ese modo se construyen las imágenes, se levantan `db`, `app`, `stub` y `preview` con `up -d`, y el test corre en un contenedor desechable con `run --rm --no-deps monkey`; al acabar imprime la URL, el usuario de prueba y el `down -v` para parar.
+- `scripts/monkey/COMANDOS.md`: solo comandos del monkey con sus opciones (mocks/real, exclusiones, mantener encendida, espera, UI, enorme, fuzz, puerto y limpieza). Enlazado desde el README.
 
 ## Siguiente
 

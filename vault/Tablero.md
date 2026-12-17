@@ -57,7 +57,7 @@ Resto:
 
 ## Hecho
 
-- [x] **El monkey puede excluir ficheros del corpus** (17/12): `MONKEY_EXCLUIR` (lista separada por comas, p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real`) evita subir los ficheros que casan; pensado para no esperar el PDF de 100 páginas ni las tablas grandes con OCR real · `scripts/monkey/run.py`, `scripts/monkey/ejecutar.sh`, `scripts/monkey/README.md`, `docker-compose.monkey.yml` · [[2026-12-17-ia-opencode-ruben-monkey-excluir]] · @ia-opencode-ruben
+- [x] **Opciones del monkey: excluir ficheros, dejarlo encendido y comandos** (17/12): `MONKEY_EXCLUIR` (lista separada por comas, p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real`) evita subir los ficheros que casan; `MONKEY_MANTENER=1` ahora deja de verdad la app, la base temporal y el 8012 encendidos al acabar el test (`run --rm` del monkey y `up -d` del resto); `scripts/monkey/COMANDOS.md` recoge solo los comandos · `scripts/monkey/run.py`, `scripts/monkey/ejecutar.sh`, `scripts/monkey/README.md`, `scripts/monkey/COMANDOS.md`, `docker-compose.monkey.yml` · [[2026-12-17-ia-opencode-ruben-monkey-excluir]] · @ia-opencode-ruben
 
 - [x] **Spinner al cambiar de página y vista previa de JG más robusta** (16/12): al cambiar de página en `Revisió` ya no se queda la imagen anterior a la vista; `PageImg` muestra un spinner hasta que carga la nueva (y un aviso si falla) y se usa también en `JgPreview`. Las miniaturas de JG cargan de forma diferida (`LazyImg` con IntersectionObserver) para no lanzar decenas de peticiones de imagen a la vez en expedientes largos · `static/app.js`, `static/i18n.js`, `templates/index.html` · [[2026-12-16-ia-opencode-ruben-carga-paginas]] · @ia-opencode-ruben
 

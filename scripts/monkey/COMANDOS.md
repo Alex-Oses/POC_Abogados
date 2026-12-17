@@ -1,0 +1,48 @@
+# Monkey test · comandos
+
+```bash
+# Mocks: OCR simulado y stub de IA (por defecto)
+bash scripts/monkey/ejecutar.sh
+
+# OCR real (Ollama del host y Spark AI con las claves de .env)
+bash scripts/monkey/ejecutar.sh real
+
+# Volver a mocks explícitamente
+bash scripts/monkey/ejecutar.sh mock
+
+# OCR real sin el PDF de 100 páginas
+MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real
+
+# OCR real sin el PDF de 100 páginas ni la tabla de 1.000 filas
+MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf bash scripts/monkey/ejecutar.sh real
+
+# Dejar la app encendida al terminar (http://127.0.0.1:8012, transcriptor@monkey.local / monkey-ficticio)
+MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh
+
+# Igual con OCR real y sin el PDF de 100 páginas
+MONKEY_MANTENER=1 MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real
+
+# Más tiempo de espera por documento
+MONKEY_ESPERA_OCR=3600 bash scripts/monkey/ejecutar.sh real
+
+# Sin navegador (solo API, permisos y carreras)
+MONKEY_UI=0 bash scripts/monkey/ejecutar.sh
+
+# Añadir el PDF de 500 MB
+MONKEY_ENORME=1 bash scripts/monkey/ejecutar.sh
+
+# Fuzz más estricto y más ejemplos
+MONKEY_CHECKS=all MONKEY_EXAMPLES=20 bash scripts/monkey/ejecutar.sh
+
+# Otro puerto para la web del monkey
+MONKEY_PUERTO=8013 MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh
+
+# Siempre en modo real sin escribir el argumento (en el .env de la raíz)
+# MONKEY_REAL=1
+
+# Parar y borrar la app temporal del monkey (mocks)
+docker compose -f docker-compose.monkey.yml down -v
+
+# Parar y borrar la app temporal del monkey (OCR real)
+docker compose -f docker-compose.monkey.yml -f docker-compose.monkey.real.yml down -v
+```
