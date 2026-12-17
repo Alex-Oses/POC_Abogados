@@ -74,6 +74,12 @@ Que ganen los dos donde solo puede ganar uno (dos revisiones abiertas, dos cierr
 versiones o dos documentos idénticos) es grave: la base queda en un estado que la app no sabe
 pintar.
 
+Los PDF normales del corpus (base y `tortura/escaneo/`) se generan como un escaneo: PDF
+vectorial → imagen → PDF solo de imagen, A4 vertical, Helvetica (métricas de Arial),
+encabezado, pie con `Página N de M` y defectos típicos (giro, manchas, reverso
+transparentado, sombra del lomo, borroso, grano, JPEG). Los casos de estructura, fuentes,
+orientación, tamaños de hoja, polyglots y acciones siguen en vectorial a propósito.
+
 Al terminar borra los contenedores y volúmenes de `icat-monkey`; la app real y su base de
 datos no se tocan. Devuelve código 1 si hay algún 5xx, una subida sin respuesta o si el fuzz
 no llega a arrancar.

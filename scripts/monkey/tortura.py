@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 from PIL import Image, ImageEnhance, ImageFilter
+from generar import documento as documento_escaneado
 from reportlab.lib.colors import Color
 from reportlab.lib.pagesizes import A0, A4, A6, landscape
 from reportlab.lib.utils import ImageReader
@@ -127,6 +128,15 @@ def _escaneo(nombre: str = "Persona Ficticia", dinero: str = "1.234,56 EUR",
     c.drawString(55, 235, "Tabla ficticia")
     c.drawString(55, 215, "Concepto      Importe")
     c.drawString(155, 215, dinero)
+    c.setFillColor(Color(0.2, 0.2, 0.2))
+    c.setFont("Helvetica", 8)
+    c.drawString(50, alto - 36, "JUZGADO DE PRIMERA INSTANCIA Nº 3 — FICTICIO")
+    c.drawRightString(ancho - 50, alto - 36, "Procedimiento: ficticio")
+    c.line(50, alto - 42, ancho - 50, alto - 42)
+    c.drawString(50, 36, "Documento ficticio — no válido")
+    c.drawRightString(ancho - 50, 36, "Página 1 de 1")
+    c.line(50, 46, ancho - 50, 46)
+    c.setFillColor(Color(0, 0, 0))
     if girar:
         c.saveState()
         c.translate(ancho / 2, 90)
@@ -401,6 +411,19 @@ def _familia_escaneo() -> list[Entrada]:
          _pdf_de_imagen(_raster(_escaneo(dinero="12.000,50 EUR")))),
         ("escaneo/dpi_72_minimo.pdf", "acepta", "72 dpi, ilegible por diseño",
          _pdf_de_imagen(base.resize((base.width // 2, base.height // 2)))),
+        ("escaneo/encabezado_pie_3_paginas.pdf", "acepta",
+         "3 páginas A4 con encabezado, pie y número de página",
+         documento_escaneado(paginas=3, seed=31)),
+        ("escaneo/manchas_humedad.pdf", "acepta", "manchas de humedad y leve giro",
+         documento_escaneado(seed=32, giro=0.5, manchas=6)),
+        ("escaneo/sombra_lomo.pdf", "acepta", "sombra del lomo del escáner",
+         documento_escaneado(seed=33, giro=-0.8, sombra=True)),
+        ("escaneo/reverso_muy_visible.pdf", "acepta", "reverso transparentado al 35 %",
+         documento_escaneado(seed=34, giro=0.3, reverso=0.35)),
+        ("escaneo/fotocopia_tenue.pdf", "acepta", "fotocopia tenue, desenfocada y con JPEG 40",
+         documento_escaneado(seed=35, fondo=0.8, borroso=1.2, jpeg=40)),
+        ("escaneo/torcido_2_grados.pdf", "acepta", "página girada 2 grados",
+         documento_escaneado(seed=36, giro=2.0)),
     ]
     return salida
 
