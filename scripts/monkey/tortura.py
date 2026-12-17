@@ -121,6 +121,28 @@ def _pdf_de_imagen(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def _raster_a_pdf(datos: bytes, dpi: int = 150) -> bytes:
+    """Vectorial de una página -> imagen -> PDF sin capa de texto, mismo tamaño de hoja."""
+    img = _raster(datos, dpi=dpi)
+    jpeg = io.BytesIO()
+    img.save(jpeg, format="JPEG", quality=78)
+    ancho, alto = (lado * 72 / dpi for lado in img.size)
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pageCompression=1)
+    c.setPageSize((ancho, alto))
+    c.drawImage(ImageReader(io.BytesIO(jpeg.getvalue())), 0, 0, width=ancho, height=alto)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _imagen_sin_texto(entrada: Entrada) -> Entrada:
+    """Rasteriza la entrada y conserva su texto esperado para el manifiesto."""
+    ruta, esperado, nota, datos = entrada[:4]
+    texto = entrada[4] if len(entrada) > 4 else texto_de_pdf(datos)
+    return (ruta, esperado, nota, _raster_a_pdf(datos), texto)
+
+
 def _escaneo(nombre: str = "Persona Ficticia", dinero: str = "1.234,56 EUR",
              girar: int = 0, doble_cara: bool = False) -> bytes:
     """Documento dibujado para escanear: solicitud con nómina, padrón y datos inventados."""
@@ -357,7 +379,7 @@ def _familia_tipografia() -> list[Entrada]:
     c.save()
     salida.append(("tipografia/linea_de_4000_caracteres.pdf", "acepta",
                    "una sola línea con 4.000 caracteres", buf.getvalue()))
-    return salida
+    return [_imagen_sin_texto(e) for e in salida]
 
 
 def _tabla(c, filas: int, columnas: int) -> None:
@@ -574,7 +596,7 @@ def _pdf_tabla_torcida_texto_recto(angulo: float = 8.0) -> bytes:
 
 
 def _familia_maqueta() -> list[Entrada]:
-    return [
+    entradas: list[Entrada] = [
         ("maqueta/tabla_2x2.pdf", "acepta", "tabla 2x2", _pdf_con_tabla(2, 2)),
         ("maqueta/tabla_50x10.pdf", "acepta", "tabla 50x10", _pdf_con_tabla(50, 10)),
         ("maqueta/tabla_1000_filas.pdf", "acepta", "tabla de 1.000 filas",
@@ -604,6 +626,24 @@ def _familia_maqueta() -> list[Entrada]:
          _texto_en(40, 700, "Concepto       Importe       Fecha\nNomina         1.234,56   01/01/2026")),
         ("maqueta/dos_columnas.pdf", "acepta", "texto a dos columnas con ajuste de línea",
          _pdf_dos_columnas()),
+    ]
+    # mediabox_10x10 es un PDF crudo a mano que prueba un MediaBox diminuto: se deja tal cual.
+    return [e if e[0] == "maqueta/mediabox_10x10.pdf" else _imagen_sin_texto(e)
+            for e in entradas]
+
+
+def _familia_texto_seleccionable() -> list[Entrada]:
+    return [
+        ("texto-seleccionable/una_pagina.pdf", "acepta",
+         "PDF vectorial de una página con texto seleccionable",
+         _pdf("Documento ficticio", paginas=1)),
+        ("texto-seleccionable/tres_paginas.pdf", "acepta",
+         "PDF vectorial de tres páginas con texto seleccionable",
+         _pdf("Documento ficticio", paginas=3)),
+        ("texto-seleccionable/tabla.pdf", "acepta",
+         "tabla vectorial con texto seleccionable", _pdf_tabla_bordes_completos()),
+        ("texto-seleccionable/dos_columnas.pdf", "acepta",
+         "dos columnas vectoriales con texto seleccionable", _pdf_dos_columnas()),
     ]
 
 
@@ -735,7 +775,8 @@ def _familia_imagen() -> list[Entrada]:
 
 def todas() -> list[Entrada]:
     return (_familia_estructura() + _familia_activo() + _familia_polyglot()
-            + _familia_tipografia() + _familia_maqueta() + _familia_escaneo()
+            + _familia_tipografia() + _familia_maqueta()
+            + _familia_texto_seleccionable() + _familia_escaneo()
             + _familia_imagen())
 
 
@@ -771,16 +812,40 @@ def _check() -> None:
     img = _raster(_escaneo(), dpi=72)
     assert img.mode == "RGB" and img.size[0] > 100
     assert _pdf_de_imagen(img).startswith(b"%PDF")
-    assert all(e[1] == "acepta" for e in _familia_tipografia())
-    assert len(_familia_maqueta()) >= 10
+    estructura, activo, polyglot = (_familia_estructura(), _familia_activo(),
+                                   _familia_polyglot())
+    assert (len(estructura), len(activo), len(polyglot)) == (16, 6, 8)
+    tipografia = _familia_tipografia()
+    assert len(tipografia) == 18
+    assert all(e[1] == "acepta" and len(e) == 5 and e[4].strip() for e in tipografia)
+    assert all(not texto_de_pdf(e[3]).strip() for e in tipografia)
+    maqueta = _familia_maqueta()
+    assert len(maqueta) == 17
+    vectoriales = [e for e in maqueta if e[0] != "maqueta/mediabox_10x10.pdf"]
+    assert len(vectoriales) == 16
+    assert all(e[1] == "acepta" and len(e) == 5 and e[4].strip() for e in vectoriales)
+    assert all(not texto_de_pdf(e[3]).strip() for e in vectoriales)
+    mediabox = next(e for e in maqueta if e[0] == "maqueta/mediabox_10x10.pdf")
+    assert mediabox[1] == "cualquiera" and texto_de_pdf(mediabox[3]).strip() == "ficticio"
+    seleccionable = _familia_texto_seleccionable()
+    assert len(seleccionable) == 4
+    assert all(e[1] == "acepta" and texto_de_pdf(e[3]).strip() for e in seleccionable)
+    assert "Documento ficticio" in texto_de_pdf(seleccionable[0][3])
+    assert texto_de_pdf(seleccionable[1][3]).count("Documento ficticio") == 3
+    assert "Concepto" in texto_de_pdf(seleccionable[2][3])
+    assert "dos columnas" in texto_de_pdf(seleccionable[3][3]).lower()
     escaneos = _familia_escaneo()
+    assert len(escaneos) == 30
     assert all(len(e) == 5 and e[4] for e in escaneos)  # todos con texto esperado
     assert "justicia gratuita" in escaneos[0][4].lower()
+    assert len(_familia_imagen()) == 5
+    rutas = [e[0] for e in todas()]
+    assert len(rutas) == len(set(rutas)) == 104
     girada = pdfium.PdfDocument(io.BytesIO(_pdf(giro=90)))[0]
     assert girada.get_size()[0] > girada.get_size()[1]
     assert "Documento ficticio" in girada.get_textpage().get_text_range()
     assert _jpeg(img, 10).mode == "RGB"
-    print("ok: estructura, escaneo, tipografía, maquetación e imagen")
+    print("ok: estructura, escaneo, tipografía, maquetación, texto seleccionable e imagen")
 
 
 def main(argv: list[str]) -> int:

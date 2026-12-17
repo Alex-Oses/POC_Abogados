@@ -42,6 +42,7 @@ from datetime import datetime
 from pathlib import Path
 
 import httpx
+import informe
 import tortura
 import transcripcion
 import ui
@@ -102,6 +103,14 @@ def cabeceras_de(cliente: httpx.Client, cuenta: str) -> dict:
     if cuenta not in CABECERAS:
         CABECERAS[cuenta] = entrar_como(cliente, f"{cuenta}@{DOMINIO}")
     return CABECERAS[cuenta]
+
+
+def salud(cliente: httpx.Client) -> bool:
+    """Para los PDFs de riesgo: ¿sigue viva la app después del documento?"""
+    try:
+        return cliente.get(f"{BASE}/health", timeout=30).status_code == 200
+    except httpx.HTTPError:
+        return False
 
 
 def esperar(cliente: httpx.Client, segundos: int = 300) -> None:
@@ -171,32 +180,48 @@ def _excluida(ruta: str) -> bool:
 
 
 def comprobar_calidad(cliente: httpx.Client, cabeceras: dict, ruta: str, doc_id: str,
-                      esperado: str) -> None:
-    """Compara la transcripción real con el texto esperado y deja la fila de calidad."""
-    valor, nota = transcripcion.medir(cliente, URL, cabeceras, doc_id, esperado, CALIDAD_MIN)
+                      esperado: str = "") -> dict:
+    """Lee las páginas una vez: compara con el texto esperado (si hay) y devuelve el detalle."""
+    if not esperado:
+        return transcripcion.detalle_documento(cliente, URL, cabeceras, doc_id)
+    valor, nota, det = transcripcion.medir(cliente, URL, cabeceras, doc_id, esperado,
+                                           CALIDAD_MIN)
+    det = {**det, "nota_calidad": nota}
     gravedad = "ok" if valor is not None and valor >= CALIDAD_MIN else "medio"
     anotar("calidad", ruta, "acepta", 200 if valor is not None else None, nota,
-           {"calidad": valor}, gravedad=gravedad)
+           {"calidad": valor, **det}, gravedad=gravedad)
+    return det
 
 
 def subir_corpus(cliente: httpx.Client, cabeceras: dict, partes: dict[str, bytes],
                  esperado: dict[str, str], seccion: str,
-                 textos: dict[str, str] | None = None) -> None:
+                 textos: dict[str, str] | None = None,
+                 riesgos: dict[str, str] | None = None) -> None:
     """`esperado` va por ruta completa (el manifiesto de tortura usa `familia/fichero`)."""
     for ruta, datos in partes.items():
         if _excluida(ruta):
             continue
+        inicio = time.monotonic()
         fila, doc_id = subir(cliente, cabeceras, Path(ruta).name, datos,
                              esperado.get(ruta, esperado.get(Path(ruta).name, "cualquiera")))
         fila["seccion"], fila["ruta"] = seccion, ruta
+        if (riesgos or {}).get(ruta):
+            fila["riesgo"] = riesgos[ruta]
         if doc_id:
             estado = esperar_ocr(cliente, cabeceras, doc_id)
             fila["ocr"] = estado
+            fila["tiempo_total_s"] = round(time.monotonic() - inicio, 1)
+            if CALIDAD_OCR and estado.startswith("ocr_completado"):
+                det = comprobar_calidad(cliente, cabeceras, ruta, doc_id,
+                                        (textos or {}).get(ruta, ""))
+                fila.update({k: v for k, v in det.items() if k != "error"})
+                if det.get("error"):
+                    fila["error"] = det["error"]
+            if ruta.startswith(("activo/", "polyglot/", "estructura/")):
+                fila["app_viva"] = salud(cliente)
             if estado.startswith(("sin terminar", "ocr fallido")):
                 anotar(seccion, ruta, "acepta", None, estado).update(
                     {"gravedad": "medio", "http": "-", "ocr": estado})
-            elif CALIDAD_OCR and estado.startswith("ocr_completado") and (textos or {}).get(ruta):
-                comprobar_calidad(cliente, cabeceras, ruta, doc_id, textos[ruta])
 
 
 def preparar_documento_interfaz(cliente: httpx.Client, cabeceras: dict, nombre: str,
@@ -774,6 +799,16 @@ def _tabla(filas: list[dict], columnas: tuple[str, ...]) -> list[str]:
     return lineas
 
 
+def documentos_informe(filas: list[dict]) -> list[dict]:
+    """Filas de subida para el informe; las de `calidad` ya están fundidas en su documento."""
+    docs = []
+    for f in filas:
+        if f.get("seccion") in ("base", "tortura", "enorme", "nombres") or (
+                f.get("seccion") == "ui" and str(f.get("ruta", "")).startswith("interfaz/")):
+            docs.append({**f, "estado_ocr": f.get("ocr") or ""})
+    return docs
+
+
 def main() -> int:
     SALIDA.mkdir(parents=True, exist_ok=True)
     inicio = datetime.now()
@@ -797,7 +832,9 @@ def main() -> int:
         esperado = {ruta: manifiesto[ruta]["esperado"] for ruta in manifiesto}
         textos_tortura = {ruta: manifiesto[ruta]["texto"] for ruta in manifiesto
                           if manifiesto[ruta].get("texto")}
-        subir_corpus(cliente, cabeceras, piezas, esperado, "tortura", textos_tortura)
+        riesgos = {ruta: manifiesto[ruta].get("nota", "") for ruta in manifiesto}
+        subir_corpus(cliente, cabeceras, piezas, esperado, "tortura", textos_tortura,
+                     riesgos)
 
         if os.environ.get("MONKEY_ENORME") == "1":
             print("PDF de 500 MB:")
@@ -829,7 +866,7 @@ def main() -> int:
     medios = [f for f in FILAS if f["gravedad"] == "medio"]
     ok = [f for f in FILAS if f["gravedad"] == "ok"]
     fuzz_roto = codigo_fuzz == 2
-    informe = SALIDA / f"monkey-{inicio:%Y-%m-%d-%H%M}.md"
+    ruta_informe = SALIDA / f"monkey-{inicio:%Y-%m-%d-%H%M}.md"
     lineas = [
         f"# Monkey test automático — {inicio:%Y-%m-%d %H:%M}", "",
         f"- **Commit**: `{os.environ.get('MONKEY_COMMIT', 'desconocido')}`",
@@ -877,13 +914,22 @@ def main() -> int:
                f"- Correctos: {len(ok)}",
                "",
                "Los graves van al Tablero como tarea; medios y leves, a lista aparte."]
-    informe.write_text("\n".join(lineas), encoding="utf-8")
+    ruta_informe.write_text("\n".join(lineas), encoding="utf-8")
     (SALIDA / f"monkey-{inicio:%Y-%m-%d-%H%M}.json").write_text(json.dumps(
         {"inicio": inicio.isoformat(), "base": BASE, "commit":
          os.environ.get("MONKEY_COMMIT"), "filas": FILAS, "excluidos": EXCLUIR,
          "schemathesis": {"codigo": codigo_fuzz}}, ensure_ascii=False, indent=2),
         encoding="utf-8")
-    print(f"\nInforme: {informe}")
+    if CALIDAD_OCR:
+        try:
+            md, js = informe.generar(SALIDA, documentos_informe(FILAS), inicio, {
+                "commit": os.environ.get("MONKEY_COMMIT", "desconocido"),
+                "umbral": CALIDAD_MIN, "excluidos": EXCLUIR, "fin": datetime.now(),
+                "informe_tecnico": ruta_informe.name, "espera_ocr": ESPERA_OCR})
+            print(f"Informe de calidad: {md} (datos: {js.name})")
+        except Exception as e:  # el informe de calidad no debe tumbar la tanda ya medida
+            print(f"No se pudo generar el informe de calidad: {type(e).__name__}: {e}")
+    print(f"\nInforme: {ruta_informe}")
     print(f"Graves {len(graves)} · medios {len(medios)} · correctos {len(ok)}")
     return 1 if graves or fuzz_roto else 0
 
@@ -891,6 +937,15 @@ def main() -> int:
 def _check() -> None:
     """Autocomprobación sin app: la clasificación de gravedad es lo único que decide el informe."""
     assert clasificar("rechaza", 415) == "ok"
+    filas = [
+        {"seccion": "tortura", "ruta": "escaneo/limpio_150.pdf", "ocr": "ocr_completado"},
+        {"seccion": "calidad", "ruta": "escaneo/limpio_150.pdf", "calidad": 0.9},
+        {"seccion": "ui", "ruta": "portada", "gravedad": "ok"},
+        {"seccion": "ui", "ruta": "interfaz/nombre.pdf", "ocr": "ocr_completado"},
+    ]
+    docs = documentos_informe(filas)
+    assert [d["ruta"] for d in docs] == ["escaneo/limpio_150.pdf", "interfaz/nombre.pdf"]
+    assert docs[0]["estado_ocr"] == "ocr_completado"
     assert clasificar("rechaza", 202) == "medio"
     assert clasificar("acepta", 202) == "ok"
     assert clasificar("acepta", 201) == "ok"

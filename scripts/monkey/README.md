@@ -20,7 +20,7 @@ ejercita sin cuota. Después, dentro de un contenedor:
 
 1. espera a `/health`,
 2. entra como `transcriptor@monkey.local`,
-3. sube el corpus base y el de **tortura** (100 ficheros) a `POST /transform/document`,
+3. sube el corpus base y el de **tortura** (104 ficheros) a `POST /transform/document`,
    comparando cada respuesta con lo que se espera de ese fichero,
 4. sube un PDF válido con nombres de fichero hostiles (`../../etc/passwd.pdf`, 250
    caracteres, NUL, emoji, doble extensión), con bytes distintos en cada uno,
@@ -35,7 +35,9 @@ ejercita sin cuota. Después, dentro de un contenedor:
    nombre de 250 caracteres, subida por `#pdfFile`, revisión, anonimización con una línea
    de 4.000 caracteres y dos pestañas pulsando lo mismo,
 9. fuzzea la API con schemathesis,
-10. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
+10. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`);
+    con OCR real (`MONKEY_CALIDAD_OCR=1`) escribe además `informe-monkey-AAAA-MM-DD-HHMM.md`
+    y su `.json` (calidad y tiempos por documento y por tema; nunca en mocks).
 
 Cada hallazgo medio o grave de la interfaz deja además un **PNG** en la misma carpeta, y la
 prueba de los dos revisores deja **traza** de Playwright si falla
@@ -79,11 +81,14 @@ Que ganen los dos donde solo puede ganar uno (dos revisiones abiertas, dos cierr
 versiones o dos documentos idénticos) es grave: la base queda en un estado que la app no sabe
 pintar.
 
-Los PDF normales del corpus (base y `tortura/escaneo/`) se generan como un escaneo: PDF
+Los PDF normales del corpus (base, `tortura/escaneo/`, `tortura/tipografia/` y
+`tortura/maqueta/` salvo `mediabox_10x10.pdf`) se generan como un escaneo: PDF
 vectorial → imagen → PDF solo de imagen, A4 vertical, Helvetica (métricas de Arial),
 encabezado, pie con `Página N de M` y defectos típicos (giro, manchas, reverso
-transparentado, sombra del lomo, borroso, grano, JPEG). Los casos de estructura, fuentes,
-orientación, tamaños de hoja, polyglots y acciones siguen en vectorial a propósito.
+transparentado, sombra del lomo, borroso, grano, JPEG). Siguen en vectorial a propósito
+la estructura y los PDFs crudos, los polyglots, las acciones inertes, `mediabox_10x10.pdf`
+y la familia `tortura/texto-seleccionable/` (cuatro PDFs con texto seleccionable real para
+comprobar la extracción de texto).
 
 Con OCR real (`OCR_MOCK=0`) la transcripción de cada documento con texto esperado se
 compara con el original del PDF vectorial (o con el vectorial antes de escanear, si es un
@@ -162,7 +167,11 @@ MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf bash scripts/monkey/ejec
 El informe anota en la cabecera qué se ha excluido. Con OCR real el monkey compara también
 la transcripción con el texto esperado (`transcripcion.py`): la cabecera indica el umbral
 (`MONKEY_CALIDAD_MIN`, 0.6 por defecto) y la sección «Calidad del OCR» lista la similitud de
-cada documento; los ficheros degradados a propósito pueden quedar por debajo. Para apagarlo:
+cada documento; los ficheros degradados a propósito pueden quedar por debajo. Además se
+genera `informe-monkey-AAAA-MM-DD-HHMM.md` (y su `.json`): agrupado por temas (escaneos y
+encabezados, defectos, tablas, maquetación, tipografías, texto seleccionable, estructura,
+maliciosos y efectos en la app, imágenes y auxiliares), con la tabla de cada documento,
+peores/mejores resultados, tiempos totales y por página y recomendaciones. Para apagarlo:
 `MONKEY_CALIDAD_OCR=0`.
 
 ## Antes de empezar (sesiones a mano)
@@ -213,7 +222,7 @@ python scripts/monkey/tortura.py --salida D:\tortura
 python scripts/monkey/tortura.py --check         # autocomprobación, sin escribir
 ```
 
-100 ficheros (~6,7 MB), todos **ficticios y generados aquí** (nada se descarga), agrupados
+104 ficheros (~7 MB), todos **ficticios y generados aquí** (nada se descarga), agrupados
 por familia y con `manifiesto.json` (esperado, bytes, sha256 y `texto` esperado cuando lo hay):
 
 | Familia | Qué incluye |
@@ -221,9 +230,10 @@ por familia y con `manifiesto.json` (esperado, bytes, sha256 y `texto` esperado 
 | `estructura` | 1 byte, truncados, sin trailer, xref roto, `/Length` falso, árbol cíclico, 0 páginas, objeto duplicado, 500 arrays anidados, bomba Flate de 64 MB, 5.000 anotaciones, 1.000 campos |
 | `activo` | JavaScript, `/AA`, `/Launch`, `/URI`, adjunto embebido, XFA — **inertes**, sin exploit |
 | `polyglot` | PDF+ZIP, PDF+HTML, JPEG que es PDF, ZIP/SVG/DOCX renombrados, GIF y base64 |
-| `tipografia` | 4 familias × 4 tamaños (2 a 72 pt), 9 estilos apilados sin solapes, línea de 4.000 caracteres |
-| `maqueta` | tablas de 2 a 50 columnas y 1.000 filas, tablas con cuadrícula completa y columnas/filas desiguales, márgenes 0, A6/A0, apaisado, giros reales 90/180/270 del contenido y la hoja, dos columnas |
+| `tipografia` | 4 familias × 4 tamaños (2 a 72 pt), 9 estilos apilados sin solapes, línea de 4.000 caracteres — **imagen-solo** (escaneados) |
+| `maqueta` | tablas de 2 a 50 columnas y 1.000 filas, tablas con cuadrícula completa y columnas/filas desiguales, márgenes 0, A6/A0, apaisado, giros reales 90/180/270 del contenido y la hoja, dos columnas — **imagen-solo** salvo `mediabox_10x10.pdf` |
 | `escaneo` | limpio a 72/150/300 dpi, borroso 1/3/6 px, girado 5°/15°, perspectiva, ruido, contraste bajo, muy oscuro, fondo gris, JPEG q10, **texto transparentado desde el reverso**, marca de agua, dos columnas, nombre compuesto, importes, **efecto libro izquierda/derecha** y tablas torcidas |
+| `texto-seleccionable` | una página, tres páginas, tabla y dos columnas — **vectoriales con texto seleccionable real** |
 | `imagen` | JPEG CMYK, PNG con alfa, PNG 1×1, 10000×10 px, JPEG 4000×4000 |
 
 Cada fichero declara qué se espera: `acepta` (202), `rechaza` (4xx sin 5xx) o `cualquiera`.

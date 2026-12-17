@@ -64,21 +64,73 @@ def texto_de_paginas(items: list[dict]) -> str:
     return "\n".join(partes)
 
 
-def medir(cliente, url: str, cabeceras: dict, doc_id: str, esperado: str,
-          minimo: float = UMBRAL) -> tuple[float | None, str]:
-    """Lee las páginas transcritas por la app y devuelve (calidad, nota) para el informe."""
+CABECERA = normalizar("JUZGADO DE PRIMERA INSTANCIA Nº 3 - FICTICIO")
+PIE = normalizar("Documento ficticio - no válido")
+
+
+def _metricas(items: list[dict], esperado: str = "") -> dict:
+    """Datos por documento a partir de las páginas de `GET /documents/{id}/pages`."""
+    paginas = [p for p in items or [] if isinstance(p, dict)]
+    transcrito = texto_de_paginas(paginas)
+    norm = normalizar(transcrito)
+    tiempos = [float(p["tiempo"]) for p in paginas
+               if isinstance(p.get("tiempo"), (int, float))]
+    contrastes = [float(p["contraste_bruto"]) for p in paginas
+                  if isinstance(p.get("contraste_bruto"), (int, float))]
+    dudosas = sum(1 for p in paginas for d in (p.get("diferencias") or [])
+                  if isinstance(d, dict) and d.get("diff"))
+    total = len(paginas)
+    datos = {
+        "caracteres_esperados": len(normalizar(esperado)) if esperado else None,
+        "caracteres_transcritos": len(norm),
+        "paginas": total,
+        "tiempo_ocr_s": round(sum(tiempos), 1) if tiempos else None,
+        "tiempo_pagina_max_s": round(max(tiempos), 1) if tiempos else None,
+        "contraste_min": round(min(contrastes), 1) if contrastes else None,
+        "dudosas": dudosas,
+        "tablas": sum(len(p.get("tablas") or []) for p in paginas),
+        "imagenes": sum(len(p.get("imagenes") or []) for p in paginas),
+        "cabecera": CABECERA in norm,
+        "pie": total > 0 and PIE in norm and all(
+            f"pagina{n}de{total}" in norm for n in range(1, total + 1)),
+    }
+    if esperado:
+        datos["calidad"] = round(similitud(esperado, transcrito), 3)
+    return datos
+
+
+def leer_paginas(cliente, url: str, cabeceras: dict,
+                 doc_id: str) -> tuple[list[dict] | None, str]:
     try:
         r = cliente.get(f"{url}/documents/{doc_id}/pages", headers=cabeceras, timeout=60)
     except Exception as e:  # red, timeout o conexión cortada durante la lectura
         return None, f"no se pudo leer la transcripción: {type(e).__name__}: {e}"[:200]
     if r.status_code != 200:
         return None, f"no se pudo leer la transcripción: HTTP {r.status_code}"
-    transcrito = texto_de_paginas((r.json() or {}).get("items") or [])
-    valor = similitud(esperado, transcrito)
-    nota = f"similitud {valor:.2f} · {len(transcrito)} caracteres transcritos"
+    return (r.json() or {}).get("items") or [], ""
+
+
+def medir(cliente, url: str, cabeceras: dict, doc_id: str, esperado: str,
+          minimo: float = UMBRAL) -> tuple[float | None, str, dict]:
+    """Lee las páginas transcritas y devuelve (calidad, nota, detalle) para el informe."""
+    items, error = leer_paginas(cliente, url, cabeceras, doc_id)
+    if items is None:
+        return None, error, {"caracteres_esperados": len(normalizar(esperado)),
+                             "error": error}
+    datos = _metricas(items, esperado)
+    valor = datos["calidad"]
+    nota = f"similitud {valor:.2f} · {datos['caracteres_transcritos']} caracteres transcritos"
     if valor < minimo:
         nota = f"bajo el mínimo {minimo:.2f} · {nota}"
-    return round(valor, 3), nota
+    return valor, nota, datos
+
+
+def detalle_documento(cliente, url: str, cabeceras: dict, doc_id: str) -> dict:
+    """Páginas, tiempos y marcas de un documento sin texto esperado (p. ej. malicioso)."""
+    items, error = leer_paginas(cliente, url, cabeceras, doc_id)
+    if items is None:
+        return {"error": error}
+    return _metricas(items)
 
 
 def _check() -> None:
@@ -106,8 +158,23 @@ def _check() -> None:
         def json(self):
             return {"items": [{"texto": "primero", "bloques": [{"texto": "primero"}]}]}
 
-    valor, nota = medir(Falso(), "http://app/api/v1", {}, "d", "primero")
+    valor, nota, det = medir(Falso(), "http://app/api/v1", {}, "d", "primero")
     assert valor == 1.0 and "1.00" in nota
+    assert det["caracteres_esperados"] == 7 and det["caracteres_transcritos"] == 7
+    assert det["paginas"] == 1 and det["tiempo_ocr_s"] is None
+
+    cabecera = "JUZGADO DE PRIMERA INSTANCIA Nº 3 - FICTICIO\nDocumento ficticio - no válido"
+    det = _metricas([
+        {"texto": f"{cabecera}\nPágina 1 de 2", "tiempo": 2.5, "contraste_bruto": 120,
+         "diferencias": [{"diff": True}, {"diff": False}], "tablas": [{}], "imagenes": []},
+        {"texto": f"{cabecera}\nPágina 2 de 2", "tiempo": 3.5, "contraste_bruto": 90,
+         "diferencias": [], "tablas": [], "imagenes": [{}]},
+    ])
+    assert det["cabecera"] and det["pie"] and det["paginas"] == 2
+    assert det["tiempo_ocr_s"] == 6.0 and det["tiempo_pagina_max_s"] == 3.5
+    assert det["contraste_min"] == 90 and det["dudosas"] == 1
+    assert det["tablas"] == 1 and det["imagenes"] == 1
+    assert "calidad" not in det
     print("ok: similitud de transcripción y lectura de páginas")
 
 

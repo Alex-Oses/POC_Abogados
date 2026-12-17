@@ -45,3 +45,18 @@
 - `python scripts/monkey/transcripcion.py --check`, `generar.py --check`, `tortura.py --check`, `run.py --check`: OK.
 - `tortura.py --salida <temp>`: 100 ficheros, manifiesto con `texto` en 77 entradas con capa de texto.
 - No se ha lanzado el monkey real ni con Docker en local; la portada y la carrera de IA se comprobarán en la tanda real.
+
+## Corpus escaneado (tipografía/maquetación), texto seleccionable e informe por temas
+
+- `scripts/monkey/tortura.py`: `tipografia/` (18) y `maqueta/` (16; `mediabox_10x10.pdf` sigue crudo por diseño) pasan a imagen-solo rasterizando con Pillow y conservando su texto esperado en el 5.º elemento de `Entrada` (va a `manifiesto.json`). Nueva familia vectorial `texto-seleccionable/` con 4 PDFs (`una_pagina`, `tres_paginas`, `tabla`, `dos_columnas`). `todas()` y `_check()` cubren recuentos (104 entradas únicas en tortura), ausencia de texto extraíble en las rasterizadas y coherencia de la nueva familia.
+- `scripts/monkey/informe.py` (nuevo): genera `informe-monkey-AAAA-MM-DD-HHMM.md` y su `.json` solo con OCR real (`MONKEY_CALIDAD_OCR=1`, nunca en mocks), agrupado por temas (volumen, escaneos y encabezados, defectos, tablas/maquetación, tipografías, texto seleccionable, estructura, maliciosos y efectos en la app, imágenes y auxiliares). Incluye resumen por tema, tabla por documento (F1, caracteres esperados/transcritos, páginas, T total, T OCR, T/página, cabecera/pie), peores/mejores, tiempos, hallazgos y recomendaciones. Autochequeo `--check`.
+- `scripts/monkey/transcripcion.py`: `_metricas`, `detalle_documento`, `medir` devuelven el detalle por documento (marcas de cabecera/pie, contraste mínimo, palabras dudosas, tablas/imágenes, tiempos); `medir` y su `--check` ampliados.
+- `scripts/monkey/run.py`: mide `T total` desde la subida hasta el estado final, funde el detalle en la fila de subida, guarda el motivo de riesgo del manifiesto y sonda `/health` tras `activo/`, `polyglot/` y `estructura/`; llama a `informe.generar` al terminar si hay OCR real.
+- `scripts/monkey/README.md`: corpus actualizado (104 ficheros de tortura) y documentado el nuevo informe.
+
+## Pruebas
+
+- `python -m py_compile` de `run.py`, `informe.py`, `transcripcion.py`, `tortura.py` y `generar.py`: OK.
+- `generar.py --check`, `transcripcion.py --check`, `informe.py --check`, `run.py --check` y `tortura.py --check`: OK.
+- `tortura.py --check` y regeneración de `local/monkey-pdfs/`: `tipografia/` y `maqueta/` (16) sin texto extraíble y con `texto` en el manifiesto; `texto-seleccionable/` con texto extraíble.
+- No se ha lanzado el monkey real ni el compose (sin Docker en local); el informe solo se valida en la tanda real del usuario.
