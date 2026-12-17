@@ -201,9 +201,9 @@ familia y con `manifiesto.json` (esperado, bytes y sha256):
 | `estructura` | 1 byte, truncados, sin trailer, xref roto, `/Length` falso, árbol cíclico, 0 páginas, objeto duplicado, 500 arrays anidados, bomba Flate de 64 MB, 5.000 anotaciones, 1.000 campos |
 | `activo` | JavaScript, `/AA`, `/Launch`, `/URI`, adjunto embebido, XFA — **inertes**, sin exploit |
 | `polyglot` | PDF+ZIP, PDF+HTML, JPEG que es PDF, ZIP/SVG/DOCX renombrados, GIF y base64 |
-| `tipografia` | 4 familias × 4 tamaños (2 a 72 pt), 9 estilos mezclados, línea de 4.000 caracteres |
-| `maqueta` | tablas de 2 a 50 columnas y 1.000 filas, márgenes 0, A6/A0, apaisado, giros 90/180/270, dos columnas |
-| `escaneo` | limpio a 72/150/300 dpi, borroso 1/3/6 px, girado 5°/15°, perspectiva, ruido, contraste bajo, muy oscuro, fondo gris, JPEG q10, **texto transparentado desde el reverso**, marca de agua, dos columnas, nombre compuesto, importes |
+| `tipografia` | 4 familias × 4 tamaños (2 a 72 pt), 9 estilos apilados sin solapes, línea de 4.000 caracteres |
+| `maqueta` | tablas de 2 a 50 columnas y 1.000 filas, tablas con cuadrícula completa y columnas/filas desiguales, márgenes 0, A6/A0, apaisado, giros reales 90/180/270 del contenido y la hoja, dos columnas |
+| `escaneo` | limpio a 72/150/300 dpi, borroso 1/3/6 px, girado 5°/15°, perspectiva, ruido, contraste bajo, muy oscuro, fondo gris, JPEG q10, **texto transparentado desde el reverso**, marca de agua, dos columnas, nombre compuesto, importes, **efecto libro izquierda/derecha** y tablas torcidas |
 | `imagen` | JPEG CMYK, PNG con alfa, PNG 1×1, 10000×10 px, JPEG 4000×4000 |
 
 Cada fichero declara qué se espera: `acepta` (202), `rechaza` (4xx sin 5xx) o `cualquiera`.

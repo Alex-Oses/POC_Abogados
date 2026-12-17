@@ -182,7 +182,13 @@ def _cuerpo_primera(c: canvas.Canvas, titulo: str, marca: str = "") -> None:
         c.drawString(345, cy, fecha)
     c.setStrokeColor(Color(0.2, 0.2, 0.2))
     c.setLineWidth(0.8)
-    c.rect(52, y - len(filas) * 18, 320, len(filas) * 18 + 4, stroke=1, fill=0)
+    c.rect(52, y - 80, 370, 90, stroke=1, fill=0)
+    # Cuadrícula completa de la tabla (bordes de todas las celdas).
+    for i in range(1, len(filas)):
+        ly = y + 10 - i * 18
+        c.line(52, ly, 422, ly)
+    for cx in (250, 325):
+        c.line(cx, y + 10, cx, y - 80)
     y -= len(filas) * 18 + 30
     c.setFont("Helvetica", 11)
     parrafo = [
@@ -236,6 +242,72 @@ def _documento_vector(paginas: int, titulo: str, marca: str = "") -> bytes:
         c.showPage()
     c.save()
     return buf.getvalue()
+
+
+def _perspectiva(destino: list[tuple[float, float]],
+                 origen: list[tuple[float, float]]) -> list[float]:
+    """Coeficientes PIL PERSPECTIVE que llevan las esquinas de `destino` a `origen`."""
+    a, b = [], []
+    for (x, y), (u, v) in zip(destino, origen):
+        a.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
+        b.append(u)
+        a.append([0, 0, 0, x, y, 1, -v * x, -v * y])
+        b.append(v)
+    n = 8
+    for i in range(n):
+        piv = max(range(i, n), key=lambda r: abs(a[r][i]))
+        a[i], a[piv] = a[piv], a[i]
+        b[i], b[piv] = b[piv], b[i]
+        d = a[i][i]
+        for j in range(i, n):
+            a[i][j] /= d
+        b[i] /= d
+        for r in range(n):
+            if r != i and a[r][i]:
+                f = a[r][i]
+                for j in range(i, n):
+                    a[r][j] -= f * a[i][j]
+                b[r] -= f * b[i]
+    return b
+
+
+def pagina_libro(lado: str = "derecha", dpi: int = 150) -> bytes:
+    """Escaneo ficticio con la perspectiva de una página de libro abierto.
+
+    El texto y la tabla siguen la curvatura del papel: el borde del lomo (derecha en
+    página izquierda, izquierda en página derecha) queda comprimido y con sombra.
+    """
+    if lado not in ("izquierda", "derecha"):
+        raise ValueError("lado debe ser 'izquierda' o 'derecha'")
+    vector = _documento_vector(1, f"Libro ficticio — página {lado}")
+    img = _rasterizar(vector, dpi)[0]
+    ancho, alto = img.size
+    margen_x, margen_y = int(ancho * 0.022), int(alto * 0.012)
+    if lado == "derecha":  # lomo a la izquierda
+        destino = [(int(ancho * 0.11), int(alto * 0.075)),
+                   (int(ancho * 0.085), int(alto * 0.925)),
+                   (ancho - margen_x, alto - margen_y),
+                   (ancho - margen_x, margen_y)]
+    else:  # lomo a la derecha
+        destino = [(margen_x, margen_y),
+                   (margen_x, alto - margen_y),
+                   (int(ancho * 0.915), int(alto * 0.925)),
+                   (int(ancho * 0.89), int(alto * 0.075))]
+    origen = [(0, 0), (0, alto), (ancho, alto), (ancho, 0)]
+    coeffs = _perspectiva(destino, origen)
+    pagina = img.transform((ancho, alto), Image.Transform.PERSPECTIVE, coeffs,
+                           Image.Resampling.BICUBIC, fillcolor=(246, 244, 239))
+    # Sombra del lomo y ligero oscurecimiento hacia la curvatura.
+    sombra = Image.new("RGBA", pagina.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(sombra)
+    ancho_sombra = int(ancho * 0.16)
+    for i in range(ancho_sombra):
+        frac = 1 - i / ancho_sombra
+        alfa = int(120 * frac ** 2)
+        x = i if lado == "derecha" else ancho - 1 - i
+        d.line([(x, 0), (x, alto)], fill=(25, 22, 18, alfa))
+    pagina = Image.alpha_composite(pagina.convert("RGBA"), sombra).convert("RGB")
+    return _pdf_de_imagenes([pagina], dpi)
 
 
 def documento(paginas: int = 1, titulo: str = "Solicitud de justicia gratuita (ficticia)",

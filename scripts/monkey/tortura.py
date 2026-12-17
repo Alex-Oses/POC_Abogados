@@ -24,10 +24,11 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 from PIL import Image, ImageEnhance, ImageFilter
-from generar import documento as documento_escaneado
+from generar import documento as documento_escaneado, pagina_libro
 from reportlab.lib.colors import Color
 from reportlab.lib.pagesizes import A0, A4, A6, landscape
 from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
 
 Entrada = tuple[str, str, str, bytes]  # ruta, esperado, nota, datos
@@ -35,15 +36,32 @@ Entrada = tuple[str, str, str, bytes]  # ruta, esperado, nota, datos
 
 def _pdf(texto: str = "Documento ficticio", paginas: int = 1, hoja=A4,
          apaisado: bool = False, giro: int = 0) -> bytes:
-    tamano = landscape(hoja) if apaisado else hoja
-    _, alto = tamano
+    """Página con el contenido y la hoja girados de verdad (giro 90/270 cambia el ancho)."""
+    ancho, alto = landscape(hoja) if apaisado else hoja
+    if giro in (90, 270):
+        ancho, alto = alto, ancho
     buf = io.BytesIO()
-    c = canvas.Canvas(buf, pagesize=tamano, pageCompression=1)
+    c = canvas.Canvas(buf, pagesize=(ancho, alto), pageCompression=1)
     for n in range(1, paginas + 1):
-        if giro:
-            c.setPageRotation(giro)
+        c.saveState()
+        if giro == 90:
+            c.translate(ancho, 0)
+            c.rotate(90)
+        elif giro == 180:
+            c.translate(ancho, alto)
+            c.rotate(180)
+        elif giro == 270:
+            c.translate(0, alto)
+            c.rotate(-90)
+        pw, ph = (landscape(hoja) if apaisado else hoja)
         c.setFont("Helvetica", 11)
-        c.drawString(40, alto - 60, f"{texto} - pagina {n}")
+        c.drawString(40, ph - 60, f"{texto} - pagina {n}")
+        c.setFont("Helvetica", 9)
+        c.drawString(40, 44, f"Contenido girado {giro}° · Página {n} de {paginas}"
+                     if giro else f"Página {n} de {paginas}")
+        c.setLineWidth(0.8)
+        c.rect(25, 25, pw - 50, ph - 50, stroke=1, fill=0)
+        c.restoreState()
         c.showPage()
     c.save()
     return buf.getvalue()
@@ -278,28 +296,58 @@ def _familia_polyglot() -> list[Entrada]:
     ]
 
 
+def _lineas_ajustadas(texto: str, fuente: str, tam: float, ancho: float) -> list[str]:
+    """Parte un texto en líneas que quepan en `ancho` con la fuente y tamaño dados."""
+    lineas: list[str] = []
+    for parrafo in str(texto).split("\n"):
+        actual = ""
+        for palabra in parrafo.split():
+            prueba = f"{actual} {palabra}".strip()
+            if not actual or stringWidth(prueba, fuente, tam) <= ancho:
+                actual = prueba
+            else:
+                lineas.append(actual)
+                actual = palabra
+        lineas.append(actual)
+    return lineas
+
+
 def _familia_tipografia() -> list[Entrada]:
     salida: list[Entrada] = []
     for fuente in ("Helvetica", "Times-Roman", "Courier", "Helvetica-Bold"):
         for tam in (2, 6, 12, 72):
             buf = io.BytesIO()
             c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+            texto = f"{fuente} {tam}pt - Documento ficticio"
+            lineas = _lineas_ajustadas(texto, fuente, tam, A4[0] - 60)
             c.setFont(fuente, tam)
-            c.drawString(20, 400, f"{fuente} {tam}pt - Documento ficticio")
+            alto_total = len(lineas) * tam * 1.25
+            y = A4[1] / 2 + alto_total / 2 - tam
+            for linea in lineas:
+                c.drawCentredString(A4[0] / 2, y, linea)
+                y -= tam * 1.25
+            c.setFont("Helvetica", 8)
+            c.drawString(30, 30, f"{fuente} a {tam} pt")
             c.showPage()
             c.save()
             salida.append((f"tipografia/{fuente.lower().replace('-', '_')}_{tam}pt.pdf",
                            "acepta", f"{fuente} a {tam} pt", buf.getvalue()))
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
-    for i, fuente in enumerate(("Helvetica", "Times-Roman", "Courier")):
-        for j, tam in enumerate((4, 9, 28)):
+    y = 790.0
+    for fuente in ("Helvetica", "Times-Roman", "Courier"):
+        for tam in (4, 9, 28):
+            texto = f"{fuente} {tam}pt - Documento ficticio"
+            lineas = _lineas_ajustadas(texto, fuente, tam, A4[0] - 60)
             c.setFont(fuente, tam)
-            c.drawString(20 + i * 180, 700 - j * 200, f"{fuente} {tam}")
+            for linea in lineas:
+                c.drawString(30, y, linea)
+                y -= tam * 1.22
+            y -= max(12.0, tam * 0.55)
     c.showPage()
     c.save()
     salida.append(("tipografia/mezcla_9_estilos.pdf", "acepta",
-                   "9 familias y tamaños mezclados", buf.getvalue()))
+                   "9 familias y tamaños mezclados, apilados sin solaparse", buf.getvalue()))
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
     c.setFont("Helvetica", 10)
@@ -312,12 +360,17 @@ def _familia_tipografia() -> list[Entrada]:
 
 
 def _tabla(c, filas: int, columnas: int) -> None:
-    c.setFont("Helvetica", 5)
+    ancho, x = 500.0, 20.0
+    ancho_col = ancho / columnas
+    max_texto = f"c{filas - 1}-{columnas - 1}"
+    tam = min(6.0, max(2.2, ancho_col * 0.85
+                       / max(0.01, stringWidth(max_texto, "Helvetica", 1))))
+    c.setFont("Helvetica", tam)
     for f in range(filas):
         y = 800.0 - f * 8
         for col in range(columnas):
-            c.drawString(20 + col * (500 / columnas), y, f"c{f}-{col}")
-        c.line(20, y - 2, 520, y - 2)
+            c.drawString(x + col * ancho_col, y, f"c{f}-{col}")
+        c.line(x, y - 2, x + ancho, y - 2)
 
 
 def _pdf_con_tabla(filas: int, columnas: int) -> bytes:
@@ -329,14 +382,191 @@ def _pdf_con_tabla(filas: int, columnas: int) -> bytes:
     return buf.getvalue()
 
 
+def _tabla_dibujada(c, filas: list[list[str]], anchos: list[float], *, x: float = 30.0,
+                    y: float = 790.0, alto_fila: float | list[float] = 20.0,
+                    tam: float = 8.0, relleno: float | list[float] = 4.0,
+                    bordes: bool = True) -> float:
+    """Tabla con anchos, alturas y relleno variables; `bordes` dibuja toda la cuadrícula."""
+    xs = [x]
+    for ancho in anchos:
+        xs.append(xs[-1] + ancho)
+    yy = y
+    for i, fila in enumerate(filas):
+        alto = alto_fila[i] if isinstance(alto_fila, (list, tuple)) else alto_fila
+        pad = relleno[i] if isinstance(relleno, (list, tuple)) else relleno
+        fuente = "Helvetica-Bold" if i == 0 else "Helvetica"
+        c.setFont(fuente, tam)
+        for j in range(len(anchos)):
+            texto = str(fila[j]) if j < len(fila) else ""
+            lineas = _lineas_ajustadas(texto, fuente, tam, anchos[j] - 2 * pad)
+            ty = yy - pad - tam
+            for linea in lineas:
+                if ty < yy - alto + 1:
+                    break
+                c.drawString(xs[j] + pad, ty, linea)
+                ty -= tam * 1.18
+            if bordes:
+                c.rect(xs[j], yy - alto, anchos[j], alto, stroke=1, fill=0)
+        if not bordes:
+            c.line(x, yy - alto, x + sum(anchos), yy - alto)
+        yy -= alto
+    return yy
+
+
+def _pdf_tabla_bordes_completos() -> bytes:
+    filas = [
+        ["Concepto", "Importe", "Fecha", "Estado", "Observaciones"],
+        ["Nómina mensual", "1.050,00", "30/11/2026", "Aportada", "Documento ficticio"],
+        ["Alquiler vivienda", "650,00", "01/12/2026", "Aportado", "Contrato ficticio"],
+        ["Suministros", "95,40", "05/12/2026", "Aportado", "Factura ficticia"],
+        ["Otros ingresos", "184,56", "15/12/2026", "Aportado", "Justificante ficticio"],
+        ["Gastos médicos", "45,00", "22/11/2026", "Pendiente", "Receta ficticia"],
+        ["Préstamo familiar", "120,00", "10/10/2026", "Aportado", "Acuerdo ficticio"],
+        ["Total", "2.144,96", "17/12/2026", "Ficticio", "Sin validez"],
+    ]
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    _tabla_dibujada(c, filas, [110, 70, 70, 65, 185], x=45, y=780, alto_fila=28,
+                    tam=8.0, relleno=4.0, bordes=True)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _pdf_tabla_columnas_desiguales() -> bytes:
+    filas = [
+        ["Nº", "Descripción (ficticia)", "Fecha", "Importe", "Observaciones"],
+        ["1", "Solicitud inicial de prueba con texto largo que ocupa varias líneas",
+         "01/12/2026", "1.234,56", "Documento ficticio de ejemplo"],
+        ["2", "Nómina mensual", "30/11/2026", "1.050,00", "Ficticia"],
+        ["3", "Justificante de alquiler de la vivienda habitual", "01/12/2026",
+         "650,00", "Contrato ficticio"],
+        ["4", "Factura de suministros", "05/12/2026", "95,40", "Ficticia"],
+        ["5", "Certificado de empadronamiento", "17/12/2026", "0,00",
+         "Solo a título de prueba"],
+        ["6", "Total de la tabla", "17/12/2026", "2.144,96", "Sin validez"],
+    ]
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    _tabla_dibujada(c, filas, [28, 180, 70, 60, 162], x=45, y=780, alto_fila=34,
+                    tam=8.2, relleno=4.0, bordes=True)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _pdf_tabla_filas_irregulares() -> bytes:
+    filas = [
+        ["Concepto", "Detalle ficticio", "Importe", "Notas"],
+        ["A", "Fila baja", "10,00", "Una línea"],
+        ["B", "Fila con bastante relleno interior y texto que salta de línea",
+         "20,00", "Párrafo ficticio de prueba para ver los márgenes"],
+        ["C", "Fila normal", "30,00", "Cambio de altura y de relleno"],
+        ["D", "Fila muy alta con texto largo\nque también tiene un salto de línea",
+         "40,00", "Relleno interior grande y borde completo"],
+        ["E", "Fila estrecha", "50,00", "Poco relleno"],
+        ["F", "Fila media con texto que ocupa algo más de una línea en su celda",
+         "60,00", "Separa visualmente las filas"],
+    ]
+    alturas = [26, 22, 46, 28, 64, 20, 44]
+    rellenos = [6, 3, 8, 5, 14, 2, 7]
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    _tabla_dibujada(c, filas, [80, 160, 60, 200], x=45, y=780,
+                    alto_fila=alturas, tam=8.2, relleno=rellenos, bordes=True)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
 def _texto_en(x: float, y: float, texto: str = "Texto ficticio pegado al borde " * 20,
               x2: float | None = None) -> bytes:
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
     c.setFont("Helvetica", 9)
-    c.drawString(x, y, texto)
     if x2 is not None:
-        c.drawString(x2, y, "Segunda columna ficticia " * 10)
+        c.setFont("Helvetica", 8)
+        for i, linea in enumerate(_lineas_ajustadas(texto, "Helvetica", 8, x2 - x - 12)):
+            c.drawString(x, y - i * 10, linea)
+        c.setFont("Helvetica", 8)
+        for i, linea in enumerate(_lineas_ajustadas(
+                "Segunda columna ficticia con texto que no se sale del margen " * 6,
+                "Helvetica", 8, A4[0] - x2 - 40)):
+            c.drawString(x2, y - i * 10, linea)
+    else:
+        c.drawString(x, y, texto)
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _pdf_dos_columnas() -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    margen, hueco = 42.0, 38.0
+    ancho_col = (A4[0] - 2 * margen - hueco) / 2
+    texto = ("La presente comunicación ficticia se dirige a la persona interesada para "
+             "comunicarle que el expediente de prueba consta de varios trámites y "
+             "documentos inventados. Este párrafo se repite únicamente para llenar dos "
+             "columnas de texto con un ancho real y comprobar que las líneas se ajustan "
+             "sin salirse del margen ni colapsar al final. ") * 13
+    lineas = _lineas_ajustadas(texto, "Helvetica", 10, ancho_col)
+    mitad = (len(lineas) + 1) // 2
+    for x, trozo in ((margen, lineas[:mitad]),
+                     (margen + ancho_col + hueco, lineas[mitad:])):
+        y = A4[1] - 78
+        for linea in trozo:
+            if y < 50:
+                break
+            c.setFont("Helvetica", 10)
+            c.drawString(x, y, linea)
+            y -= 13.2
+    c.setFont("Helvetica-Bold", 12)
+    c.drawCentredString(A4[0] / 2, A4[1] - 50, "Documento ficticio a dos columnas")
+    c.setFont("Helvetica", 8)
+    c.drawString(margen, 30, "Documento ficticio — no válido")
+    c.drawRightString(A4[0] - margen, 30, "Página 1 de 1")
+    c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+def _pdf_tabla_torcida_texto_recto(angulo: float = 8.0) -> bytes:
+    """Tabla girada `angulo` grados (bordes y posiciones), pero con el texto recto."""
+    import math
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=A4, pageCompression=1)
+    filas = [["Concepto", "Importe", "Fecha"],
+             ["Nómina", "1.050,00", "30/11/2026"],
+             ["Alquiler", "650,00", "01/12/2026"],
+             ["Suministros", "95,40", "05/12/2026"],
+             ["Total", "1.795,40", "17/12/2026"]]
+    x0, y0, ancho, alto = 95.0, 430.0, 400.0, 170.0
+    cx, cy = x0 + ancho / 2, y0 + alto / 2
+    rad = math.radians(angulo)
+
+    def rot(x: float, y: float) -> tuple[float, float]:
+        dx, dy = x - cx, y - cy
+        return (cx + dx * math.cos(rad) - dy * math.sin(rad),
+                cy + dx * math.sin(rad) + dy * math.cos(rad))
+
+    nf, nc = len(filas), len(filas[0])
+    c.setLineWidth(0.8)
+    for i in range(nf + 1):
+        y = y0 + i * alto / nf
+        c.line(*rot(x0, y), *rot(x0 + ancho, y))
+    for j in range(nc + 1):
+        x = x0 + j * ancho / nc
+        c.line(*rot(x, y0), *rot(x, y0 + alto))
+    for i, fila in enumerate(filas):
+        c.setFont("Helvetica-Bold" if i == 0 else "Helvetica", 9)
+        for j, texto in enumerate(fila):
+            xc = x0 + (j + 0.5) * ancho / nc
+            yc = y0 + (nf - i - 0.5) * alto / nf
+            px, py = rot(xc, yc)
+            c.drawCentredString(px, py - 3, texto)
+    c.setFont("Helvetica", 9)
+    c.drawCentredString(A4[0] / 2, 700, f"Tabla girada {angulo:g}° con el texto recto (ficticia)")
     c.showPage()
     c.save()
     return buf.getvalue()
@@ -348,21 +578,31 @@ def _familia_maqueta() -> list[Entrada]:
         ("maqueta/tabla_50x10.pdf", "acepta", "tabla 50x10", _pdf_con_tabla(50, 10)),
         ("maqueta/tabla_1000_filas.pdf", "acepta", "tabla de 1.000 filas",
          _pdf_con_tabla(1000, 6)),
-        ("maqueta/tabla_50_columnas.pdf", "acepta", "50 columnas", _pdf_con_tabla(10, 50)),
+        ("maqueta/tabla_50_columnas.pdf", "acepta",
+         "50 columnas con letra ajustada al ancho de columna", _pdf_con_tabla(10, 50)),
+        ("maqueta/tabla_bordes_completos.pdf", "acepta",
+         "tabla con todos los bordes de celda", _pdf_tabla_bordes_completos()),
+        ("maqueta/tabla_columnas_desiguales.pdf", "acepta",
+         "columnas de distintos anchos y textos largos", _pdf_tabla_columnas_desiguales()),
+        ("maqueta/tabla_filas_irregulares.pdf", "acepta",
+         "filas de alturas y relleno desiguales", _pdf_tabla_filas_irregulares()),
         ("maqueta/margen_cero.pdf", "acepta", "texto pegado al borde", _texto_en(0, 0)),
         ("maqueta/pagina_horizontal.pdf", "acepta", "A4 apaisado",
          _pdf("Documento ficticio", apaisado=True)),
-        ("maqueta/pagina_girada_90.pdf", "acepta", "/Rotate 90", _pdf(giro=90)),
-        ("maqueta/pagina_girada_180.pdf", "acepta", "/Rotate 180", _pdf(giro=180)),
-        ("maqueta/pagina_girada_270.pdf", "acepta", "/Rotate 270", _pdf(giro=270)),
+        ("maqueta/pagina_girada_90.pdf", "acepta",
+         "contenido girado 90° con hoja apaisada", _pdf(giro=90)),
+        ("maqueta/pagina_girada_180.pdf", "acepta",
+         "contenido girado 180°", _pdf(giro=180)),
+        ("maqueta/pagina_girada_270.pdf", "acepta",
+         "contenido girado 270° con hoja apaisada", _pdf(giro=270)),
         ("maqueta/pagina_a6.pdf", "acepta", "A6", _pdf(hoja=A6)),
         ("maqueta/pagina_a0.pdf", "acepta", "A0", _pdf(hoja=A0)),
         ("maqueta/mediabox_10x10.pdf", "cualquiera", "MediaBox de 10x10 pt",
          _crudo(_pagina(mediabox=(10, 10)))),
         ("maqueta/tabla_solo_espacios.pdf", "acepta", "columnas alineadas con espacios",
          _texto_en(40, 700, "Concepto       Importe       Fecha\nNomina         1.234,56   01/01/2026")),
-        ("maqueta/dos_columnas.pdf", "acepta", "texto a dos columnas",
-         _texto_en(40, 760, "Columna izquierda ficticia " * 12, x2=320)),
+        ("maqueta/dos_columnas.pdf", "acepta", "texto a dos columnas con ajuste de línea",
+         _pdf_dos_columnas()),
     ]
 
 
@@ -403,8 +643,9 @@ def _familia_escaneo() -> list[Entrada]:
          _pdf_de_imagen(_raster(_escaneo(doble_cara=True)))),
         ("escaneo/marca_de_agua.pdf", "acepta", "marca de agua y sello",
          _pdf_de_imagen(_raster(_escaneo(girar=35)))),
-        ("escaneo/dos_columnas_escaneado.pdf", "acepta", "dos columnas escaneadas",
-         _pdf_de_imagen(_raster(_texto_en(40, 760, "x", x2=320)))),
+        ("escaneo/dos_columnas_escaneado.pdf", "acepta",
+         "dos columnas escaneadas con líneas ajustadas",
+         _pdf_de_imagen(_raster(_pdf_dos_columnas()))),
         ("escaneo/nombre_con_espacios.pdf", "acepta", "nombre compuesto y partículas",
          _pdf_de_imagen(_raster(_escaneo(nombre="Maria de la O Garcia Lopez")))),
         ("escaneo/importe_con_euro.pdf", "acepta", "importes con punto y coma",
@@ -424,6 +665,18 @@ def _familia_escaneo() -> list[Entrada]:
          documento_escaneado(seed=35, fondo=0.8, borroso=1.2, jpeg=40)),
         ("escaneo/torcido_2_grados.pdf", "acepta", "página girada 2 grados",
          documento_escaneado(seed=36, giro=2.0)),
+        ("escaneo/libro_pagina_izquierda.pdf", "acepta",
+         "efecto libro: página izquierda con perspectiva y sombra en el lomo derecho",
+         pagina_libro("izquierda")),
+        ("escaneo/libro_pagina_derecha.pdf", "acepta",
+         "efecto libro: página derecha con perspectiva y sombra en el lomo izquierdo",
+         pagina_libro("derecha")),
+        ("escaneo/tabla_torcida_5grados.pdf", "acepta",
+         "escaneo torcido 5° con tabla: tabla y texto girados con la página",
+         documento_escaneado(seed=41, giro=5.0, manchas=2)),
+        ("escaneo/tabla_torcida_texto_recto.pdf", "acepta",
+         "tabla girada 8° (bordes y posiciones) con el texto recto",
+         _pdf_de_imagen(_raster(_pdf_tabla_torcida_texto_recto(8.0)))),
     ]
     return salida
 
@@ -500,6 +753,9 @@ def _check() -> None:
     assert _pdf_de_imagen(img).startswith(b"%PDF")
     assert all(e[1] == "acepta" for e in _familia_tipografia())
     assert len(_familia_maqueta()) >= 10
+    girada = pdfium.PdfDocument(io.BytesIO(_pdf(giro=90)))[0]
+    assert girada.get_size()[0] > girada.get_size()[1]
+    assert "Documento ficticio" in girada.get_textpage().get_text_range()
     assert _jpeg(img, 10).mode == "RGB"
     print("ok: estructura, escaneo, tipografía, maquetación e imagen")
 

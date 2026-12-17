@@ -20,3 +20,12 @@
 
 - Los tests unitarios del backend (`backend/tests`) siguen generando sus PDF con capa de texto porque con `OCR_MOCK=1` el mock lee esa capa; no se han tocado.
 - No se ha lanzado el monkey real (sin Docker en local).
+
+## Correcciones tras la revisión visual
+
+- `tipografia/`: los tamaños de 72 pt ya parten en varias líneas y no se salen de la hoja; `mezcla_9_estilos.pdf` apila los 9 estilos con salto de línea y separación, sin solapes.
+- `maqueta/dos_columnas.pdf`: dos columnas reales con ajuste de palabra y ancho propio; también se usa en `escaneo/dos_columnas_escaneado.pdf`.
+- `maqueta/pagina_girada_90/180/270.pdf`: se gira el contenido y la hoja de verdad (90/270 intercambian ancho y alto); el texto se puede extraer y se ve girado.
+- Tablas: fuente ajustada al ancho de columna en la de 50 columnas; nuevas `tabla_bordes_completos.pdf` (cuadrícula completa), `tabla_columnas_desiguales.pdf` y `tabla_filas_irregulares.pdf` (anchos, alturas y relleno variables). La tabla del corpus base también lleva cuadrícula completa.
+- `escaneo/`: nuevas `libro_pagina_izquierda.pdf` y `libro_pagina_derecha.pdf` (perspectiva y sombra del lomo, izquierda y derecha), `tabla_torcida_5grados.pdf` (página y tabla giradas juntas) y `tabla_torcida_texto_recto.pdf` (tabla girada con texto recto).
+- `local/monkey-pdfs/` regenerado: 119 PDFs (47,0 MB).
