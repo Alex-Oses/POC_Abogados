@@ -57,6 +57,8 @@ Resto:
 
 ## Hecho
 
+- [x] **Aceptadas 0022, 0023 y 0024** (17/12, @Rubén): tablas en el PDF, detector de tablas con PaddleOCR-VL y justicia gratuita editable con caché; las tres ya estaban implementadas. [[0026-que-guarda-cada-version]] sigue en Propuesta (aplazada) · [[0022-tablas-pdf]], [[0023-tablas-detector-paddleocr-vl]], [[0024-justicia-gratuita-editable-y-cache]] · [[2026-12-17-ia-opencode-ruben-decisiones-aceptadas]] · @ia-opencode-ruben
+
 - [x] **Spinner al cambiar de página y vista previa de JG más robusta** (16/12): al cambiar de página en `Revisió` ya no se queda la imagen anterior a la vista; `PageImg` muestra un spinner hasta que carga la nueva (y un aviso si falla) y se usa también en `JgPreview`. Las miniaturas de JG cargan de forma diferida (`LazyImg` con IntersectionObserver) para no lanzar decenas de peticiones de imagen a la vez en expedientes largos · `static/app.js`, `static/i18n.js`, `templates/index.html` · [[2026-12-16-ia-opencode-ruben-carga-paginas]] · @ia-opencode-ruben
 
 - [x] **La carrera de aprobación prepara la anotación antes** (16/12): si la aprobación ganaba, los GET de bloque/categoría podían no devolver bloque y la segunda llamada no salía (`[200, None]`); ahora se leen antes y la carrera es aprobar contra el POST · `scripts/monkey/run.py` · [[2026-12-16-ia-opencode-ruben-carrera-aprobacion]] · @ia-opencode-ruben
