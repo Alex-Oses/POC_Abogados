@@ -1,26 +1,29 @@
-"""Detección con Presidio (0006) y sustituciones (formas de la maqueta).
+"""Detección con Presidio (0006), reglas del resto del catálogo V11 y sustituciones.
 
 Configuración «mejorada» de `investigacion/presidio/benchmark.py` (docs/presidio.md §6):
 patrones propios para matrícula, catastral, dirección, teléfono y DNI con puntos; nombres en
-mayúsculas; sin personas jurídicas, municipios ni instituciones.
+mayúsculas; sin personas jurídicas, municipios ni instituciones. `services.detectores` añade
+las categorías semánticas y el pasaporte; `detectar` mezcla ambas fuentes.
 """
 
 import re
+from types import SimpleNamespace
 
 from psycopg import Connection
 
 from app.core.config import settings
 from app.core.errors import AppError
 from app.db.queries import SQL
-from app.services import audit
+from app.services import audit, detectores
 from app.services.documents import nueva_version
-from app.services.presidio import cargar_analyzer
+from app.services.presidio import MAPA_PRESIDIO, cargar_analyzer
 
-# Entidad de Presidio → código de `categorias_sensibles` (V11).
-MAPA = {"ES_NIF": "DNI_NIE", "ES_NIE": "DNI_NIE", "PERSON": "NOMBRE_PERSONA",
-        "PHONE_NUMBER": "TELEFONO", "EMAIL_ADDRESS": "EMAIL", "DIRECCION": "DIRECCION",
-        "LOCATION": "DIRECCION", "IBAN_CODE": "IBAN", "MATRICULA": "MATRICULA",
-        "ES_REF_CATASTRAL": "REF_CATASTRAL", "IP_ADDRESS": "IP", "NUSS": "NUSS"}
+# Entidad de Presidio o de `detectores` → código de `categorias_sensibles` (V11).
+MAPA = {
+    **MAPA_PRESIDIO,
+    "PASAPORTE": "DNI_NIE",
+    **{codigo: codigo for codigo in detectores.CATEGORIAS_REGLA},
+}
 IGNORAR = ["DNI", "NIE", "FALLO", "Testigo", "ANTECEDENTES", "HECHO", "SENTENCIA", "TRIBUNAL",
            "JUSTICIA", "JUTJAT", "Magistrado-Juez", "Ilmo", "ESTIMAR", "ESTIMO", "IBAN", "IRPF",
            "NIF", "Don", "Doña"]
@@ -70,6 +73,12 @@ def detectar(texto: str) -> list[dict]:
         and not (x.entity_type == "LOCATION" and (texto[x.start:x.end] in MUNICIPIOS
                                                   or INSTITUCION_RX.match(texto, x.start)))
         and not any(x.start < e and b < x.end for b, e in empresas)]
+    # Categorías sin reconocedor en Presidio (y pasaporte): reglas sobre el texto original.
+    candidatos += [
+        SimpleNamespace(start=r["inicio"], end=r["fin"],
+                        entity_type=r["entidad"], score=r["score"])
+        for r in detectores.detectar(texto)
+    ]
     # Solapes: gana la de mayor puntuación y, a igualdad, la más larga.
     candidatos.sort(key=lambda x: (-x.score, -(x.end - x.start)))
     elegidos: list = []
@@ -147,7 +156,8 @@ def anonimizar(conexion: Connection, doc: dict, regla_id, modo: str, usuario: di
     # Un dato visto en una página se marca en todas sus apariciones: el NER no siempre
     # lo reconoce en cada contexto (cabeceras, mayúsculas).
     vistos = {b["contenido"][e["inicio"]:e["fin"]]: e["entidad"]
-              for b in bloques for e in detectadas[b["id"]] if e["fin"] - e["inicio"] >= 4}
+              for b in bloques for e in detectadas[b["id"]]
+              if e["fin"] - e["inicio"] >= 4 and e["entidad"] not in detectores.NO_REPETIR}
     for b in bloques:
         for valor, entidad in vistos.items():
             for m in re.finditer(re.escape(valor), b["contenido"]):

@@ -4,27 +4,39 @@ from typing import Any
 
 from app.core.config import settings
 
-# Categorías iniciales de anonimización en el backend (Presidio local)
+# Códigos de `categorias_sensibles` (V11) → etiqueta de sustitución del backend.
 CATEGORIAS_ANONIMIZACION: dict[str, str] = {
-    "PERSON": "[NOMBRE]",
-    "DNI_NIE": "[DNI/NIE]",
-    "EMAIL_ADDRESS": "[EMAIL]",
-    "PHONE_NUMBER": "[TELEFONO]",
-    "LOCATION": "[DIRECCION]",
-    "IBAN_CODE": "[IBAN]",
+    codigo: f"[{codigo}]"
+    for codigo in (
+        "DNI_NIE", "NOMBRE_PERSONA", "TELEFONO", "EMAIL", "DIRECCION",
+        "FECHA_NACIMIENTO", "SEXO", "IBAN", "NUSS", "NUM_COLEGIADO",
+        "MATRICULA", "REF_CATASTRAL", "IP", "DATOS_BIOMETRICOS",
+        "DATOS_GENETICOS", "SALUD", "ORIGEN_RACIAL", "RELIGION", "SINDICATO",
+        "ORIENTACION_SEXUAL", "CONDENAS_PENALES", "MENORES",
+        "PERSONAS_DISCAPACIDAD", "VICTIMAS_VIOLENCIA",
+    )
 }
+
+# Entidad de Presidio → código de `categorias_sensibles` (V11).
+MAPA_PRESIDIO = {
+    "ES_NIF": "DNI_NIE", "ES_NIE": "DNI_NIE", "PERSON": "NOMBRE_PERSONA",
+    "PHONE_NUMBER": "TELEFONO", "EMAIL_ADDRESS": "EMAIL", "DIRECCION": "DIRECCION",
+    "LOCATION": "DIRECCION", "IBAN_CODE": "IBAN", "MATRICULA": "MATRICULA",
+    "ES_REF_CATASTRAL": "REF_CATASTRAL", "IP_ADDRESS": "IP", "NUSS": "NUSS",
+}
+
+CONSONANTES = "BCDFGHJKLMNPRSTVWXYZ"
 
 _PATRONES_FALLBACK: list[tuple[str, re.Pattern[str]]] = [
     ("DNI_NIE", re.compile(r"\b(?:[XYZ]\d{7}|\d{8})[-\s]?[A-HJ-NP-TV-Z]\b", re.IGNORECASE)),
-    ("EMAIL_ADDRESS", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
-    ("IBAN_CODE", re.compile(r"\bES\d{2}(?:[\s-]?\d{4}){5}\b", re.IGNORECASE)),
-    ("PHONE_NUMBER", re.compile(r"(?:\+34[\s-]?)?\b[6789]\d{2}(?:[\s-]?\d{3}){2}\b")),
+    ("EMAIL", re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")),
+    ("IBAN", re.compile(r"\bES\d{2}(?:[\s-]?\d{4}){5}\b", re.IGNORECASE)),
+    ("TELEFONO", re.compile(r"(?:\+34[\s-]?)?\b[6789]\d{2}(?:[\s-]?\d{3}){2}\b")),
+    ("MATRICULA", re.compile(rf"\b\d{{4}}[\s-]?[{CONSONANTES}]{{3}}\b", re.IGNORECASE)),
+    ("REF_CATASTRAL", re.compile(r"\b\d{7}[A-Z]{2}\d{4}[A-Z]\d{4}[A-Z]{2}\b", re.IGNORECASE)),
+    ("IP", re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")),
+    ("NUSS", re.compile(r"\b\d{2}/\d{8}/\d{2}\b")),
 ]
-
-
-CONSONANTES = "BCDFGHJKLMNPRSTVWXYZ"
-# Entidades del registro propio → categorías iniciales de este módulo.
-_A_CATEGORIA = {"ES_NIF": "DNI_NIE", "ES_NIE": "DNI_NIE"}
 
 
 @lru_cache(maxsize=1)
@@ -86,11 +98,11 @@ def cargar_analyzer() -> Any | None:
 
 
 def detectar_entidades_presidio(texto: str, idioma: str = "es") -> list[dict[str, Any]]:
-    """Detecta las 6 categorías iniciales de datos personales en el propio backend.
+    """Entidades que ve Presidio en el propio backend (10 categorías de V11).
 
-    Categorías: Nombre y apellidos (PERSON), DNI/NIE (DNI_NIE),
-    Correo electrónico (EMAIL_ADDRESS), Teléfono (PHONE_NUMBER),
-    Dirección (LOCATION) e IBAN (IBAN_CODE).
+    El flujo de anonimización añade las 14 categorías sin reconocedor de Presidio
+    (más el pasaporte) con `services.detectores`; aquí solo se filtran las entidades
+    de Presidio y se mapean al código del catálogo.
     """
     if not texto:
         return []
@@ -100,7 +112,7 @@ def detectar_entidades_presidio(texto: str, idioma: str = "es") -> list[dict[str
         resultados = analyzer.analyze(text=texto, language=idioma)
         hallazgos = []
         for res in sorted(resultados, key=lambda r: r.start):
-            tipo = _A_CATEGORIA.get(res.entity_type, res.entity_type)
+            tipo = MAPA_PRESIDIO.get(res.entity_type, res.entity_type)
             if tipo in CATEGORIAS_ANONIMIZACION:
                 hallazgos.append({
                     "tipo": tipo,
