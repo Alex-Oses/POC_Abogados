@@ -20,17 +20,24 @@ ejercita sin cuota. Después, dentro de un contenedor:
 
 1. espera a `/health`,
 2. entra como `transcriptor@monkey.local`,
-3. sube el corpus base y el de **tortura** (87 ficheros) a `POST /transform/document`,
+3. sube el corpus base y el de **tortura** (104 ficheros) a `POST /transform/document`,
    comparando cada respuesta con lo que se espera de ese fichero,
 4. sube un PDF válido con nombres de fichero hostiles (`../../etc/passwd.pdf`, 250
    caracteres, NUL, emoji, doble extensión), con bytes distintos en cada uno,
-5. espera a que el OCR de cada documento llegue a su estado final (no basta el 202),
+5. espera a que el OCR de cada documento llegue a su estado final (no basta el 202); con
+   OCR real y `MONKEY_CALIDAD_OCR=1` compara además la transcripción con el texto esperado
+   (`transcripcion.py`, sección «Calidad del OCR» del informe),
 6. comprueba los permisos de cada rol (sin sesión, transcriptor, revisor, admin → 401/403),
-7. pone a dos personas a la vez sobre lo mismo (ver tabla de abajo),
-8. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, subida por `#pdfFile`,
-   revisión, anonimización con una línea de 4.000 caracteres y dos pestañas pulsando lo mismo,
+7. pone a dos personas a la vez sobre lo mismo (ver tabla de abajo; las preguntas a la IA
+   esperan hasta `MONKEY_ESPERA_IA`, 960 s por defecto, porque el servidor permite 3 rondas
+   de 300 s),
+8. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, portada con un
+   nombre de 250 caracteres, subida por `#pdfFile`, revisión, anonimización con una línea
+   de 4.000 caracteres y dos pestañas pulsando lo mismo,
 9. fuzzea la API con schemathesis,
-10. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`).
+10. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`);
+    con OCR real (`MONKEY_CALIDAD_OCR=1`) escribe además `informe-monkey-AAAA-MM-DD-HHMM.md`
+    y su `.json` (calidad y tiempos por documento y por tema; nunca en mocks).
 
 Cada hallazgo medio o grave de la interfaz deja además un **PNG** en la misma carpeta, y la
 prueba de los dos revisores deja **traza** de Playwright si falla
@@ -74,15 +81,35 @@ Que ganen los dos donde solo puede ganar uno (dos revisiones abiertas, dos cierr
 versiones o dos documentos idénticos) es grave: la base queda en un estado que la app no sabe
 pintar.
 
+Los PDF normales del corpus (base, `tortura/escaneo/`, `tortura/tipografia/` y
+`tortura/maqueta/` salvo `mediabox_10x10.pdf`) se generan como un escaneo: PDF
+vectorial → imagen → PDF solo de imagen, A4 vertical, Helvetica (métricas de Arial),
+encabezado, pie con `Página N de M` y defectos típicos (giro, manchas, reverso
+transparentado, sombra del lomo, borroso, grano, JPEG). Siguen en vectorial a propósito
+la estructura y los PDFs crudos, los polyglots, las acciones inertes, `mediabox_10x10.pdf`
+y la familia `tortura/texto-seleccionable/` (cuatro PDFs con texto seleccionable real para
+comprobar la extracción de texto).
+
+Con OCR real (`OCR_MOCK=0`) la transcripción de cada documento con texto esperado se
+compara con el original del PDF vectorial (o con el vectorial antes de escanear, si es un
+escaneo): `transcripcion.py` mide el F1 de 4-gramas de caracteres normalizados (tolera
+otro orden de lectura en columnas y tablas, y errores aislados de OCR). El resultado sale
+en la columna `calidad` y en la sección «Calidad del OCR»; por debajo de
+`MONKEY_CALIDAD_MIN` (0.6 por defecto) queda como medio. Solo se activa en la pista real
+(`docker-compose.monkey.real.yml` pone `MONKEY_CALIDAD_OCR=1`; en mocks no tiene sentido).
+
 Al terminar borra los contenedores y volúmenes de `icat-monkey`; la app real y su base de
 datos no se tocan. Devuelve código 1 si hay algún 5xx, una subida sin respuesta o si el fuzz
 no llega a arrancar.
 
 Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis), `MONKEY_CHECKS=all` (chequeos
-estrictos, más ruidosos), `MONKEY_ESPERA_OCR=600` (segundos por documento), `MONKEY_UI=0`
-(sin navegador), `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube
-`MAX_UPLOAD_MB` a 550 **solo ahí**) y `MONKEY_EXCLUIR` (nombres o trozos de ruta separados
-por comas que no se suben; p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf`).
+estrictos, más ruidosos), `MONKEY_ESPERA_OCR=600` (segundos por documento),
+`MONKEY_ESPERA_IA=960` (segundos por pregunta a la IA), `MONKEY_UI=0` (sin navegador),
+`MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube `MAX_UPLOAD_MB` a 550
+**solo ahí**), `MONKEY_EXCLUIR` (nombres o trozos de ruta separados por comas que no se
+suben; p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf`),
+`MONKEY_CALIDAD_OCR=1` (compara la transcripción con el texto esperado; solo OCR real) y
+`MONKEY_CALIDAD_MIN=0.6` (umbral de similitud).
 Requiere Docker en marcha; la primera vez construye las imágenes (las reutiliza si ya están).
 
 ### Ver la web y convivir con la app real
@@ -137,7 +164,15 @@ MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real
 MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf bash scripts/monkey/ejecutar.sh real
 ```
 
-El informe anota en la cabecera qué se ha excluido.
+El informe anota en la cabecera qué se ha excluido. Con OCR real el monkey compara también
+la transcripción con el texto esperado (`transcripcion.py`): la cabecera indica el umbral
+(`MONKEY_CALIDAD_MIN`, 0.6 por defecto) y la sección «Calidad del OCR» lista la similitud de
+cada documento; los ficheros degradados a propósito pueden quedar por debajo. Además se
+genera `informe-monkey-AAAA-MM-DD-HHMM.md` (y su `.json`): agrupado por temas (escaneos y
+encabezados, defectos, tablas, maquetación, tipografías, texto seleccionable, estructura,
+maliciosos y efectos en la app, imágenes y auxiliares), con la tabla de cada documento,
+peores/mejores resultados, tiempos totales y por página y recomendaciones. Para apagarlo:
+`MONKEY_CALIDAD_OCR=0`.
 
 ## Antes de empezar (sesiones a mano)
 
@@ -160,7 +195,7 @@ pip install -r scripts/monkey/requirements.txt
 | Capa | Herramienta |
 |---|---|
 | 1. Contratos de API | `schemathesis run http://127.0.0.1:8010/openapi.json --checks all` |
-| 2. Subida y 3. OCR/texto | `generar.py` + `tortura.py` |
+| 2. Subida y 3. OCR/texto | `generar.py` + `tortura.py` + `transcripcion.py` (`--check` en cada uno) |
 | 4. Editor y 5. Exportación | a mano + `sesion.py` para el informe |
 | 6. Auth y permisos | `run.py` (`roles`) |
 | 7. Concurrencia | `run.py` (`carreras`) y dos pestañas |
@@ -187,17 +222,18 @@ python scripts/monkey/tortura.py --salida D:\tortura
 python scripts/monkey/tortura.py --check         # autocomprobación, sin escribir
 ```
 
-87 ficheros (~4 MB), todos **ficticios y generados aquí** (nada se descarga), agrupados por
-familia y con `manifiesto.json` (esperado, bytes y sha256):
+104 ficheros (~7 MB), todos **ficticios y generados aquí** (nada se descarga), agrupados
+por familia y con `manifiesto.json` (esperado, bytes, sha256 y `texto` esperado cuando lo hay):
 
 | Familia | Qué incluye |
 |---|---|
 | `estructura` | 1 byte, truncados, sin trailer, xref roto, `/Length` falso, árbol cíclico, 0 páginas, objeto duplicado, 500 arrays anidados, bomba Flate de 64 MB, 5.000 anotaciones, 1.000 campos |
 | `activo` | JavaScript, `/AA`, `/Launch`, `/URI`, adjunto embebido, XFA — **inertes**, sin exploit |
 | `polyglot` | PDF+ZIP, PDF+HTML, JPEG que es PDF, ZIP/SVG/DOCX renombrados, GIF y base64 |
-| `tipografia` | 4 familias × 4 tamaños (2 a 72 pt), 9 estilos mezclados, línea de 4.000 caracteres |
-| `maqueta` | tablas de 2 a 50 columnas y 1.000 filas, márgenes 0, A6/A0, apaisado, giros 90/180/270, dos columnas |
-| `escaneo` | limpio a 72/150/300 dpi, borroso 1/3/6 px, girado 5°/15°, perspectiva, ruido, contraste bajo, muy oscuro, fondo gris, JPEG q10, **texto transparentado desde el reverso**, marca de agua, dos columnas, nombre compuesto, importes |
+| `tipografia` | 4 familias × 4 tamaños (2 a 72 pt), 9 estilos apilados sin solapes, línea de 4.000 caracteres — **imagen-solo** (escaneados) |
+| `maqueta` | tablas de 2 a 50 columnas y 1.000 filas, tablas con cuadrícula completa y columnas/filas desiguales, márgenes 0, A6/A0, apaisado, giros reales 90/180/270 del contenido y la hoja, dos columnas — **imagen-solo** salvo `mediabox_10x10.pdf` |
+| `escaneo` | limpio a 72/150/300 dpi, borroso 1/3/6 px, girado 5°/15°, perspectiva, ruido, contraste bajo, muy oscuro, fondo gris, JPEG q10, **texto transparentado desde el reverso**, marca de agua, dos columnas, nombre compuesto, importes, **efecto libro izquierda/derecha** y tablas torcidas |
+| `texto-seleccionable` | una página, tres páginas, tabla y dos columnas — **vectoriales con texto seleccionable real** |
 | `imagen` | JPEG CMYK, PNG con alfa, PNG 1×1, 10000×10 px, JPEG 4000×4000 |
 
 Cada fichero declara qué se espera: `acepta` (202), `rechaza` (4xx sin 5xx) o `cualquiera`.
