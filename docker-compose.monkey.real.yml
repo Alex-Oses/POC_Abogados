@@ -18,5 +18,10 @@ services:
       LLM_API_KEY: ${LLM_API_KEY_MONKEY:-}
       LLM_API_KEY_JG: ${LLM_API_KEY_JG_MONKEY:-}
 
+  # Con OCR real la transcripción se compara con el texto esperado (se puede apagar con 0).
+  monkey:
+    environment:
+      MONKEY_CALIDAD_OCR: ${MONKEY_CALIDAD_OCR:-1}
+
 networks:
   salida: {}

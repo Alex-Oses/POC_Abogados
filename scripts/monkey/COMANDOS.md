@@ -25,6 +25,13 @@ MONKEY_MANTENER=1 MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecuta
 # Más tiempo de espera por documento
 MONKEY_ESPERA_OCR=3600 bash scripts/monkey/ejecutar.sh real
 
+# Calidad del OCR: umbral más estricto o desactivarla en la pista real
+MONKEY_CALIDAD_MIN=0.75 bash scripts/monkey/ejecutar.sh real
+MONKEY_CALIDAD_OCR=0 bash scripts/monkey/ejecutar.sh real
+
+# Más tiempo de espera por pregunta a la IA (por defecto 960 s)
+MONKEY_ESPERA_IA=1200 bash scripts/monkey/ejecutar.sh real
+
 # Sin navegador (solo API, permisos y carreras)
 MONKEY_UI=0 bash scripts/monkey/ejecutar.sh
 

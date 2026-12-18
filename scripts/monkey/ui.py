@@ -101,6 +101,26 @@ def _subida_y_revision(nav, fichero) -> list[dict]:
     return filas
 
 
+def _portada(nav) -> list[dict]:
+    """La lista principal no debe desbordarse con un nombre de fichero de 250 caracteres."""
+    ctx, pag, errores = _entrar(nav, f"transcriptor@{DOMINIO}")
+    try:
+        pag.wait_for_function(
+            "() => [...document.querySelectorAll('.doc-t')].some(e => (e.textContent || '').length > 200)",
+            timeout=20000)
+        ancho = _ancho_de_mas(pag)
+        filas = [_hallazgo(pag, "portada_nombre_largo", "medio" if ancho > 2 else "ok",
+                           f"la portada se sale {ancho} px a la derecha con un nombre de 254 caracteres")]
+        if errores:
+            filas.append(_hallazgo(pag, "portada_js", "grave", _detalle(errores)))
+        return filas
+    except Exception as e:
+        return [_hallazgo(pag, "portada_nombre_largo", "grave",
+                          f"{type(e).__name__}: {e}"[:300])]
+    finally:
+        ctx.close()
+
+
 def _anonimizacion(nav, nombre: str) -> list[dict]:
     """Una línea de 4.000 caracteres sin espacios no puede sacar la pantalla de su ancho."""
     ctx, pag, errores = _entrar(nav, f"trabajador1@{DOMINIO}")
@@ -239,7 +259,8 @@ def corre(fichero, nombre_largo: str) -> list[dict]:
                 puente.server_close()
             return [fila("sin_navegador", "medio", f"Chromium no arranca: {e}"[:300])]
         try:
-            return (_subida_y_revision(nav, fichero)
+            return (_portada(nav)
+                    + _subida_y_revision(nav, fichero)
                     + _anonimizacion(nav, nombre_largo)
                     + _dos_a_la_vez(nav, nombre_largo))
         finally:
