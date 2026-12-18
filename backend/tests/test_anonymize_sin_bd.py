@@ -6,8 +6,7 @@ import pytest
 
 from app.core.errors import AppError
 from app.db.queries import SQL
-from app.services import anonymize
-from app.services import audit
+from app.services import anonymize, audit
 
 
 class _Fila(dict):
@@ -125,3 +124,15 @@ def test_censurar_mantiene_la_longitud_del_original():
     """«censurar» guarda un █ por carácter: una entidad de 4.000 necesita TEXT, no 500."""
     texto = "x" * 4000
     assert anonymize.sustitucion("censurar", texto, "NOMBRE_PERSONA", {}) == "█" * 4000
+
+
+def test_detectar_mezcla_las_categorias_de_regla(monkeypatch):
+    class _Motor:
+        def analyze(self, **_):
+            return []
+
+    monkeypatch.setattr(anonymize, "motor", lambda: _Motor())
+    hallazgos = anonymize.detectar("Sexo: mujer\nAfiliada al sindicato CCOO")
+    assert [(h["entidad"], h["score"]) for h in hallazgos] == [
+        ("SEXO", 0.9), ("SINDICATO", 0.85),
+    ]
