@@ -29,6 +29,9 @@ MONKEY_ESPERA_OCR=3600 bash scripts/monkey/ejecutar.sh real
 MONKEY_CALIDAD_MIN=0.75 bash scripts/monkey/ejecutar.sh real
 MONKEY_CALIDAD_OCR=0 bash scripts/monkey/ejecutar.sh real
 
+# Anonimización con OCR real (activa por defecto en la pista real; apagar con 0)
+MONKEY_ANONIMIZACION=0 bash scripts/monkey/ejecutar.sh real
+
 # Más tiempo de espera por pregunta a la IA (por defecto 960 s)
 MONKEY_ESPERA_IA=1200 bash scripts/monkey/ejecutar.sh real
 

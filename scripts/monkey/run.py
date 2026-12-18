@@ -28,7 +28,8 @@ navegador), MONKEY_ENORME=1 (añade el PDF de 500 MB; el perfil de mono sube MAX
 MONKEY_EXCLUIR (nombres o trozos de ruta separados por comas que no se suben; p. ej.
 `pdf_100_paginas.pdf` o `tabla_1000_filas.pdf`), MONKEY_CALIDAD_OCR=1 (mide la similitud
 de la transcripción con el texto esperado: solo con OCR real), MONKEY_CALIDAD_MIN (umbral
-de similitud, 0.6).
+de similitud, 0.6), MONKEY_ANONIMIZACION=1 (fase de anonimización con las 24 categorías,
+los 6 modos y la vía manual; solo con OCR real).
 """
 
 import hashlib
@@ -42,6 +43,7 @@ from datetime import datetime
 from pathlib import Path
 
 import httpx
+import anonimizacion
 import informe
 import tortura
 import transcripcion
@@ -60,6 +62,8 @@ ESPERA_OCR = int(os.environ.get("MONKEY_ESPERA_OCR", "600"))
 EXCLUIR = [x.strip() for x in os.environ.get("MONKEY_EXCLUIR", "").split(",") if x.strip()]
 CALIDAD_OCR = os.environ.get("MONKEY_CALIDAD_OCR") == "1"  # solo tiene sentido con OCR real
 CALIDAD_MIN = float(os.environ.get("MONKEY_CALIDAD_MIN", "0.6"))
+# La fase de anonimización solo se ejecuta con OCR real (en mocks el texto sale de la capa).
+ANONIMIZACION = os.environ.get("MONKEY_ANONIMIZACION") == "1" and CALIDAD_OCR
 # El cliente no puede cortar antes que el servidor: MAX_RONDAS (3) × LLM_TIMEOUT_SEG (300 s).
 ESPERA_IA = int(os.environ.get("MONKEY_ESPERA_IA", "960"))
 CORPUS = Path("/tmp/corpus")
@@ -815,6 +819,7 @@ def main() -> int:
     fichero_ui = Path("/tmp/monkey-ui.pdf")
     fichero_ui.write_bytes(pdf(1))
     nombre_largo = "linea_de_4000_caracteres.pdf"
+    resultado_anon = None
 
     with httpx.Client(timeout=60) as cliente:
         esperar(cliente)
@@ -857,6 +862,13 @@ def main() -> int:
         comprobar_roles(cliente, doc_largo)
         print("Carreras: subidas, OCR, edición, revisión, anotaciones y sistema")
         comprobar_carreras(cliente, cabeceras, doc_largo)
+        if ANONIMIZACION:
+            print("Anonimización (24 categorías, 6 modos y vía manual):")
+            resultado_anon = anonimizacion.ejecutar(
+                cliente, BASE, cabeceras, cabeceras_de(cliente, "revisor"), SALIDA,
+                esperar_ocr, commit=os.environ.get("MONKEY_COMMIT", ""))
+            print(f"Informe de anonimización: {resultado_anon['md']} "
+                  f"({resultado_anon['defectos']} defectos)")
 
     print("Interfaz (Chromium sin pantalla):")
     FILAS.extend(ui.corre(fichero_ui, nombre_largo))
@@ -878,6 +890,8 @@ def main() -> int:
         (f"- **Calidad OCR**: sí · similitud mínima {CALIDAD_MIN:.2f}" if CALIDAD_OCR
          else "- **Calidad OCR**: no (solo con OCR real y `MONKEY_CALIDAD_OCR=1`)"),
         *([f"- **Excluidos**: {', '.join(EXCLUIR)}"] if EXCLUIR else []),
+        *([f"- **Anonimización**: {resultado_anon['defectos']} defectos · "
+           f"`{Path(resultado_anon['md']).name}`"] if resultado_anon else []),
         (f"- **Schemathesis**: código {codigo_fuzz} · chequeos `{CHECKS}` · "
          f"{EJEMPLOS} ejemplos por operación"), "",
     ]
@@ -931,7 +945,10 @@ def main() -> int:
             print(f"No se pudo generar el informe de calidad: {type(e).__name__}: {e}")
     print(f"\nInforme: {ruta_informe}")
     print(f"Graves {len(graves)} · medios {len(medios)} · correctos {len(ok)}")
-    return 1 if graves or fuzz_roto else 0
+    fallos_anon = bool(resultado_anon and resultado_anon["defectos"])
+    if fallos_anon:
+        print(f"Anonimización: {resultado_anon['defectos']} defectos (ver {resultado_anon['md']})")
+    return 1 if graves or fuzz_roto or fallos_anon else 0
 
 
 def _check() -> None:
