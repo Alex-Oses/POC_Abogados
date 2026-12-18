@@ -31,11 +31,18 @@ ejercita sin cuota. Después, dentro de un contenedor:
 7. pone a dos personas a la vez sobre lo mismo (ver tabla de abajo; las preguntas a la IA
    esperan hasta `MONKEY_ESPERA_IA`, 960 s por defecto, porque el servidor permite 3 rondas
    de 300 s),
-8. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, portada con un
+8. con OCR real y `MONKEY_ANONIMIZACION=1` (activo por defecto en la pista real) recorre la
+   anonimización: 16 PDFs sensibles ficticios (cada una de las 24 categorías en ≥2
+   documentos) + 2 trampas, los 6 modos, vía manual, texto plano y PDF exportado sin fugas;
+   escribe un informe aparte `informe-anonimizacion-AAAA-MM-DD-HHMM.md/.json` y cualquier
+   fallo de detección, falso positivo, fuga o error de flujo devuelve código 1. En `tachar`
+   el PDF conserva a propósito el texto tachado con aviso (`AVISO_TACHADO`), así que la
+   comprobación de fugas en PDF no aplica a ese modo,
+9. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, portada con un
    nombre de 250 caracteres, subida por `#pdfFile`, revisión, anonimización con una línea
    de 4.000 caracteres y dos pestañas pulsando lo mismo,
-9. fuzzea la API con schemathesis,
-10. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`);
+10. fuzzea la API con schemathesis,
+11. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`);
     con OCR real (`MONKEY_CALIDAD_OCR=1`) escribe además `informe-monkey-AAAA-MM-DD-HHMM.md`
     y su `.json` (calidad y tiempos por documento y por tema; nunca en mocks).
 
@@ -108,8 +115,9 @@ estrictos, más ruidosos), `MONKEY_ESPERA_OCR=600` (segundos por documento),
 `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube `MAX_UPLOAD_MB` a 550
 **solo ahí**), `MONKEY_EXCLUIR` (nombres o trozos de ruta separados por comas que no se
 suben; p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf`),
-`MONKEY_CALIDAD_OCR=1` (compara la transcripción con el texto esperado; solo OCR real) y
-`MONKEY_CALIDAD_MIN=0.6` (umbral de similitud).
+`MONKEY_CALIDAD_OCR=1` (compara la transcripción con el texto esperado; solo OCR real),
+`MONKEY_CALIDAD_MIN=0.6` (umbral de similitud) y `MONKEY_ANONIMIZACION=1` (fase de
+anonimización con las 24 categorías, 6 modos y vía manual; solo OCR real).
 Requiere Docker en marcha; la primera vez construye las imágenes (las reutiliza si ya están).
 
 ### Ver la web y convivir con la app real
@@ -173,6 +181,14 @@ encabezados, defectos, tablas, maquetación, tipografías, texto seleccionable, 
 maliciosos y efectos en la app, imágenes y auxiliares), con la tabla de cada documento,
 peores/mejores resultados, tiempos totales y por página y recomendaciones. Para apagarlo:
 `MONKEY_CALIDAD_OCR=0`.
+
+La pista real activa también `MONKEY_ANONIMIZACION=1`: sube el corpus ficticio de
+`sensibles.py`, anonimiza con los 6 modos (`censurar`, `borrar`, `tachar`, `etiqueta`,
+`seudonimo`, `iniciales`), decide las anotaciones y la manual en revisión, comprueba texto
+plano y PDF sin fugas, y deja `informe-anonimizacion-AAAA-MM-DD-HHMM.md/.json` separado
+(recall/precisión/FN por categoría, modos, tiempos y extras). Cualquier fallo de detección
+de las 24 categorías es **defecto**. `tachar` conserva el texto original tachado en el PDF
+por diseño y lleva aviso, por lo que su fuga en PDF es `n/a` y se valida el aviso.
 
 ## Antes de empezar (sesiones a mano)
 

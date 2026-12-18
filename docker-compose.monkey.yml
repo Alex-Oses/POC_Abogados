@@ -138,6 +138,7 @@ services:
       MONKEY_EXCLUIR: ${MONKEY_EXCLUIR:-}
       MONKEY_CALIDAD_OCR: ${MONKEY_CALIDAD_OCR:-0}
       MONKEY_CALIDAD_MIN: ${MONKEY_CALIDAD_MIN:-0.6}
+      MONKEY_ANONIMIZACION: ${MONKEY_ANONIMIZACION:-0}
       MONKEY_UI: ${MONKEY_UI:-1}
       HOME: /tmp                        # Chromium necesita un HOME escribible; el resto es de solo lectura
       MONKEY_COMMIT: ${MONKEY_COMMIT:-desconocido}

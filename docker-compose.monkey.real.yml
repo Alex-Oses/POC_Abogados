@@ -22,6 +22,7 @@ services:
   monkey:
     environment:
       MONKEY_CALIDAD_OCR: ${MONKEY_CALIDAD_OCR:-1}
+      MONKEY_ANONIMIZACION: ${MONKEY_ANONIMIZACION:-1}
 
 networks:
   salida: {}
