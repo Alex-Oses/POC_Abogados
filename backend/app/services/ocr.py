@@ -403,6 +403,11 @@ def _elegir(cands: list[dict], pos: float | None) -> dict | None:
     if not validos:
         return None
     if pos is not None:
+        distancia = min(c["dist"] for c in validos)
+        # Cerca de la altura esperada, evita que una raíz similar gane a la palabra exacta.
+        exactos_cercanos = [c for c in validos if not c["aprox"] and c["dist"] <= distancia + 0.025]
+        if exactos_cercanos:
+            return min(exactos_cercanos, key=lambda c: (c["dist"], -(c["ctx"] or 0)))
         cerca = [c for c in validos if c in confirmados]
         if cerca:
             return min(cerca, key=lambda c: (c["dist"], -(c["ctx"] or 0), -c["ratio"]))
