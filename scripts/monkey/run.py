@@ -1002,7 +1002,7 @@ def main() -> int:
          os.environ.get("MONKEY_COMMIT"), "filas": FILAS, "excluidos": EXCLUIR,
          "schemathesis": {"codigo": codigo_fuzz}}, ensure_ascii=False, indent=2),
         encoding="utf-8")
-    if CALIDAD_OCR:
+    if CALIDAD_OCR and not SOLO_ANONIMIZACION:
         try:
             md, js = informe.generar(SALIDA, documentos_informe(FILAS), inicio, {
                 "commit": os.environ.get("MONKEY_COMMIT", "desconocido"),
