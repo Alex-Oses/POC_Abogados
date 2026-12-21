@@ -402,15 +402,17 @@ def _ctx_score_tokens(tokens: list[tuple[str, int, int]], i: int, j: int,
         fin += 1
     scores = []
     if antes:
-        reales = [t[0] for t in tokens[max(0, inicio - len(antes)):inicio]]
-        if reales:
-            scores.append(difflib.SequenceMatcher(None, antes[-len(reales):], reales,
-                                                   autojunk=False).ratio())
+        reales = [t[0] for t in tokens[max(0, inicio - len(antes)):inicio] if len(t[0]) <= 24]
+        if not reales:
+            return None
+        scores.append(difflib.SequenceMatcher(None, antes[-len(reales):], reales,
+                                               autojunk=False).ratio())
     if despues:
-        reales = [t[0] for t in tokens[fin:fin + len(despues)]]
-        if reales:
-            scores.append(difflib.SequenceMatcher(None, despues[:len(reales)], reales,
-                                                   autojunk=False).ratio())
+        reales = [t[0] for t in tokens[fin:fin + len(despues)] if len(t[0]) <= 24]
+        if not reales:
+            return None
+        scores.append(difflib.SequenceMatcher(None, despues[:len(reales)], reales,
+                                               autojunk=False).ratio())
     return min(scores) if scores else None
 
 
