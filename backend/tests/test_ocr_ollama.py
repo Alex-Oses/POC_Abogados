@@ -169,6 +169,33 @@ def test_localizar_contexto_cruza_linea_y_descarta_singular_parecido(monkeypatch
     assert ocr.localizar(_png_tam(100, 1000), None, 1, "asociaciones.", pista)["y"] == 690
 
 
+def test_localizar_capa_desambigua_repetida_con_contexto_entre_lineas():
+    texto = "\n".join(["cabecera"] * 68 + [
+        "debidamente inscrita en el registro de asociaciones",
+        "Dicha asociación tiene presidente secretario vocales",
+        "registro de asociaciones tiene otra mención",
+    ])
+    alto = 1000
+
+    class TextPage:
+        def count_chars(self):
+            return len(texto)
+
+        def get_charbox(self, i):
+            linea = texto.count("\n", 0, i)
+            inicio = texto.rfind("\n", 0, i) + 1
+            x, arriba = (i - inicio) * 5, alto - linea * 10
+            return x, arriba - 8, x + 4, arriba
+
+    normalizado, mapa = ocr._norm_mapa(texto)
+    datos = (TextPage(), normalizado, mapa, alto, 1.0,
+             ocr._tokens_mapa(texto, normalizado, mapa))
+    pista = {"pos": 0.70, "antes": "debidamente inscrita en el registro de",
+             "despues": "Dicha asociación tiene presidente"}
+
+    assert ocr._localizar_capa(datos, "asociaciones", pista)["y"] == 680
+
+
 def test_localizar_repetida_en_la_misma_linea_usa_las_vecinas(monkeypatch):
     puntos = [[0, 0], [400, 0], [400, 10], [0, 10]]
     monkeypatch.setattr(ocr, "_lineas",

@@ -429,7 +429,9 @@ def _elegir(cands: list[dict], pos: float | None) -> dict | None:
         # Cerca de la altura esperada, evita que una raíz similar gane a la palabra exacta.
         exactos_cercanos = [c for c in validos if not c["aprox"] and c["dist"] <= distancia + 0.025]
         if exactos_cercanos:
-            return min(exactos_cercanos, key=lambda c: (c["dist"], -(c["ctx"] or 0)))
+            exactos_confirmados = [c for c in exactos_cercanos if c in confirmados]
+            return min(exactos_confirmados or exactos_cercanos,
+                       key=lambda c: (c["dist"], -(c["ctx"] or 0)))
         cerca = [c for c in validos if c in confirmados]
         if cerca:
             return min(cerca, key=lambda c: (c["dist"], -(c["ctx"] or 0), -c["ratio"]))
@@ -451,6 +453,19 @@ def _bbox_puntos(puntos, largo_linea: int, mapa: list[int], i: int, j: int) -> d
             "ancho": round((x1 - x0) * (b - a), 1), "alto": round(max(ys) - min(ys), 1)}
 
 
+def _tokens_mapa(texto: str, normalizado: str, mapa: list[int], offset: int = 0) -> list[tuple[str, int, int]]:
+    tokens, cursor = [], 0
+    for m in re.finditer(r"\S+", texto):
+        while cursor < len(mapa) and mapa[cursor] < m.start():
+            cursor += 1
+        inicio = cursor
+        while cursor < len(mapa) and mapa[cursor] < m.end():
+            cursor += 1
+        if inicio < cursor:
+            tokens.append((normalizado[inicio:cursor], offset + inicio, offset + cursor))
+    return tokens
+
+
 def _preparar_lineas(png: bytes, lineas: list) -> list[dict]:
     tam = _tam_png(png)
     alto = tam[1] if tam else None
@@ -468,15 +483,7 @@ def _preparar_lineas(png: bytes, lineas: list) -> list[dict]:
     contexto, offset, tokens = "".join(ln["n"] for ln in salida), 0, []
     for ln in salida:
         ln["contexto"], ln["offset"] = contexto, offset
-        cursor = 0
-        for m in re.finditer(r"\S+", ln["linea"]):
-            while cursor < len(ln["mapa"]) and ln["mapa"][cursor] < m.start():
-                cursor += 1
-            inicio = cursor
-            while cursor < len(ln["mapa"]) and ln["mapa"][cursor] < m.end():
-                cursor += 1
-            if inicio < cursor:
-                tokens.append((ln["n"][inicio:cursor], offset + inicio, offset + cursor))
+        tokens.extend(_tokens_mapa(ln["linea"], ln["n"], ln["mapa"], offset))
         offset += len(ln["n"])
     for ln in salida:
         ln["tokens"] = tokens
@@ -558,9 +565,9 @@ def _localizar_lineas(png: bytes, lineas: list, texto: str, pista: dict | None) 
     pista = pista or {}
     previas = _palabras_norm(pista.get("antes") or "")[-3:]
     siguientes = _palabras_norm(pista.get("despues") or "")[:3]
-    palabras = (previas, siguientes) if previas or siguientes else None
-    exactos = _exactos_lineas(prep, buscado, antes, despues, palabras)
-    aproximados = _aproximados_lineas(prep, buscado, antes, despues, palabras)
+    palabras_contexto = (previas, siguientes) if previas or siguientes else None
+    exactos = _exactos_lineas(prep, buscado, antes, despues, palabras_contexto)
+    aproximados = _aproximados_lineas(prep, buscado, antes, despues, palabras_contexto)
     # Con posición, incluye errores de OCR aunque exista una coincidencia literal en otra zona.
     caja = _elegir(exactos + aproximados, pos) if pos is not None else _elegir(exactos, None)
     if caja:
@@ -569,12 +576,12 @@ def _localizar_lineas(png: bytes, lineas: list, texto: str, pista: dict | None) 
         caja = _elegir(aproximados, None)
         if caja:
             return caja["bbox"]
-    palabras = sorted({w for w in _palabras_norm(texto) if len(w) >= 3},
-                      key=len, reverse=True)[:4]
-    if len(_palabras_norm(texto)) > 1 and palabras:
+    palabras_busqueda = sorted({w for w in _palabras_norm(texto) if len(w) >= 3},
+                               key=len, reverse=True)[:4]
+    if len(_palabras_norm(texto)) > 1 and palabras_busqueda:
         cands = []
-        for w in palabras:
-            cands.extend(_exactos_lineas(prep, w, antes, despues, palabras))
+        for w in palabras_busqueda:
+            cands.extend(_exactos_lineas(prep, w, antes, despues, palabras_contexto))
         caja = _elegir(cands, pos)
         if caja:
             return caja["bbox"]
@@ -594,11 +601,15 @@ def _caja_texto(textpage, inicio: int, fin: int, alto_pt: float, escala: float) 
 
 
 def _localizar_capa(datos: tuple, texto: str, pista: dict | None) -> dict | None:
-    textpage, norm_capa, mapa_capa, alto_pt, escala = datos
+    textpage, norm_capa, mapa_capa, alto_pt, escala, tokens = datos
     buscado = _norm(texto.strip())
     if not buscado:
         return None
     pos, antes, despues = _datos_pista(pista)
+    pista = pista or {}
+    previas = _palabras_norm(pista.get("antes") or "")[-3:]
+    siguientes = _palabras_norm(pista.get("despues") or "")[:3]
+    palabras = (previas, siguientes) if previas or siguientes else None
     alto_px = max(alto_pt * escala, 1)
 
     def candidatos(b: str) -> list[dict]:
@@ -611,10 +622,12 @@ def _localizar_capa(datos: tuple, texto: str, pista: dict | None) -> dict | None
             fin = mapa_capa[j - 1] if j <= len(mapa_capa) else len(norm_capa)
             caja = _caja_texto(textpage, mapa_capa[i], fin, alto_pt, escala)
             if caja:
+                ctx = _ctx_score_tokens(tokens, i, j, *palabras) if palabras else None
+                if ctx is None:
+                    ctx = _ctx_score(norm_capa, i, j, antes, despues)
                 cands.append({"bbox": caja,
                               "y": (caja["y"] + caja["alto"] / 2) / alto_px,
-                              "ctx": _ctx_score(norm_capa, i, j, antes, despues),
-                              "ratio": 1.0, "aprox": False})
+                              "ctx": ctx, "ratio": 1.0, "aprox": False})
             start = i + 1
         return cands
 
@@ -652,8 +665,10 @@ def localizar_varios(png: bytes, pdf: bytes | None, numero: int, textos: list[st
                     alto_pt = pagina.get_height()
                     textpage = pagina.get_textpage()
                     try:
-                        norm_capa, mapa_capa = _norm_mapa(textpage.get_text_range())
-                        datos = (textpage, norm_capa, mapa_capa, alto_pt, DPI / 72)
+                        texto_capa = textpage.get_text_range()
+                        norm_capa, mapa_capa = _norm_mapa(texto_capa)
+                        tokens = _tokens_mapa(texto_capa, norm_capa, mapa_capa)
+                        datos = (textpage, norm_capa, mapa_capa, alto_pt, DPI / 72, tokens)
                         for k, texto in enumerate(textos):
                             pista = pistas[k] if k < len(pistas) else None
                             try:
