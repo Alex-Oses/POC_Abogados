@@ -389,7 +389,7 @@ def _ctx_score(n: str, i: int, j: int, antes: str, despues: str) -> float | None
     if despues:
         real = n[j:j + len(despues)]
         scores.append(difflib.SequenceMatcher(None, real, despues, autojunk=False).ratio())
-    return sum(scores) / len(scores) if scores else None
+    return min(scores) if scores else None
 
 
 def _ctx_score_tokens(tokens: list[tuple[str, int, int]], i: int, j: int,
@@ -411,7 +411,7 @@ def _ctx_score_tokens(tokens: list[tuple[str, int, int]], i: int, j: int,
         if reales:
             scores.append(difflib.SequenceMatcher(None, despues[:len(reales)], reales,
                                                    autojunk=False).ratio())
-    return sum(scores) / len(scores) if scores else None
+    return min(scores) if scores else None
 
 
 def _elegir(cands: list[dict], pos: float | None) -> dict | None:
