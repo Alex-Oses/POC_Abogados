@@ -99,6 +99,14 @@ _REGLAS: list[tuple[str, float, re.Pattern[str]]] = [
         re.IGNORECASE,
     )),
     ("PASAPORTE", 0.95, re.compile(r"\b[A-Z]{3}\d{6,8}\b")),
+    # Nombre completo tras etiqueta de formulario: Presidio a veces solo marca la etiqueta.
+    ("NOMBRE_PERSONA", 0.9, re.compile(
+        r"(?i:\b(?:nombre\s+completo|nombre\s+y\s+apellidos|apellidos?\s+y\s+nombre)"
+        r"\s*[:\-]\s*)"
+        r"(?P<valor>[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+"
+        r"(?:[ \t]+(?:(?:de|del|la|las|los|y|i)[ \t]+)?"
+        r"[A-ZÁÉÍÓÚÜÑ][a-záéíóúüñ]+){1,4})",
+    )),
     # Genéticos y biométricos
     ("DATOS_GENETICOS", 0.88, re.compile(
         r"\b(?:prueba|an[aá]lisis|estudio|test|perfil|secuenciaci[oó]n|mutaci[oó]n|"

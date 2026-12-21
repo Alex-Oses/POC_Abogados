@@ -52,6 +52,26 @@ def _etiqueta(texto: str) -> bool:
     sin = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
     return " ".join(re.sub(r"[^a-z0-9 ]+", " ", sin).split()) in ETIQUETAS
 
+
+_VARIANTES = {"a": "aáàäâã", "e": "eéèëê", "i": "iíìïî", "o": "oóòöôõ",
+              "u": "uúùüû", "n": "nñ", "c": "cç"}
+
+
+def _patron_valor(valor: str) -> re.Pattern[str]:
+    """Regex del valor tolerando mayúsculas, tildes y espacios del OCR."""
+    def letra(c: str) -> str:
+        base = unicodedata.normalize("NFKD", c).encode("ascii", "ignore").decode().lower()
+        return f"[{_VARIANTES[base]}]" if c.isalpha() and base in _VARIANTES else re.escape(c)
+    return re.compile(r"\s+".join("".join(letra(c) for c in p) for p in valor.split()),
+                      re.IGNORECASE)
+
+
+def _coincidencias(texto: str, valor: str) -> list[tuple[int, int]]:
+    """Apariciones del valor en el texto aunque cambien tildes, mayúsculas o espacios."""
+    if not valor.strip():
+        return []
+    return [m.span() for m in _patron_valor(valor).finditer(texto)]
+
 # Forma de la maqueta → accion_aplicada (V15).
 MODOS = {"censurar": "censurar", "borrar": "eliminado", "tachar": "tachado",
          "etiqueta": "etiqueta", "seudonimo": "pseudonimizado", "iniciales": "iniciales"}
@@ -179,9 +199,9 @@ def anonimizar(conexion: Connection, doc: dict, regla_id, modo: str, usuario: di
               if e["fin"] - e["inicio"] >= 4 and e["entidad"] not in detectores.NO_REPETIR}
     for b in bloques:
         for valor, entidad in vistos.items():
-            for m in re.finditer(re.escape(valor), b["contenido"]):
-                if all(m.end() <= e["inicio"] or m.start() >= e["fin"] for e in detectadas[b["id"]]):
-                    detectadas[b["id"]].append({"inicio": m.start(), "fin": m.end(),
+            for inicio, fin in _coincidencias(b["contenido"], valor):
+                if all(fin <= e["inicio"] or inicio >= e["fin"] for e in detectadas[b["id"]]):
+                    detectadas[b["id"]].append({"inicio": inicio, "fin": fin,
                                                 "entidad": entidad, "score": 0.5})
 
     seudonimos: dict = {}

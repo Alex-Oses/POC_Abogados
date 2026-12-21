@@ -492,7 +492,7 @@ def _texto_informe(docs: list[dict], inicio: datetime, meta: dict) -> tuple[str,
         "", "## Anexo", "",
         f"- **Excluidos**: {excluidos}",
         (f"- **Datos brutos**: [{json_nombre}]({json_nombre})" if json_nombre else ""),
-        f"- **Espera OCR configurada**: {meta.get('espera_ocr', '—')} s/documento · "
+        f"- **Sin avance del OCR**: {meta.get('espera_ocr', '—')} s · "
         f"**Sondeo**: 2 s",
         "- **Nota**: este informe solo se genera con OCR real (`MONKEY_CALIDAD_OCR=1`); los "
         "mocks no lo producen.", ""]

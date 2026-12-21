@@ -91,6 +91,15 @@ def test_cubre_las_14_categorias_y_el_pasaporte() -> None:
     assert detectadas == set(detectores.CATEGORIAS_REGLA) | {"PASAPORTE"}
 
 
+def test_nombre_completo_tras_etiqueta_de_formulario() -> None:
+    texto = "Nombre completo: María López García\nDNI: 12345678Z"
+    assert detectores.detectar(texto) == [
+        {"inicio": texto.index("María"), "fin": texto.index("\n"),
+         "entidad": "NOMBRE_PERSONA", "score": 0.9},
+    ]
+    assert detectores.detectar("Nombre completo: Documento de prueba") == []
+
+
 def test_categoria_especifica_gana_el_solape() -> None:
     """«enfermedad genética» es DATOS_GENETICOS aunque contenga un término de SALUD."""
     texto = "diagnosticada de enfermedad genética"

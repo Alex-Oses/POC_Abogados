@@ -21,3 +21,12 @@
 ## Bloqueos / preguntas
 
 - Presidio/spaCy no están instalados en local: la validación real de la detección y de la cola queda para la próxima tanda en Docker (`MONKEY_SOLO_ANONIMIZACION=1 bash scripts/monkey/ejecutar.sh real` para solo anonimización).
+
+## Segunda pasada (tanda real del 21/12)
+
+- Tanda `local/monkey-test-21122026` (commit `8cf3a90`, solo anonimización): 65/66 detectadas (recall 0,985), 0 falsos positivos, 0 solapes, 0 fallos de flujo ni atascos; 3 defectos por un único FN de `NOMBRE_PERSONA` (`María López García` en `sensible_02.pdf`) con fuga en texto y PDF.
+- `backend/app/services/detectores.py`: regla de `NOMBRE_PERSONA` tras «Nombre completo / nombre y apellidos» (Presidio a veces solo marca la etiqueta).
+- `backend/app/services/anonymize.py`: la propagación de datos vistos usa `_coincidencias()`, tolerante a mayúsculas, tildes y espacios del OCR en vez de coincidencia literal; tests en `test_detectores.py` y `test_anonymize_sin_bd.py`.
+- `scripts/monkey/run.py`: en `MONKEY_SOLO_ANONIMIZACION=1` no genera el informe de calidad vacío; `scripts/monkey/informe.py` rotula «Sin avance del OCR».
+- Rama `fix/monkey-nombre-propagacion` (desde `origin/main` `8cf3a90`). `pytest -q`: 185 passed, 12 skipped; `run.py --check`, `sensibles.py --check`, `anonimizacion.py --check` y `ruff` de los ficheros tocados: ok.
+- Pendiente de repetir la tanda real en Docker para confirmar que `sensible_02.pdf` queda en 66/66.

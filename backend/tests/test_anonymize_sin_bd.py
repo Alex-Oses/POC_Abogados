@@ -138,6 +138,15 @@ def test_detectar_mezcla_las_categorias_de_regla(monkeypatch):
     ]
 
 
+def test_coincidencias_tolera_tildes_mayusculas_y_espacios():
+    texto = "Nombre: MARIA LOPEZ\nGARCÍA y María López García"
+    assert [texto[a:b] for a, b in anonymize._coincidencias(texto, "María López García")] == [
+        "MARIA LOPEZ\nGARCÍA", "María López García",
+    ]
+    assert anonymize._coincidencias("María López", "María López García") == []
+    assert anonymize._coincidencias("", "María López García") == []
+
+
 def test_ignora_etiquetas_de_campo_y_pasaporte_como_persona(monkeypatch):
     """Presidio confunde «Orientación», «Teléfono» o «Matrícula» con nombres/direcciones,
     y un pasaporte sin etiqueta con un nombre: no deben quedar como falsos positivos."""
