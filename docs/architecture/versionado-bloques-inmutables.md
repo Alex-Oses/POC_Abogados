@@ -1,7 +1,6 @@
 # Versionado «solo cambios»: bloques inmutables compartidos
 
-> Implementa la opción 6 de [[0026-que-guarda-cada-version]] (sigue en **Propuesta** hasta que
-> @Rubén, @Kevin y @Alex la confirmen). Migración: `V16__versionado_bloques_inmutables.sql`
+> Implementa la opción 6 de [[0026-que-guarda-cada-version]] (**aceptada** el 21/12/2026). Migración: `V16__versionado_bloques_inmutables.sql`
 > (PostgreSQL) y su equivalente `mariadb/migrations/V16__versionado_bloques_inmutables.sql`.
 
 ## 1. Qué pasaba (antes de V16)
