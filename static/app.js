@@ -469,14 +469,16 @@ function hoverSeg(s, p, d) {
     if (pi.antes) qs.set('antes', pi.antes);
     if (pi.despues) qs.set('despues', pi.despues);
     getJ(`/documents/${d.id}/pages/${p.n}/locate?${qs}`)
-        .then(r => { s.bbox = r.bbox || false; if (S.hlWant === s.id) setHl(s.bbox || 'none'); })
+        .then(r => { s.bbox = r.bbox || undefined; if (S.hlWant === s.id) setHl(s.bbox || 'none'); })
         .catch(() => { if (S.hlWant === s.id) setHl('none'); }); // fallo de red: se reintenta al pasar
 }
-// Al mostrar una página se piden de una vez las cajas de todos sus avisos que aún no la tienen.
+// Al mostrar la página se recalculan los avisos de doble lectura: páginas guardadas pueden
+// conservar cajas antiguas, anteriores a la búsqueda por posición/contexto.
 function prefetchBoxes(d, p) {
     if (!d || !d.id || !p || p.status !== 'done' || p._loc) return;
-    const miss = warns(p).filter(s => !s.bbox && s.bbox !== false && s.t.trim());
+    const miss = warns(p).filter(s => s.t.trim() && (s.kind === 'doubt' || (!s.bbox && s.bbox !== false)));
     if (!miss.length) return;
+    miss.forEach(s => { s.bbox = undefined; }); // evita mostrar una caja guardada y obsoleta mientras se recalcula
     p._locBusy = true;
     p._loc = sendJ(`/documents/${d.id}/pages/${p.n}/locate`, 'POST', {
         q: miss.map(s => s.t.trim()), pistas: miss.map(s => s.pista || null),

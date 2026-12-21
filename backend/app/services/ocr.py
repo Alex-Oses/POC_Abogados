@@ -401,16 +401,14 @@ def _elegir(cands: list[dict], pos: float | None) -> dict | None:
                or (c["ctx"] is not None and c["ctx"] >= 0.45)]
     if not validos:
         return None
+    if pos is not None:
+        return min(validos, key=lambda c: (c["dist"], -(c["ctx"] or 0), -c["ratio"]))
     confirmados = [c for c in validos if c["ctx"] is not None and c["ctx"] >= 0.45]
     if confirmados:
-        if pos is not None:
-            return min(confirmados, key=lambda c: (c["dist"], -(c["ctx"] or 0)))
-        return max(confirmados, key=lambda c: (c["ctx"] or 0, -c["dist"]))
-    if pos is not None:
-        return min(validos, key=lambda c: (c["dist"], -(c["ctx"] or 0)))
+        return max(confirmados, key=lambda c: (c["ctx"] or 0, c["ratio"]))
     if any(c["ctx"] is not None for c in validos):
-        return max(validos, key=lambda c: (c["ctx"] or 0, c["ratio"], -c["dist"]))
-    return max(validos, key=lambda c: (c["ratio"], -c["dist"]))
+        return max(validos, key=lambda c: (c["ctx"] or 0, c["ratio"]))
+    return max(validos, key=lambda c: c["ratio"])
 
 
 def _bbox_puntos(puntos, largo_linea: int, mapa: list[int], i: int, j: int) -> dict:
@@ -504,12 +502,16 @@ def _localizar_lineas(png: bytes, lineas: list, texto: str, pista: dict | None) 
     if not prep:
         return None
     pos, antes, despues = _datos_pista(pista)
-    caja = _elegir(_exactos_lineas(prep, buscado, antes, despues), pos)
+    exactos = _exactos_lineas(prep, buscado, antes, despues)
+    aproximados = _aproximados_lineas(prep, buscado, antes, despues)
+    # Con posición, incluye errores de OCR aunque exista una coincidencia literal en otra zona.
+    caja = _elegir(exactos + aproximados, pos) if pos is not None else _elegir(exactos, None)
     if caja:
         return caja["bbox"]
-    caja = _elegir(_aproximados_lineas(prep, buscado, antes, despues), pos)
-    if caja:
-        return caja["bbox"]
+    if pos is None:
+        caja = _elegir(aproximados, None)
+        if caja:
+            return caja["bbox"]
     palabras = sorted({w for w in _palabras_norm(texto) if len(w) >= 3},
                       key=len, reverse=True)[:4]
     if len(_palabras_norm(texto)) > 1 and palabras:
