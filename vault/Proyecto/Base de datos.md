@@ -60,9 +60,9 @@ Las FK que no tienen relación nombrada en el diagrama de Chen son `usuarios_rol
 - **Correcciones al modelo**: `documento_id` y `actualizado_en` son de `revisiones` (A-04 y A-23), y el parcial de A-04 es por documento.
 - **A-20**: retirada el 18/11, aunque la v0.3 la diga «en pausa»; `fecha_limite` y `aviso_24h_enviado_en` quedan sin uso (E-42).
 
-## Pendiente de decidir (0026)
+## Aceptada (0026, 21/12/2026)
 
-- **Qué guarda cada versión**: hoy cada hito guarda el texto en claro (`versiones_documento.contenido_texto` y `contenido_html`) y copia todas las filas de `bloques_layout` de la versión anterior. El esquema no cambia hasta que se acepte [[0026-que-guarda-cada-version]].
+- **Qué guarda cada versión**: el texto se guarda una vez por bloque del documento (`bloques_layout` inmutable) y cada versión solo tiene su mapa `version_bloques`; `versiones_documento` ya no guarda `contenido_texto`/`contenido_html` y el texto se deriva de los bloques ([`versionado-bloques-inmutables.md`](../../docs/architecture/versionado-bloques-inmutables.md), `V16`). Siguen abiertos el cifrado en reposo, la retención y la purga física de bloques huérfanos.
 
 ## Histórico
 
