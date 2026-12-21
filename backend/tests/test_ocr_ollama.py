@@ -137,6 +137,15 @@ def test_localizar_numero_repetido_usa_la_pista(monkeypatch):
     assert ocr.localizar(png, None, 1, "25", {"pos": 0.92})["y"] == 900
 
 
+def test_localizar_evalua_aproximadas_cerca_de_la_posicion_aunque_haya_exacta_lejana(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas",
+                        lambda png: [_linea(100, "asociaciones"), _linea(700, "asocaciones")])
+    png = _png_tam(100, 1000)
+
+    assert ocr.localizar(png, None, 1, "asociaciones", {"pos": 0.72})["y"] == 700
+    assert ocr.localizar(png, None, 1, "asociaciones")["y"] == 100
+
+
 def test_localizar_repetida_en_la_misma_linea_usa_las_vecinas(monkeypatch):
     puntos = [[0, 0], [400, 0], [400, 10], [0, 10]]
     monkeypatch.setattr(ocr, "_lineas",

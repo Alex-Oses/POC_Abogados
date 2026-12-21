@@ -34,11 +34,12 @@
 ## Remarcado de incoherencias OCR
 
 - Rama `fix/remarcar-doble-lectura`, desde `origin/main`.
-- `ocr.py`: búsqueda por altura relativa de la transcripción, contexto de hasta seis palabras vecinas, normalización sin tildes y búsqueda compartida en lote para capa PDF/RapidOCR; se evita aceptar coincidencias aproximadas muy cortas sin confirmación. Las diferencias y cajas se calculan después de insertar tabuladores de tablas.
-- `documents.py`, API y `static/app.js`: pistas opcionales compatibles con los clientes antiguos; el frontend calcula posición/contexto y reintenta al pasar el cursor cuando la caja no existe o falla la red. Contrato actualizado en `docs/api/endpoints.md`.
-- Tests añadidos para ocurrencias repetidas por posición/contexto, números cortos y coherencia de cajas tras tabular tablas.
-- Validación: `pytest backend/tests -q` (189 passed, 13 skipped), `node --check static/app.js`; prueba manual de localización sobre los PDFs ficticios `pruebas/11_largo_20_paginas.pdf` y `pruebas/12_escaneo_limpio.pdf`.
-- Pendiente de prueba visual en Docker/navegador; no disponible en este entorno Windows.
+- `ocr.py`: búsqueda por altura relativa de la transcripción, contexto de hasta seis palabras vecinas, normalización sin tildes y búsqueda compartida en lote para capa PDF/RapidOCR; cuando hay posición, evalúa juntas coincidencias exactas y aproximadas. Las diferencias y cajas se calculan después de insertar tabuladores de tablas.
+- `documents.py`, API y `static/app.js`: pistas opcionales compatibles con los clientes antiguos; el frontend calcula posición/contexto y recalcula cajas de avisos de doble lectura ya guardados, sin alterar la transcripción. Si no encuentra caja, permite reintentar al pasar el cursor. Contrato actualizado en `docs/api/endpoints.md`.
+- Tests añadidos para ocurrencias repetidas por posición/contexto, coincidencia aproximada cercana frente a exacta lejana, números cortos y coherencia de cajas tras tabular tablas.
+- Validación: `pytest backend/tests -q` (190 passed, 13 skipped), Ruff y `node --check static/app.js`; prueba local con `pruebas/11_largo_20_paginas.pdf` y `pruebas/12_escaneo_limpio.pdf`.
+- Playwright, `localhost:8010`, BOE página 4: confirmé tres avisos y cajas antiguas guardadas; los dos avisos «asociaciones» compartían la caja de otra aparición (x=207, y=284) y «procedimiento» tenía una caja guardada distinta de la que devuelve la búsqueda con posición. La interfaz no pidió `/locate` porque ya había cajas en BD; las nuevas búsquedas no alteraron el texto.
+- Pendiente de validar visualmente en ese documento la nueva selección conjunta exacta/aproximada; el código actualizado aún no se ha desplegado en el backend de `localhost:8010`.
 
 ## ETA en la safata
 
