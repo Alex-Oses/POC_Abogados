@@ -146,6 +146,17 @@ def test_localizar_evalua_aproximadas_cerca_de_la_posicion_aunque_haya_exacta_le
     assert ocr.localizar(png, None, 1, "asociaciones")["y"] == 100
 
 
+def test_localizar_prefiere_palabra_exacta_si_esta_muy_cerca_de_la_posicion(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [
+        _linea(700, "debidamente inscrita en el registro de asociaciones"),
+        _linea(720, "Dicha asociación tiene presidente"),
+    ])
+
+    caja = ocr.localizar(_png_tam(100, 1000), None, 1, "asociaciones", {"pos": 0.72})
+
+    assert caja["y"] == 700
+
+
 def test_localizar_contexto_cruza_linea_y_descarta_singular_parecido(monkeypatch):
     lineas = [
         _linea(690, "debidamente inscrita en el registro de asociaciones."),
