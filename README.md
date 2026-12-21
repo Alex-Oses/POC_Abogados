@@ -17,7 +17,7 @@ Prueba de concepto para el **Il·lustre Col·legi de l'Advocacia de Tarragona (I
 | Especificación funcional | Propuesta (30/11/2026) | [docs/especificacion-funcional.md](docs/especificacion-funcional.md) |
 | Contrato de la API (v1) | Propuesta, 40 rutas | [docs/api](docs/api/endpoints.md) · [índice](vault/Proyecto/API.md) |
 | Reglas de negocio (U-01 a U-21, A-01 a A-24) | Propuestas y cerradas; el estado de cada una, en su fila | [docs/reglas/reglas-de-negocio.md](docs/reglas/reglas-de-negocio.md) |
-| Modelo de datos (PostgreSQL) | Cerrado (V1–V16; V16: [versionado «solo cambios»](docs/architecture/versionado-bloques-inmutables.md), 0026 pendiente de confirmar) | [docs/architecture](docs/architecture/README.md) |
+| Modelo de datos (PostgreSQL) | Cerrado (V1–V16; V16: [versionado «solo cambios»](docs/architecture/versionado-bloques-inmutables.md), 0026 aceptada) | [docs/architecture](docs/architecture/README.md) |
 | Anonimización local (Presidio) | Investigada y medida | [documentación y rendimiento](docs/presidio.md) |
 | Maqueta navegable del flujo completo | Hecha | [maqueta/index.html](maqueta/index.html) · [documentación](docs/maqueta.md) |
 | Código de la aplicación | Backend FastAPI y frontend servido por él; en Docker | [backend/README.md](backend/README.md) · [arranque](docs/ARRANQUE_DOCKER.md) · [especificación](docs/especificacion-funcional.md) |
