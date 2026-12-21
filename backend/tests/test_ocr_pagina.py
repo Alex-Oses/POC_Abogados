@@ -3,6 +3,8 @@ import io
 import threading
 import time
 
+import pytest
+
 from app.services import ocr
 
 PUNTOS = [[110, 110], [210, 110], [210, 130], [110, 130]]
@@ -26,7 +28,7 @@ def test_tapar_blanquea_la_imagen_y_respeta_el_texto():
     from PIL import Image
 
     png = _png_mancha_y_texto()
-    tapada = ocr.imagenes.tapar(png, lambda: [])
+    tapada = ocr.imagenes.tapar(png, list)
     assert tapada != png
     im = Image.open(io.BytesIO(tapada)).convert("L")
     assert im.getpixel((150, 150)) == 255  # la mancha queda en blanco
@@ -85,3 +87,32 @@ def test_lectura_simple_hace_una_sola_pasada(monkeypatch):
     r = ocr.procesar_pagina(_pagina(), 1, False, None)
 
     assert llamadas == [0] and r["texto"] == "texto"
+
+
+def test_cajas_se_calculan_tras_colocar_los_tabuladores(monkeypatch):
+    # La caja y la pista deben salir del mismo texto final que el `diferencias` guardado.
+    _sin_dependencias(monkeypatch)
+    monkeypatch.setattr(ocr, "leer", lambda *a, **k: (0.05, "Importe 25 euros"))
+    monkeypatch.setattr(ocr, "_leer_variante", lambda *a, **k: (0.05, "Importe 26 euros"))
+    monkeypatch.setattr(ocr.tablas, "detectar",
+                        lambda *a, **k: [{"rango": {"inicio": 0, "fin": 7}, "filas": 1, "columnas": 2}])
+    monkeypatch.setattr(ocr.tablas, "con_tabs",
+                        lambda texto, tabs: (texto.replace("Importe ", "Importe\t"), tabs))
+    vistas = {}
+
+    def localizar_varios(png, pdf, numero, textos, pistas=None):
+        vistas.update(textos=textos, pistas=pistas)
+        return [{"x": 1.0, "y": 2.0, "ancho": 3.0, "alto": 4.0}] * len(textos)
+
+    monkeypatch.setattr(ocr, "localizar_varios", localizar_varios)
+    r = ocr.procesar_pagina(_pagina(), 1, True, None)
+
+    dudas = [s for s in r["diferencias"] if s["diff"]]
+    assert len(dudas) == 1 and dudas[0]["t"] == "25 "
+    assert dudas[0]["bbox"] == {"x": 1.0, "y": 2.0, "ancho": 3.0, "alto": 4.0}
+    avisos = [a for a in r["avisos"] if a["tipo"] == "doble_lectura"]
+    assert [a["bbox"] for a in avisos] == [{"x": 1.0, "y": 2.0, "ancho": 3.0, "alto": 4.0}]
+    assert vistas["textos"] == ["25", "26"]
+    assert vistas["pistas"][0]["pos"] == pytest.approx(0.5938)
+    assert vistas["pistas"][0]["antes"] == "Importe"
+    assert vistas["pistas"][0]["despues"] == "euros"

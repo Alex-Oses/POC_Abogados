@@ -31,9 +31,19 @@
 - Rama `fix/monkey-nombre-propagacion` (desde `origin/main` `8cf3a90`). `pytest -q`: 185 passed, 12 skipped; `run.py --check`, `sensibles.py --check`, `anonimizacion.py --check` y `ruff` de los ficheros tocados: ok.
 - Pendiente de repetir la tanda real en Docker para confirmar que `sensible_02.pdf` queda en 66/66.
 
+## Remarcado de incoherencias OCR
+
+- Rama `fix/remarcar-doble-lectura`, desde `origin/main`.
+- `ocr.py`: búsqueda por altura relativa de la transcripción, contexto de hasta seis palabras vecinas, normalización sin tildes y búsqueda compartida en lote para capa PDF/RapidOCR; se evita aceptar coincidencias aproximadas muy cortas sin confirmación. Las diferencias y cajas se calculan después de insertar tabuladores de tablas.
+- `documents.py`, API y `static/app.js`: pistas opcionales compatibles con los clientes antiguos; el frontend calcula posición/contexto y reintenta al pasar el cursor cuando la caja no existe o falla la red. Contrato actualizado en `docs/api/endpoints.md`.
+- Tests añadidos para ocurrencias repetidas por posición/contexto, números cortos y coherencia de cajas tras tabular tablas.
+- Validación: `pytest backend/tests -q` (189 passed, 13 skipped), `node --check static/app.js`; prueba manual de localización sobre los PDFs ficticios `pruebas/11_largo_20_paginas.pdf` y `pruebas/12_escaneo_limpio.pdf`.
+- Pendiente de prueba visual en Docker/navegador; no disponible en este entorno Windows.
+
 ## ETA en la safata
 
 - `static/app.js`: la ETA de la safata saltaba hacia arriba en cada sondeo porque `loadList` crea objetos nuevos y reiniciaba `pagesAt`; `marcaPaginas` conserva la marca del documento anterior mientras `pages_done` no cambie. Ahora la ETA siempre se muestra mientras `ocr_procesando` (también en la primera página): usa la media/last-page si existe y, sin referencia, muestra `~`; en `#processant` igual.
+
 ## 0026 aceptada
 
 - @Rubén, @Kevin y @Alex aceptan la opción 6 de [[0026-que-guarda-cada-version]] (bloques inmutables compartidos y mapa `version_bloques`, `V16` mergeada en #183). La decisión pasa a **Aceptada**; se actualizan `versionado-bloques-inmutables.md`, `README.md`, `docs/pendientes.md` y el Tablero. Cifrado en reposo, retención y purga física de bloques huérfanos quedan como trabajo futuro.

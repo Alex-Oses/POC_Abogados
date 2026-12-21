@@ -51,6 +51,9 @@ Resto:
 
 ## En curso
 
+- [ ] 21/12: mejorar el remarcado de incoherencias de doble lectura con posición y contexto vecino, corrigiendo también la desalineación de cajas en tablas · `fix/remarcar-doble-lectura` · @ia-opencode-ruben
+
+
 ## Hecho
 
 - [x] **ETA de la cola en la safata** (21/12): el restante ya baja cada segundo también en la safata (se conserva `pagesAt` entre sondeos que recrean la lista) y se muestra siempre durante `ocr_procesando`, incluida la primera página; sin media de referencia se muestra `~` · `static/app.js` · [[2026-12-21-ia-opencode-ruben-monkey-cola-anonimizacion]] · @ia-opencode-ruben

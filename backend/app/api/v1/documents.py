@@ -30,8 +30,15 @@ class PaginaIn(BaseModel):
     imagenes: list[dict] | None = None
 
 
+class PistaIn(BaseModel):
+    pos: float | None = Field(default=None, ge=0, le=1)
+    antes: str | None = Field(default=None, max_length=500)
+    despues: str | None = Field(default=None, max_length=500)
+
+
 class LocalizarIn(BaseModel):
     q: list[str] = Field(max_length=100)
+    pistas: list[PistaIn | None] | None = None
 
 
 class JgEditarIn(BaseModel):
@@ -204,10 +211,15 @@ def imagen_pagina(documento_id: UUID, numero: int, request: Request, usuario: di
 @router.get("/documents/{documento_id}/pages/{numero}/locate",
               summary="Localizar un texto en la página")
 def localizar(documento_id: UUID, numero: int, q: str = Query(..., max_length=200),
+              pos: float | None = Query(None, ge=0, le=1),
+              antes: str | None = Query(None, max_length=500),
+              despues: str | None = Query(None, max_length=500),
               usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     """Caja (píxeles de la imagen a 150 dpi) de un texto en la página, o null."""
     doc = service.obtener(conexion, documento_id, usuario)
-    return {"bbox": service.localizar(doc, numero, [q])[0]}
+    pista = ({"pos": pos, "antes": antes, "despues": despues}
+             if pos is not None or antes or despues else None)
+    return {"bbox": service.localizar(doc, numero, [q], [pista])[0]}
 
 
 @router.post("/documents/{documento_id}/pages/{numero}/locate",
@@ -216,7 +228,8 @@ def localizar_varios(documento_id: UUID, numero: int, datos: LocalizarIn,
                      usuario: dict = Depends(TR), conexion: Connection = Depends(connection)):
     """Lote de `locate`: una caja (o null) por texto, en el mismo orden."""
     doc = service.obtener(conexion, documento_id, usuario)
-    return {"bboxes": service.localizar(doc, numero, [q[:200] for q in datos.q])}
+    pistas = [p.model_dump() if p else None for p in datos.pistas] if datos.pistas else None
+    return {"bboxes": service.localizar(doc, numero, [q[:200] for q in datos.q], pistas)}
 
 
 # --- Versiones y bloques --------------------------------------------------------------------
