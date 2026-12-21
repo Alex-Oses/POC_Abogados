@@ -10,6 +10,7 @@ import json
 import re
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -316,50 +317,315 @@ def calentar(png: bytes) -> None:
     threading.Thread(target=tarea, daemon=True).start()
 
 
-def localizar(png: bytes, pdf: bytes | None, numero: int, texto: str) -> dict | None:
-    """Caja en píxeles de `texto` en la página: capa de texto del PDF o, en escaneos,
-    líneas de RapidOCR (PaddleOCR-VL no da coordenadas) con la palabra situada por proporción."""
-    texto = texto.strip()
-    if not texto:
-        return None
-    if pdf:
-        caja = cajas(pdf, numero, [[texto] + texto.split()], DPI / 72)[0]
-        if caja:
-            return caja
-    lineas = _lineas(png)
-    norm = lambda x: re.sub(r"\W", "", x).lower()  # RapidOCR junta palabras
-    buscados = [norm(texto)] + [norm(w) for w in texto.split() if len(norm(w)) >= 3]
-    for buscado in filter(None, buscados):
-        for puntos, linea, _conf in lineas:
-            n = norm(linea)
-            i = n.find(buscado)
-            if i < 0:
+def _norm_mapa(texto: str) -> tuple[str, list[int]]:
+    """Minúsculas sin tildes ni signos y, por cada letra, su posición en `texto`."""
+    letras, mapa = [], []
+    for k, ch in enumerate(texto or ""):
+        for d in unicodedata.normalize("NFKD", ch):
+            if unicodedata.combining(d):
                 continue
-            xs, ys = [p[0] for p in puntos], [p[1] for p in puntos]
-            x0, x1 = min(xs), max(xs)
-            a, b = i / len(n), (i + len(buscado)) / len(n)
-            return {"x": round(x0 + (x1 - x0) * a, 1), "y": round(min(ys), 1),
-                    "ancho": round((x1 - x0) * (b - a), 1), "alto": round(max(ys) - min(ys), 1)}
-    # Los avisos son justo lo que el modelo leyó dudoso: rara vez coinciden letra a letra con
-    # RapidOCR, así que se busca el tramo de línea más parecido (umbral 0,7).
-    buscado, largo = norm(texto), len(norm(texto))
-    if largo < 3:
+            for c in d.lower():
+                if c.isalnum():
+                    letras.append(c)
+                    mapa.append(k)
+    return "".join(letras), mapa
+
+
+def _norm(texto: str) -> str:
+    return _norm_mapa(texto)[0]
+
+
+def _palabras_norm(texto: str) -> list[str]:
+    return [n for n in (_norm(t) for t in re.findall(r"\S+", texto or "")) if n]
+
+
+def _tam_png(png: bytes) -> tuple[int, int] | None:
+    if len(png) >= 24 and png[:8] == b"\x89PNG\r\n\x1a\n":
+        ancho = int.from_bytes(png[16:20], "big")
+        alto = int.from_bytes(png[20:24], "big")
+        if ancho and alto:
+            return ancho, alto
+    return None
+
+
+def _pista_texto(texto: str, inicio: int, fin: int) -> dict:
+    """Pista para localizar: fracción en la transcripción y palabras vecinas."""
+    antes = re.findall(r"\S+", texto[:inicio])[-6:]
+    despues = re.findall(r"\S+", texto[fin:])[:6]
+    return {"pos": round(((inicio + fin) / 2) / max(len(texto), 1), 4),
+            "antes": " ".join(antes), "despues": " ".join(despues)}
+
+
+def _pistas_diferencias(texto: str, diff: list[dict]) -> list[dict | None]:
+    salida, cursor = [], 0
+    for s in diff:
+        t = s.get("t", "")
+        i = texto.find(t, cursor) if t else -1
+        if i < 0:
+            i = min(cursor, len(texto))
+        fin = min(i + len(t), len(texto))
+        salida.append(_pista_texto(texto, i, fin) if s.get("diff") else None)
+        cursor = fin
+    return salida
+
+
+def _datos_pista(pista: dict | None) -> tuple[float | None, str, str]:
+    pista = pista or {}
+    pos = pista.get("pos")
+    try:
+        pos = min(1.0, max(0.0, float(pos))) if pos is not None else None
+    except (TypeError, ValueError):
+        pos = None
+    antes = "".join(_palabras_norm(pista.get("antes") or ""))[-24:]
+    despues = "".join(_palabras_norm(pista.get("despues") or ""))[:24]
+    return pos, antes, despues
+
+
+def _ctx_score(n: str, i: int, j: int, antes: str, despues: str) -> float | None:
+    scores = []
+    if antes:
+        real = n[max(0, i - len(antes)):i]
+        scores.append(difflib.SequenceMatcher(None, real, antes, autojunk=False).ratio())
+    if despues:
+        real = n[j:j + len(despues)]
+        scores.append(difflib.SequenceMatcher(None, real, despues, autojunk=False).ratio())
+    return sum(scores) / len(scores) if scores else None
+
+
+def _elegir(cands: list[dict], pos: float | None) -> dict | None:
+    if not cands:
         return None
-    mejor = (0.7, None)
-    for puntos, linea, _conf in lineas:
-        n = norm(linea)
-        for i in range(max(1, len(n) - largo + 1)):
-            r = difflib.SequenceMatcher(None, n[i:i + largo], buscado).ratio()
-            if r > mejor[0]:
-                mejor = (r, (puntos, i, len(n)))
-    if not mejor[1]:
+    for c in cands:
+        c["dist"] = abs(c["y"] - pos) if pos is not None else 0.0
+    validos = [c for c in cands if not c["aprox"] or c["ratio"] >= 0.7
+               or (c["ctx"] is not None and c["ctx"] >= 0.45)]
+    if not validos:
         return None
-    puntos, i, total = mejor[1]
+    confirmados = [c for c in validos if c["ctx"] is not None and c["ctx"] >= 0.45]
+    if confirmados:
+        if pos is not None:
+            return min(confirmados, key=lambda c: (c["dist"], -(c["ctx"] or 0)))
+        return max(confirmados, key=lambda c: (c["ctx"] or 0, -c["dist"]))
+    if pos is not None:
+        return min(validos, key=lambda c: (c["dist"], -(c["ctx"] or 0)))
+    if any(c["ctx"] is not None for c in validos):
+        return max(validos, key=lambda c: (c["ctx"] or 0, c["ratio"], -c["dist"]))
+    return max(validos, key=lambda c: (c["ratio"], -c["dist"]))
+
+
+def _bbox_puntos(puntos, largo_linea: int, mapa: list[int], i: int, j: int) -> dict:
     xs, ys = [p[0] for p in puntos], [p[1] for p in puntos]
     x0, x1 = min(xs), max(xs)
-    a, b = i / total, min(i + largo, total) / total
+    n = len(mapa)
+    a = mapa[i] / max(largo_linea, 1) if n and i < n else 0.0
+    b = 1.0 if j >= n else ((mapa[j - 1] + 1) / max(largo_linea, 1) if n and j else a)
     return {"x": round(x0 + (x1 - x0) * a, 1), "y": round(min(ys), 1),
             "ancho": round((x1 - x0) * (b - a), 1), "alto": round(max(ys) - min(ys), 1)}
+
+
+def _preparar_lineas(png: bytes, lineas: list) -> list[dict]:
+    tam = _tam_png(png)
+    alto = tam[1] if tam else None
+    if not alto:
+        alto = max((max(p[1] for p in pts) for pts, _, _ in lineas if pts), default=1) or 1
+    salida = []
+    for puntos, linea, _conf in lineas:
+        if not puntos:
+            continue
+        n, mapa = _norm_mapa(linea)
+        ys = [p[1] for p in puntos]
+        salida.append({"puntos": puntos, "n": n, "mapa": mapa,
+                       "largo": len(linea),
+                       "y": ((min(ys) + max(ys)) / 2) / alto})
+    return salida
+
+
+def _cand_linea(ln: dict, i: int, j: int, ratio: float, aprox: bool,
+                antes: str, despues: str) -> dict:
+    return {"bbox": _bbox_puntos(ln["puntos"], ln["largo"], ln["mapa"], i, j),
+            "y": ln["y"], "ctx": _ctx_score(ln["n"], i, j, antes, despues),
+            "ratio": ratio, "aprox": aprox}
+
+
+def _exactos_lineas(prep: list[dict], buscado: str, antes: str, despues: str) -> list[dict]:
+    cands = []
+    if not buscado:
+        return cands
+    for ln in prep:
+        n, start = ln["n"], 0
+        while True:
+            i = n.find(buscado, start)
+            if i < 0:
+                break
+            cands.append(_cand_linea(ln, i, i + len(buscado), 1.0, False, antes, despues))
+            start = i + 1
+    return cands
+
+
+def _aproximados_lineas(prep: list[dict], buscado: str, antes: str, despues: str) -> list[dict]:
+    largo = len(buscado)
+    if largo < 3:
+        return []
+    largos = sorted({x for x in (largo - 1, largo, largo + 1) if x >= 3})
+    cands = []
+    for ln in prep:
+        n = ln["n"]
+        locales = []
+        for L in largos:
+            if L > len(n):
+                continue
+            for i in range(len(n) - L + 1):
+                j = i + L
+                r = difflib.SequenceMatcher(None, n[i:j], buscado, autojunk=False).ratio()
+                if r < 0.5:
+                    continue
+                # Penaliza la diferencia de longitud: un trozo más corto no gana por parecerse
+                # a la mitad de la palabra.
+                score = r * (L + largo) / (2 * max(L, largo))
+                locales.append((score, i, j))
+        if not locales:
+            continue
+        locales.sort(key=lambda x: (-x[0], abs((x[2] - x[1]) - largo), x[1], x[2]))
+        vistos = set()
+        for r, i, j in locales:
+            if (i, j) in vistos or len(vistos) >= 2:
+                continue
+            vistos.add((i, j))
+            cands.append(_cand_linea(ln, i, j, r, True, antes, despues))
+    return cands
+
+
+def _localizar_lineas(png: bytes, lineas: list, texto: str, pista: dict | None) -> dict | None:
+    texto = texto.strip()
+    buscado = _norm(texto)
+    if not buscado:
+        return None
+    prep = _preparar_lineas(png, lineas)
+    if not prep:
+        return None
+    pos, antes, despues = _datos_pista(pista)
+    caja = _elegir(_exactos_lineas(prep, buscado, antes, despues), pos)
+    if caja:
+        return caja["bbox"]
+    caja = _elegir(_aproximados_lineas(prep, buscado, antes, despues), pos)
+    if caja:
+        return caja["bbox"]
+    palabras = sorted({w for w in _palabras_norm(texto) if len(w) >= 3},
+                      key=len, reverse=True)[:4]
+    if len(_palabras_norm(texto)) > 1 and palabras:
+        cands = []
+        for w in palabras:
+            cands.extend(_exactos_lineas(prep, w, antes, despues))
+        caja = _elegir(cands, pos)
+        if caja:
+            return caja["bbox"]
+    return None
+
+
+def _caja_texto(textpage, inicio: int, fin: int, alto_pt: float, escala: float) -> dict | None:
+    """Caja en píxeles de la capa de texto (coordenadas PDF: origen abajo)."""
+    maximo = max(textpage.count_chars() - 1, 0)
+    inicio, fin = max(0, min(inicio, maximo)), max(0, min(fin, maximo))
+    x0, y0, x1, y1 = textpage.get_charbox(inicio)
+    x2, y2, x3, y3 = textpage.get_charbox(fin)
+    izq, der = min(x0, x2), max(x1, x3)
+    abajo, arriba = min(y0, y2), max(y1, y3)
+    return {"x": round(izq * escala, 1), "y": round((alto_pt - arriba) * escala, 1),
+            "ancho": round((der - izq) * escala, 1), "alto": round((arriba - abajo) * escala, 1)}
+
+
+def _localizar_capa(datos: tuple, texto: str, pista: dict | None) -> dict | None:
+    textpage, norm_capa, mapa_capa, alto_pt, escala = datos
+    buscado = _norm(texto.strip())
+    if not buscado:
+        return None
+    pos, antes, despues = _datos_pista(pista)
+    alto_px = max(alto_pt * escala, 1)
+
+    def candidatos(b: str) -> list[dict]:
+        cands, start = [], 0
+        while True:
+            i = norm_capa.find(b, start)
+            if i < 0:
+                break
+            j = i + len(b)
+            fin = mapa_capa[j - 1] if j <= len(mapa_capa) else len(norm_capa)
+            caja = _caja_texto(textpage, mapa_capa[i], fin, alto_pt, escala)
+            if caja:
+                cands.append({"bbox": caja,
+                              "y": (caja["y"] + caja["alto"] / 2) / alto_px,
+                              "ctx": _ctx_score(norm_capa, i, j, antes, despues),
+                              "ratio": 1.0, "aprox": False})
+            start = i + 1
+        return cands
+
+    caja = _elegir(candidatos(buscado), pos)
+    if caja:
+        return caja["bbox"]
+    palabras = sorted({w for w in _palabras_norm(texto) if len(w) >= 3},
+                      key=len, reverse=True)[:4]
+    if len(_palabras_norm(texto)) > 1 and palabras:
+        cands = []
+        for w in palabras:
+            cands.extend(candidatos(w))
+        caja = _elegir(cands, pos)
+        if caja:
+            return caja["bbox"]
+    return None
+
+
+def localizar_varios(png: bytes, pdf: bytes | None, numero: int, textos: list[str],
+                     pistas: list[dict | None] | None = None) -> list[dict | None]:
+    """Caja en píxeles de cada texto: capa de texto del PDF o líneas de RapidOCR.
+
+    Con `pista` (`pos`, `antes`, `despues`) busca primero por la altura proporcional de la
+    transcripción y desempata repitiendo las palabras vecinas; así no cae en la primera
+    aparición de una palabra repetida."""
+    textos = list(textos)
+    pistas = list(pistas or [])
+    salida = [None] * len(textos)
+    if pdf:
+        try:
+            with _CANDADO_PDFIUM:
+                doc = _pdfium(pdf)
+                try:
+                    pagina = doc[numero - 1]
+                    alto_pt = pagina.get_height()
+                    textpage = pagina.get_textpage()
+                    try:
+                        norm_capa, mapa_capa = _norm_mapa(textpage.get_text_range())
+                        datos = (textpage, norm_capa, mapa_capa, alto_pt, DPI / 72)
+                        for k, texto in enumerate(textos):
+                            pista = pistas[k] if k < len(pistas) else None
+                            try:
+                                salida[k] = _localizar_capa(datos, texto or "", pista)
+                            except Exception:  # noqa: BLE001 - sin caja se prueba el escaneo
+                                salida[k] = None
+                    finally:
+                        textpage.close()
+                finally:
+                    doc.close()
+        except Exception:  # noqa: BLE001 - sin capa de texto el aviso sigue valiendo
+            log.warning("localizar_pdf_fallo", extra={"detalle": f"pagina {numero}"})
+    lineas = None
+    for k, texto in enumerate(textos):
+        if salida[k] is not None or not (texto or "").strip():
+            continue
+        try:
+            if lineas is None:
+                lineas = _lineas(png)
+            pista = pistas[k] if k < len(pistas) else None
+            salida[k] = _localizar_lineas(png, lineas, texto, pista)
+        except Exception:  # noqa: BLE001 - sin caja el aviso sigue valiendo
+            salida[k] = None
+    return salida
+
+
+def localizar(png: bytes, pdf: bytes | None, numero: int, texto: str,
+              pista: dict | None = None) -> dict | None:
+    """Caja en píxeles de `texto` en la página: capa de texto del PDF o, en escaneos,
+    líneas de RapidOCR (PaddleOCR-VL no da coordenadas) con la palabra situada por proporción."""
+    return localizar_varios(png, pdf, numero, [texto], [pista])[0]
 
 
 _RELLENO = re.compile(r"[\s.·…_]+")
@@ -384,47 +650,6 @@ def diferencias(a: str, b: str) -> list[dict]:
         else:
             unidos.append({"t": t, "diff": diff, "other": otro})
     return [s for s in unidos if s["t"]]
-
-
-def _caja_texto(textpage, buscado: str, alto_pt: float, escala: float) -> dict | None:
-    """Caja en píxeles del primer `buscado` en la capa de texto (coordenadas PDF: origen abajo)."""
-    texto = textpage.get_text_range()
-    inicio = texto.lower().find(buscado.lower())
-    if inicio < 0:
-        return None
-    fin = min(inicio + len(buscado) - 1, max(textpage.count_chars() - 1, 0))
-    x0, y0, x1, y1 = textpage.get_charbox(inicio)
-    x2, y2, x3, y3 = textpage.get_charbox(fin)
-    izq, der = min(x0, x2), max(x1, x3)
-    abajo, arriba = min(y0, y2), max(y1, y3)
-    return {"x": round(izq * escala, 1), "y": round((alto_pt - arriba) * escala, 1),
-            "ancho": round((der - izq) * escala, 1), "alto": round((arriba - abajo) * escala, 1)}
-
-
-def cajas(pdf: bytes | None, numero: int, candidatos: list[list[str]], escala: float):
-    """Caja en píxeles de la página renderizada de cada duda, si el PDF tiene capa de texto."""
-    if not pdf:
-        return [None] * len(candidatos)
-    try:
-        with _CANDADO_PDFIUM:
-            doc = _pdfium(pdf)
-            try:
-                pagina = doc[numero - 1]
-                alto_pt = pagina.get_height()
-                textpage = pagina.get_textpage()
-                try:
-                    salida = []
-                    for lista in candidatos:
-                        caja = next((c for c in (_caja_texto(textpage, texto, alto_pt, escala)
-                                                 for texto in lista if texto) if c), None)
-                        salida.append(caja)
-                    return salida
-                finally:
-                    textpage.close()
-            finally:
-                doc.close()
-    except Exception:  # noqa: BLE001 - sin caja el aviso sigue valiendo
-        return [None] * len(candidatos)
 
 
 def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -> dict:
@@ -481,23 +706,6 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
                 log.warning("ocr_segunda_lectura_fallo", extra={"detalle": f"pagina {numero}"})
             finally:
                 pool.shutdown(wait=False)
-        if texto2 is not None:
-            diff = diferencias(texto, texto2)
-            dudas = [s for s in diff if s["diff"]]
-            rects = cajas(pdf, numero, [s["t"].split() + s["other"].split() for s in dudas],
-                          DPI / 72)
-            for s, rect in zip(dudas, rects, strict=True):
-                if not rect and escaneo:  # sin capa de texto: líneas de RapidOCR (ya calentadas)
-                    try:
-                        rect = (localizar(pagina["png"], None, numero, s["t"])
-                                or localizar(pagina["png"], None, numero, s["other"]))
-                    except Exception:  # noqa: BLE001 - sin caja el aviso sigue valiendo
-                        rect = None
-                aviso = {"tipo": "doble_lectura",
-                         "mensaje": f"Lectura dudosa: «{s['t'].strip()}» / «{s['other']}»"}
-                if rect:
-                    aviso["bbox"] = rect
-                avisos.append(aviso)
     else:
         avisos.append({"tipo": "contraste_bajo",
                        "mensaje": f"Contraste {c} < {settings.contraste_minimo}: volver a escanear"})
@@ -511,11 +719,30 @@ def procesar_pagina(pagina: dict, numero: int, doble: bool, pdf: bytes | None) -
                                    pdf if pagina["capa"].strip() else None, numero)
             if tabs:  # celdas separadas por tabulador en la transcripción (se copia en columnas)
                 texto, tabs = tablas.con_tabs(texto, tabs)
-                if texto2 is not None:
-                    diff = diferencias(texto, texto2)
             t += time.time() - inicio
         except Exception:  # noqa: BLE001
             log.warning("tablas_fallo", extra={"detalle": f"pagina {numero}"})
+    if texto2 is not None:
+        # Después de las tablas: el texto puede haber cambiado y las pistas y cajas deben casar
+        # con el `diferencias` que se guarda.
+        diff = diferencias(texto, texto2)
+        dudas = [(k, s) for k, s in enumerate(diff) if s["diff"]]
+        if dudas:
+            pistas_diff = _pistas_diferencias(texto, diff)
+            textos, pistas = [], []
+            for k, s in dudas:
+                for candidato in (s["t"], s["other"]):
+                    textos.append((candidato or "").strip())
+                    pistas.append(pistas_diff[k])
+            rects = localizar_varios(pagina["png"], pdf, numero, textos, pistas)
+            for n, (k, s) in enumerate(dudas):
+                rect = rects[2 * n] or rects[2 * n + 1]
+                s["bbox"] = rect
+                aviso = {"tipo": "doble_lectura",
+                         "mensaje": f"Lectura dudosa: «{s['t'].strip()}» / «{s['other']}»"}
+                if rect:
+                    aviso["bbox"] = rect
+                avisos.append(aviso)
     imgs: list[dict] = []
     if legible and texto:
         # Fotos, firmas, sellos: rótulo en el PDF anonimizado y recorte en el transcrito.

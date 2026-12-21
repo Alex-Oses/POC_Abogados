@@ -51,6 +51,8 @@ Resto:
 
 ## En curso
 
+- [ ] 21/12: mejorar el remarcado de incoherencias de doble lectura con posición y contexto vecino, corrigiendo también la desalineación de cajas en tablas · `fix/remarcar-doble-lectura` · @ia-opencode-ruben
+
 - [ ] 21/12: confirmar la **opción 6** de [[0026-que-guarda-cada-version]] (bloques inmutables compartidos y mapa `version_bloques`, `V16`) implementada en la rama `feat/versionado-bloques-inmutables` · @Rubén @Kevin @Alex · [`versionado-bloques-inmutables.md`](../docs/architecture/versionado-bloques-inmutables.md) · @ia-opencode-maga369
 
 ## Hecho

@@ -113,12 +113,25 @@ function splitInvalid(text, bbox, out) {
     }
     if (last < text.length) out.push({ t: text.slice(last) });
 }
+// Pista para localizar el aviso en la página: altura proporcional en la transcripción y
+// palabras vecinas (desempatan textos repetidos y confirman la zona).
+function pistaTexto(texto, ini, fin) {
+    const antes = (texto.slice(0, ini).match(/\S+/g) || []).slice(-6).join(' ');
+    const despues = (texto.slice(fin).match(/\S+/g) || []).slice(0, 6).join(' ');
+    return { pos: +(((ini + fin) / 2) / Math.max(texto.length, 1)).toFixed(4), antes, despues };
+}
 // Segmentos de la página: texto plano + avisos (doubt = doble lectura, invalid = DNI/IBAN).
 function pageSegs(p) {
     if (p._segs) return p._segs;
     const out = [];
     if (p.diff) p.diff.forEach(s => (s.diff ? out.push({ t: s.t, kind: 'doubt', alt: s.other ?? '', bbox: s.bbox }) : splitInvalid(s.t, null, out)));
     else splitInvalid(p.text || '', null, out);
+    let cursor = 0;
+    const full = out.map(s => s.t).join('');
+    for (const s of out) {
+        if (s.kind) s.pista = pistaTexto(full, cursor, cursor + s.t.length);
+        cursor += s.t.length;
+    }
     out.forEach((s, i) => { if (s.kind) s.id = 'w' + i; });
     return (p._segs = out);
 }
@@ -447,10 +460,14 @@ function hoverSeg(s, p, d) {
     S.hlWant = s.id;
     setHl('wait'); // contorno que late mientras llega la caja
     if (p._locBusy) return; // la llamada en lote ya la traerá
-    // Sin caja (el lote falló o no se pidió): se pide sola al backend.
-    getJ(`/documents/${d.id}/pages/${p.n}/locate?q=${encodeURIComponent(s.t.trim())}`)
+    // Sin caja (el lote falló o no se pidió): se pide sola al backend con la misma pista.
+    const pi = s.pista || {}, qs = new URLSearchParams({ q: s.t.trim() });
+    if (pi.pos != null) qs.set('pos', pi.pos);
+    if (pi.antes) qs.set('antes', pi.antes);
+    if (pi.despues) qs.set('despues', pi.despues);
+    getJ(`/documents/${d.id}/pages/${p.n}/locate?${qs}`)
         .then(r => { s.bbox = r.bbox || false; if (S.hlWant === s.id) setHl(s.bbox || 'none'); })
-        .catch(() => { s.bbox = false; if (S.hlWant === s.id) setHl('none'); });
+        .catch(() => { if (S.hlWant === s.id) setHl('none'); }); // fallo de red: se reintenta al pasar
 }
 // Al mostrar una página se piden de una vez las cajas de todos sus avisos que aún no la tienen.
 function prefetchBoxes(d, p) {
@@ -458,8 +475,10 @@ function prefetchBoxes(d, p) {
     const miss = warns(p).filter(s => !s.bbox && s.bbox !== false && s.t.trim());
     if (!miss.length) return;
     p._locBusy = true;
-    p._loc = sendJ(`/documents/${d.id}/pages/${p.n}/locate`, 'POST', { q: miss.map(s => s.t.trim()) })
-        .then(r => miss.forEach((s, i) => { s.bbox = (r.bboxes || [])[i] || false; }), () => null)
+    p._loc = sendJ(`/documents/${d.id}/pages/${p.n}/locate`, 'POST', {
+        q: miss.map(s => s.t.trim()), pistas: miss.map(s => s.pista || null),
+    })
+        .then(r => miss.forEach((s, i) => { s.bbox = (r.bboxes || [])[i] || undefined; }), () => null)
         .then(() => { p._locBusy = false; const s = miss.find(x => x.id === S.hlWant); if (s) hoverSeg(s, p, d); });
 }
 

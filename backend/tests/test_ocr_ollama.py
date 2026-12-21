@@ -114,6 +114,37 @@ def test_localizar_texto_muy_corto_no_busca(monkeypatch):
     assert ocr.localizar(b"png", None, 1, "ab") is None
 
 
+def _png_tam(ancho: int, alto: int) -> bytes:
+    return (b"\x89PNG\r\n\x1a\n" + b"\x00" * 8 + ancho.to_bytes(4, "big")
+            + alto.to_bytes(4, "big") + b"\x00" * 8)
+
+
+def _linea(y: int, texto: str = "Tarragona"):
+    return ([[0, y], [100, y], [100, y + 10], [0, y + 10]], texto, 0.9)
+
+
+def test_localizar_repetida_usa_la_posicion_de_la_pista(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [_linea(100), _linea(900)])
+    png = _png_tam(100, 1000)
+    assert ocr.localizar(png, None, 1, "Tarragona", {"pos": 0.12})["y"] == 100
+    assert ocr.localizar(png, None, 1, "Tarragona", {"pos": 0.92})["y"] == 900
+
+
+def test_localizar_numero_repetido_usa_la_pista(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas",
+                        lambda png: [_linea(100, "Importe 25"), _linea(900, "Importe 25")])
+    png = _png_tam(100, 1000)
+    assert ocr.localizar(png, None, 1, "25", {"pos": 0.92})["y"] == 900
+
+
+def test_localizar_repetida_en_la_misma_linea_usa_las_vecinas(monkeypatch):
+    puntos = [[0, 0], [400, 0], [400, 10], [0, 10]]
+    monkeypatch.setattr(ocr, "_lineas",
+                        lambda png: [(puntos, "contrato Tarragona y domicilio Tarragona centro", 0.9)])
+    caja = ocr.localizar(b"png", None, 1, "Tarragona", {"antes": "domicilio", "despues": "centro"})
+    assert caja["x"] > 0  # la segunda aparición, no la primera
+
+
 def test_url_configurada_con_barra_final(monkeypatch):
     monkeypatch.setattr(settings, "ollama_url", "http://ollama:11434/")
     vistas = []

@@ -505,13 +505,14 @@ def _cache_png(documento_id, numero: int) -> str:
     return f"{documento_id}/pagina_{numero}.png"
 
 
-def localizar(doc: dict, numero: int, textos: list[str]) -> list[dict | None]:
+def localizar(doc: dict, numero: int, textos: list[str],
+              pistas: list[dict | None] | None = None) -> list[dict | None]:
     png = imagen_pagina(doc, numero)
     pdf = None
     if doc["mime_type"] == "application/pdf" and not storage.existe(
             f"{doc['id']}/reescaneo_{numero}.png"):
         pdf = _original(doc)
-    return [ocr.localizar(png, pdf, numero, t) for t in textos]
+    return ocr.localizar_varios(png, pdf, numero, textos, pistas)
 
 
 def releer_pagina(conexion: Connection, doc: dict, numero: int, fichero: bytes | None,
