@@ -30,3 +30,7 @@
 - `scripts/monkey/run.py`: en `MONKEY_SOLO_ANONIMIZACION=1` no genera el informe de calidad vacío; `scripts/monkey/informe.py` rotula «Sin avance del OCR».
 - Rama `fix/monkey-nombre-propagacion` (desde `origin/main` `8cf3a90`). `pytest -q`: 185 passed, 12 skipped; `run.py --check`, `sensibles.py --check`, `anonimizacion.py --check` y `ruff` de los ficheros tocados: ok.
 - Pendiente de repetir la tanda real en Docker para confirmar que `sensible_02.pdf` queda en 66/66.
+
+## ETA en la safata
+
+- `static/app.js`: la ETA de la safata saltaba hacia arriba en cada sondeo porque `loadList` crea objetos nuevos y reiniciaba `pagesAt`; `marcaPaginas` conserva la marca del documento anterior mientras `pages_done` no cambie. Ahora la ETA siempre se muestra mientras `ocr_procesando` (también en la primera página): usa la media/last-page si existe y, sin referencia, muestra `~`; en `#processant` igual.

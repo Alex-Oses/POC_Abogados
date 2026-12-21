@@ -218,9 +218,12 @@ async function loadList() {
         const q = S.q.trim();
         const j = await getJ('/documents?limit=100' + (q ? '&q=' + encodeURIComponent(q) : ''));
         // pendiente puede ser «en cola» o «falló»: el error solo viene en /progress
-        await Promise.all(j.items.filter(d => RUNNING.includes(d.estado)).map(d => getJ(`/documents/${d.id}/progress`).then(g => {
-            d._err = g.error; marcaPaginas(d, g.pages_done || 0); d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds; d.elapsedAt = Date.now(); d.avg_page = g.avg_page_seconds; d.last_page = g.last_page_seconds;
-        }, () => null)));
+        await Promise.all(j.items.filter(d => RUNNING.includes(d.estado)).map(d => {
+            const prev = S.docs.find(x => x.id === d.id);
+            return getJ(`/documents/${d.id}/progress`).then(g => {
+                d._err = g.error; marcaPaginas(d, g.pages_done || 0, prev); d.queue_position = g.queue_position; d.num_paginas = d.num_paginas || g.total_pages; d.elapsed = g.elapsed_seconds; d.elapsedAt = Date.now(); d.avg_page = g.avg_page_seconds; d.last_page = g.last_page_seconds;
+            }, () => null);
+        }));
         S.docs = j.items; up();
     } catch (e) { fail(e); }
 }
@@ -1297,20 +1300,29 @@ const fmtDur = s => s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).
 const segMostrados = d => d.elapsed == null ? null
     : d.elapsed + Math.max(0, Math.floor((Date.now() - (d.elapsedAt || Date.now())) / 1000));
 // Cuándo se terminó la última página: la ETA resta lo que lleva la página en curso.
-function marcaPaginas(d, done) {
-    if (d.pages_done !== done) { d.pages_done = done; d.pagesAt = Date.now(); }
+// `prev` conserva la marca al recrear la lista de la safata en cada sondeo (si no, la ETA saltaba).
+function marcaPaginas(d, done, prev) {
+    if (d.pages_done !== done) {
+        d.pages_done = done;
+        d.pagesAt = prev && prev.pages_done === done && prev.pagesAt ? prev.pagesAt : Date.now();
+    }
 }
 // ETA: media de las páginas ya hechas (80 %) + la última (20 %), por las que quedan, menos los
 // segundos que ya lleva la página en curso (si no, entre página y página la ETA se queda quieta).
 // En doble lectura `tiempo` ya suma las dos pasadas, así que no hace falta duplicar.
+// En la primera página sin media de referencia devuelve null (la interfaz muestra ~).
 function etaSeg(d) {
     const total = d.num_paginas || 0, done = d.pages_done || 0, rest = total - done;
-    if (d.estado !== 'ocr_procesando' || done <= 0 || rest <= 0) return null;
-    const avg = d.avg_page || (d.elapsed != null ? d.elapsed / done : 0);
+    if (d.estado !== 'ocr_procesando' || rest <= 0 || total <= 0) return null;
+    const avg = d.avg_page || (done > 0 && d.elapsed != null ? d.elapsed / done : 0);
+    if (!(avg > 0)) return null;
     const last = d.last_page ?? avg;
-    const enCurso = d.pagesAt ? (Date.now() - d.pagesAt) / 1000 : 0;
-    return Math.max(0, Math.round((avg * 0.8 + last * 0.2) * rest - enCurso)) || null;
+    const enCurso = done <= 0
+        ? (d.elapsed != null ? segMostrados(d) : (d.pagesAt ? (Date.now() - d.pagesAt) / 1000 : 0))
+        : (d.pagesAt ? (Date.now() - d.pagesAt) / 1000 : 0);
+    return Math.max(0, Math.round((avg * 0.8 + last * 0.2) * rest - enCurso));
 }
+const etaTxt = eta => eta != null ? `~${fmtDur(eta)}` : '~';
 function Queue({ docs }) {
     const rows = docs.filter(d => RUNNING.includes(d.estado))
         .sort((a, b) => (a.estado === 'ocr_procesando' ? -1 : b.estado === 'ocr_procesando' ? 1 : 0)
@@ -1334,7 +1346,8 @@ function Queue({ docs }) {
             const info = d.estado === 'pendiente'
                 ? `${t('q_cua')}${d.queue_position ? ` (${t('q_pos')} ${d.queue_position})` : ''} · ${d.num_paginas ?? '…'} ${t('q_pages')}`
                 : [`${t('q_pages')} ${done}/${total || '…'}`, pct != null && `${pct} %`,
-                    el != null && `${t('q_elapsed')} ${fmtDur(el)}`, eta != null && `${t('q_eta')} ~${fmtDur(eta)}`].filter(Boolean).join(' · ');
+                    el != null && `${t('q_elapsed')} ${fmtDur(el)}`,
+                    d.estado === 'ocr_procesando' && `${t('q_eta')} ${etaTxt(eta)}`].filter(Boolean).join(' · ');
             return html`<div key=${d.id} className="row click" tabIndex="0" style=${{ padding: '8px 16px', alignItems: 'center' }}
                 onClick=${() => openRunning(d)} onKeyDown=${e => { if (e.key === 'Enter') openRunning(d); }}>
                 <div className="sp"><div className="doc-t">${d.nombre_original}</div>
@@ -1435,7 +1448,8 @@ function Processant() {
     // Tiempos del documento en curso, los mismos que en la cola de al lado.
     const el = RUNNING.includes(d.estado) ? segMostrados(d) : null, eta = etaSeg({ ...d, pages_done: done });
     const info = [`${t('q_pages')} ${done}/${d.total || '…'}`, d.total && `${Math.round(done / d.total * 100)} %`,
-        el != null && `${t('q_elapsed')} ${fmtDur(el)}`, eta != null && `${t('q_eta')} ~${fmtDur(eta)}`]
+        el != null && `${t('q_elapsed')} ${fmtDur(el)}`,
+        d.estado === 'ocr_procesando' && `${t('q_eta')} ${etaTxt(eta)}`]
         .filter(Boolean).join(' · ');
     return html`<${Shell} active="safata">
         <h1 aria-live="polite">${d.error && !d.total ? d.name : d.done ? `${t('proc_fi')} · ${d.name}` : `${t('proc_t')} ${done}/${d.total || '…'} · ${d.name}`}</h1>
