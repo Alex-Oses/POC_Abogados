@@ -34,10 +34,10 @@
 ## Remarcado de incoherencias OCR
 
 - Rama `fix/remarcar-doble-lectura`, desde `origin/main`.
-- `ocr.py`: búsqueda por altura relativa de la transcripción, contexto por palabras normalizadas (también en la capa de texto del PDF) y búsqueda compartida en lote para PDFium/RapidOCR. Compara los vecinos en orden a través de saltos de línea, exige que concuerden ambos lados y prefiere coincidencia literal si está cerca de la altura esperada.
+- `ocr.py`: búsqueda por altura relativa de la transcripción, contexto por palabras normalizadas (también en la capa de texto del PDF) y búsqueda compartida en lote para PDFium/RapidOCR. Compara los vecinos en orden a través de saltos de línea; si RapidOCR los funde en una línea sin espacios, usa el contexto normalizado completo. Exige que concuerden ambos lados y prefiere coincidencia literal si está cerca de la altura esperada.
 - `documents.py`, API y `static/app.js`: pistas opcionales compatibles con los clientes antiguos; el frontend calcula posición/contexto y recalcula cajas de avisos de doble lectura ya guardados, sin alterar la transcripción. Si no encuentra caja, permite reintentar al pasar el cursor. Contrato actualizado en `docs/api/endpoints.md`.
-- Tests añadidos para ocurrencias repetidas por posición/contexto, coincidencia aproximada cercana frente a exacta lejana, contexto de palabras entre líneas y capa PDF, exacta ligeramente más lejana que una aproximada, números cortos y coherencia de cajas tras tabular tablas.
-- Validación: `pytest backend/tests -q` (193 passed, 13 skipped), Ruff y `node --check static/app.js`; prueba local con `pruebas/11_largo_20_paginas.pdf` y `pruebas/12_escaneo_limpio.pdf`.
+- Tests añadidos para ocurrencias repetidas por posición/contexto, coincidencia aproximada cercana frente a exacta lejana, contexto de palabras entre líneas y capa PDF, OCR sin espacios, exacta ligeramente más lejana que una aproximada, números cortos y coherencia de cajas tras tabular tablas.
+- Validación: `pytest backend/tests -q` (194 passed, 13 skipped), Ruff y `node --check static/app.js`; prueba local con `pruebas/11_largo_20_paginas.pdf` y `pruebas/12_escaneo_limpio.pdf`.
 - Playwright, `localhost:8010`, BOE página 4: confirmé que la primera caja rodeaba «Dicha asociación» y no «asociaciones» en la frase anterior; la pista `0,7199` daba y=1270, mientras que al probar `0,74` la búsqueda encontraba la ocurrencia literal en y=1295. La transcripción no se modificó.
 - Pendiente desplegar y volver a comprobar visualmente el último ajuste en `localhost:8010`; aquí solo tengo acceso al servidor por HTTP, no a su terminal de proceso.
 

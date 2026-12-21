@@ -196,6 +196,19 @@ def test_localizar_capa_desambigua_repetida_con_contexto_entre_lineas():
     assert ocr._localizar_capa(datos, "asociaciones", pista)["y"] == 680
 
 
+def test_localizar_contexto_funciona_si_rapidocr_funde_las_palabras(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [
+        _linea(690, "debidamenteinscritaenelregistrodeasocaciones"),
+        _linea(700, "Dichaasociaciontienepresidentesecretariovocales"),
+    ])
+    pista = {"pos": 0.70, "antes": "debidamente inscrita en el registro de",
+             "despues": "Dicha asociación tiene presidente"}
+
+    caja = ocr.localizar(_png_tam(100, 1000), None, 1, "asociaciones", pista)
+
+    assert caja["y"] == 690
+
+
 def test_localizar_repetida_en_la_misma_linea_usa_las_vecinas(monkeypatch):
     puntos = [[0, 0], [400, 0], [400, 10], [0, 10]]
     monkeypatch.setattr(ocr, "_lineas",
