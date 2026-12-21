@@ -397,13 +397,16 @@ def _elegir(cands: list[dict], pos: float | None) -> dict | None:
         return None
     for c in cands:
         c["dist"] = abs(c["y"] - pos) if pos is not None else 0.0
+    confirmados = [c for c in cands if c["ctx"] is not None and c["ctx"] >= 0.65]
     validos = [c for c in cands if not c["aprox"] or c["ratio"] >= 0.7
-               or (c["ctx"] is not None and c["ctx"] >= 0.45)]
+               or c in confirmados]
     if not validos:
         return None
     if pos is not None:
+        cerca = [c for c in validos if c in confirmados]
+        if cerca:
+            return min(cerca, key=lambda c: (c["dist"], -(c["ctx"] or 0), -c["ratio"]))
         return min(validos, key=lambda c: (c["dist"], -(c["ctx"] or 0), -c["ratio"]))
-    confirmados = [c for c in validos if c["ctx"] is not None and c["ctx"] >= 0.45]
     if confirmados:
         return max(confirmados, key=lambda c: (c["ctx"] or 0, c["ratio"]))
     if any(c["ctx"] is not None for c in validos):
@@ -435,13 +438,18 @@ def _preparar_lineas(png: bytes, lineas: list) -> list[dict]:
         salida.append({"puntos": puntos, "n": n, "mapa": mapa,
                        "largo": len(linea),
                        "y": ((min(ys) + max(ys)) / 2) / alto})
+    contexto, offset = "".join(ln["n"] for ln in salida), 0
+    for ln in salida:
+        ln["contexto"], ln["offset"] = contexto, offset
+        offset += len(ln["n"])
     return salida
 
 
 def _cand_linea(ln: dict, i: int, j: int, ratio: float, aprox: bool,
                 antes: str, despues: str) -> dict:
+    inicio = ln["offset"] + i
     return {"bbox": _bbox_puntos(ln["puntos"], ln["largo"], ln["mapa"], i, j),
-            "y": ln["y"], "ctx": _ctx_score(ln["n"], i, j, antes, despues),
+            "y": ln["y"], "ctx": _ctx_score(ln["contexto"], inicio, inicio + j - i, antes, despues),
             "ratio": ratio, "aprox": aprox}
 
 
