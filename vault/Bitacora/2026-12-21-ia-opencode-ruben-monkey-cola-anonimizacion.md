@@ -34,7 +34,7 @@
 ## Remarcado de incoherencias OCR
 
 - Rama `fix/remarcar-doble-lectura`, desde `origin/main`.
-- `ocr.py`: búsqueda por altura relativa de la transcripción, contexto de hasta seis palabras vecinas, normalización sin tildes y búsqueda compartida en lote para capa PDF/RapidOCR; compara también las palabras vecinas en secuencia entre líneas contiguas. Cerca de la altura esperada, una coincidencia literal vence a una aproximada morfológica.
+- `ocr.py`: búsqueda por altura relativa de la transcripción, contexto de hasta seis palabras vecinas, normalización sin tildes y búsqueda compartida en lote para capa PDF/RapidOCR; compara palabras vecinas en secuencia entre líneas contiguas y exige que concuerden los dos lados cuando están disponibles. Cerca de la altura esperada, una coincidencia literal vence a una aproximada morfológica.
 - `documents.py`, API y `static/app.js`: pistas opcionales compatibles con los clientes antiguos; el frontend calcula posición/contexto y recalcula cajas de avisos de doble lectura ya guardados, sin alterar la transcripción. Si no encuentra caja, permite reintentar al pasar el cursor. Contrato actualizado en `docs/api/endpoints.md`.
 - Tests añadidos para ocurrencias repetidas por posición/contexto, coincidencia aproximada cercana frente a exacta lejana, contexto de palabras entre líneas, exacta ligeramente más lejana que una aproximada, números cortos y coherencia de cajas tras tabular tablas.
 - Validación: `pytest backend/tests -q` (192 passed, 13 skipped), Ruff y `node --check static/app.js`; prueba local con `pruebas/11_largo_20_paginas.pdf` y `pruebas/12_escaneo_limpio.pdf`.
