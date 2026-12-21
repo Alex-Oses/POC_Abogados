@@ -1,10 +1,10 @@
 # Lo que queda del modelo y la integración
 
-- **Estado:** actualizado · 26/11/2026, repasado el 30/11/2026 (validación desde cero hecha y cola de OCR decidida), el 16/12/2026 (§5, riesgo 6: qué guarda cada versión, [0026](../vault/Decisiones/0026-que-guarda-cada-version.md)) y el 21/12/2026 (`V16` implementa la opción 6 de 0026, pendiente de confirmar)
+- **Estado:** actualizado · 26/11/2026, repasado el 30/11/2026 (validación desde cero hecha y cola de OCR decidida), el 16/12/2026 (§5, riesgo 6: qué guarda cada versión, [0026](../vault/Decisiones/0026-que-guarda-cada-version.md)) y el 21/12/2026 (`V16` implementa la opción 6 de 0026, aceptada)
 - **Autor:** @ia-opencode-ruben
 - **Para qué:** el contrato, las reglas y el esquema ya describen autenticación, bloques de layout, cola de revisión y export; aquí queda solo lo que falta validar o pedir a terceros.
 - **Qué no es:** no decide nada. Los bloqueantes se citan por su ID de [Coherencia](../vault/Proyecto/Coherencia.md) y las decisiones por su número; aquí solo se agrupa lo que hoy no se puede implementar.
-- **Verificado el 24/11/2026** contra las migraciones `V1`-`V15`, `docs/api/endpoints.md`, `docs/reglas/` y las decisiones vigentes. **El 21/12/2026 entra `V16`** ([versionado «solo cambios»](architecture/versionado-bloques-inmutables.md), opción 6 de 0026 en **Propuesta**): bloques inmutables del documento y mapa `version_bloques`; `versiones_documento` deja de guardar texto. Sigue sin abrirse `V13`.
+- **Verificado el 24/11/2026** contra las migraciones `V1`-`V15`, `docs/api/endpoints.md`, `docs/reglas/` y las decisiones vigentes. **El 21/12/2026 entra `V16`** ([versionado «solo cambios»](architecture/versionado-bloques-inmutables.md), opción 6 de 0026, **aceptada** el 21/12/2026): bloques inmutables del documento y mapa `version_bloques`; `versiones_documento` deja de guardar texto. Sigue sin abrirse `V13`.
 - **Modelo objetivo**: `Modelo-ER-POC-ICAT-v0.3` (24/11, [diagrama](../vault/Proyecto/Modelo%20de%20datos.md), [diccionario](architecture/data-dictionary.md)). `V15` ya crea sus 14 tablas y `V16` añade `version_bloques`; las columnas que aún faltan se recogen en E-53 (§3).
 
 ## 1. Identidad y sesiones (B1, B2 · [0009](../vault/Decisiones/0009-identidad.md))
@@ -70,7 +70,7 @@ Lo aplicado queda en `origen_geometria` para que el render sea reproducible.
 
 ### Migraciones
 
-**Solo `V16` desde el 21/12/2026.** La BD (`V1`-`V16`) es la definitiva: `V13` no se escribe. La identidad se añadió al final de `V15` editada ([[0015-identidad-en-v15]]); `V16` ([versionado «solo cambios»](architecture/versionado-bloques-inmutables.md)) implementa la opción 6 de 0026 en **Propuesta** (pendiente de confirmación de @Rubén, @Kevin y @Alex) y se valida en PostgreSQL con datos heredados; lo demás se resuelve en el contrato, en las reglas o queda fuera del alcance.
+**Solo `V16` desde el 21/12/2026.** La BD (`V1`-`V16`) es la definitiva: `V13` no se escribe. La identidad se añadió al final de `V15` editada ([[0015-identidad-en-v15]]); `V16` ([versionado «solo cambios»](architecture/versionado-bloques-inmutables.md)) implementa la opción 6 de 0026 (**aceptada** el 21/12/2026) y se valida en PostgreSQL con datos heredados; lo demás se resuelve en el contrato, en las reglas o queda fuera del alcance.
 
 Los once puntos revisados, las cinco preguntas contestadas y el orden están en [`vault/Decisiones/0011-ajustes-al-modelo-de-marina.md`](../vault/Decisiones/0011-ajustes-al-modelo-de-marina.md).
 

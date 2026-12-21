@@ -51,11 +51,10 @@ Resto:
 
 ## En curso
 
-- [ ] 21/12: confirmar la **opción 6** de [[0026-que-guarda-cada-version]] (bloques inmutables compartidos y mapa `version_bloques`, `V16`) implementada en la rama `feat/versionado-bloques-inmutables` · @Rubén @Kevin @Alex · [`versionado-bloques-inmutables.md`](../docs/architecture/versionado-bloques-inmutables.md) · @ia-opencode-maga369
-
 ## Hecho
 
 - [x] **ETA de la cola en la safata** (21/12): el restante ya baja cada segundo también en la safata (se conserva `pagesAt` entre sondeos que recrean la lista) y se muestra siempre durante `ocr_procesando`, incluida la primera página; sin media de referencia se muestra `~` · `static/app.js` · [[2026-12-21-ia-opencode-ruben-monkey-cola-anonimizacion]] · @ia-opencode-ruben
+- [x] **Aceptada la 0026 (opción 6, versionado «solo cambios»)** (21/12, @Rubén, @Kevin y @Alex): `bloques_layout` inmutable del documento + mapa `version_bloques` por versión, `V16` ya mergeada (#183); la decisión pasa a Aceptada y el cifrado en reposo, la retención y la purga física quedan como trabajo futuro · [[0026-que-guarda-cada-version]] · [[2026-12-21-ia-opencode-ruben-monkey-cola-anonimizacion]] · @ia-opencode-maga369
 
 - [x] **Monkey de anonimización del 21/12: nombre en tabla/etiqueta** (21/12): la tanda `local/monkey-test-21122026` (solo anonimización, commit `8cf3a90`) completó los 18 documentos sin atascos ni falsos positivos (65/66 detectadas, 0 solapes), con 1 FN de `NOMBRE_PERSONA` (`María López García` en `sensible_02.pdf`) que dejó fuga en texto y PDF. `detectores.py` añade regla de nombre completo tras etiqueta de formulario; `anonymize.py` propaga los datos vistos tolerando mayúsculas, tildes y espacios del OCR en vez de coincidencia literal; `run.py` omite el informe de calidad vacío en modo solo anonimización e `informe.py` rotula «Sin avance del OCR». Tests nuevos en `test_detectores.py` y `test_anonymize_sin_bd.py` · `backend/app/services/detectores.py`, `anonymize.py`, `backend/tests/test_detectores.py`, `test_anonymize_sin_bd.py`, `scripts/monkey/run.py`, `informe.py` · [[2026-12-21-ia-opencode-ruben-monkey-cola-anonimizacion]] · @ia-opencode-ruben
 
