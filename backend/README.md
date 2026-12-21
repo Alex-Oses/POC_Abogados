@@ -5,7 +5,7 @@ Python 3.12+ y FastAPI. Estructura de la decisión [[0014-stack-backend-c-sharp-
 ## Arrancar
 
 ```powershell
-docker compose up -d db        # desde la raíz: PostgreSQL 16 con V1..V15 + views.sql (y la base icat_test)
+docker compose up -d db        # desde la raíz: PostgreSQL 16 con V1..V16 + views.sql (y la base icat_test)
 #   Si el 5432 ya está ocupado (pasa en el servidor):
 #   DB_PUERTO=5433 docker compose up -d db
 #   y DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/icat
@@ -83,7 +83,7 @@ curl -fsSLO https://raw.githubusercontent.com/Alex-Oses/POC_Abogados/feat/backen
 DOMINIO=icat-poc.westeurope.cloudapp.azure.com DATABASE_URL=postgresql://usuario:clave@host-de-marina:5432/icat bash instalar_servidor.sh
 ```
 
-- `DATABASE_URL` (opcional): la BD de Marina. Sin ella monta PostgreSQL 16 en Docker con V1..V15 + vistas. Antes de arrancar pasa `scripts/comprobar_bd.py` (tablas, columnas, versión y permisos).
+- `DATABASE_URL` (opcional): la BD de Marina. Sin ella monta PostgreSQL 16 en Docker con V1..V16 + vistas. Antes de arrancar pasa `scripts/comprobar_bd.py` (tablas, columnas, versión y permisos).
 - `DOMINIO` (recomendado): certificado real de Let's Encrypt. En Azure, la IP pública da un nombre gratis (Configuración > etiqueta DNS). Sin dominio usa un certificado propio y el navegador avisa.
 - Abrir 80 y 443 en el grupo de seguridad de red (NSG) de Azure.
 - Sin IA externa: OCR (Ollama, solo en 127.0.0.1), Presidio, spaCy y RapidOCR corren en el servidor. Las fuentes también se sirven desde él. Internet solo hace falta al instalar.
@@ -114,7 +114,7 @@ No están: SSO, `assign`, `sign-off` (A-15 en pausa), alta/edición de reglas y 
 .venv\Scripts\python -m pytest
 ```
 
-Las pruebas de base de datos se saltan salvo que exista `DATABASE_TEST_URL` apuntando a un PostgreSQL con `V1`..`V15`:
+Las pruebas de base de datos se saltan salvo que exista `DATABASE_TEST_URL` apuntando a un PostgreSQL con `V1`..`V16`:
 
 ```powershell
 $env:DATABASE_TEST_URL="postgresql://postgres:postgres@127.0.0.1:5432/icat_test"

@@ -111,11 +111,10 @@ def cerrar(conexion: Connection, revision_id, estado: str, comentario: str | Non
 
     documento_estado = "en_revision"
     if estado == "aprobado":
-        texto = conexion.execute("SELECT contenido_texto FROM versiones_documento WHERE id = %(id)s",
-                                 {"id": rev["version_id"]}).fetchone()["contenido_texto"]
+        # final_aprobado no copia texto ni bloques: las lecturas resuelven la versión revisada.
         nueva_version(conexion, rev["documento_id"], "final_aprobado", usuario["usuario_id"],
-                      texto=texto, meta={"version_revisada_id": str(rev["version_id"]),
-                                         "revision_id": str(revision_id)})
+                      meta={"version_revisada_id": str(rev["version_id"]),
+                            "revision_id": str(revision_id)})
         documento_estado = "aprobado"  # A-15 en pausa: requiere_visto_bueno siempre false
     elif estado == "rechazado_con_cambios":
         documento_estado = "rechazado"

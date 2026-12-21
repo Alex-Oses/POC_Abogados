@@ -30,7 +30,7 @@ El resto de la guía es la instalación sin Docker (`instalar_servidor.sh`). La 
 
 - Una máquina virtual con **Ubuntu 24.04**. Para el OCR real recomendamos 4 vCPU, 16 GB de RAM y 64 GB de disco. En el PC de Alex, con gráfica, el OCR tarda unos 5 segundos por página. En un servidor sin gráfica irá más lento: mídelo con los documentos de prueba (paso 7) antes de cargar trabajo de verdad.
 - Acceso por SSH a esa máquina con un usuario que pueda usar `sudo`.
-- Los datos de conexión a la base de datos de Marina, si se va a usar la suya: servidor, puerto, base, usuario y contraseña. Si no, la instalación monta una base de datos propia con el mismo modelo (V1 a V15).
+- Los datos de conexión a la base de datos de Marina, si se va a usar la suya: servidor, puerto, base, usuario y contraseña. Si no, la instalación monta una base de datos propia con el mismo modelo (V1 a V16).
 - Opcional pero recomendable: un nombre de dominio para el servidor (ver paso 2).
 
 ## 2. Preparar la máquina en Azure

@@ -6,7 +6,7 @@
 | **Estado** | Propuesta para revisión del equipo (30/11/2026) |
 | **Para la entrega** | Demo del 02/12/2026 (ver `vault/Equipo.md`) |
 | **Autor** | @ia-opencode-kevin |
-| **Fuente de verdad** | [Contrato REST](api/endpoints.md), [reglas de negocio](reglas/reglas-de-negocio.md) y esquema `V1`–`V15` de [`docs/architecture/`](architecture/README.md). Si este documento discrepa, mandan ellos |
+| **Fuente de verdad** | [Contrato REST](api/endpoints.md), [reglas de negocio](reglas/reglas-de-negocio.md) y esquema `V1`–`V16` de [`docs/architecture/`](architecture/README.md). Si este documento discrepa, mandan ellos |
 
 > La herramienta **ayuda a leer, no decide**. Ninguna transcripción, anonimización ni comprobación de
 > justicia gratuita sustituye a la persona que revisa. Los datos de todas las pruebas son ficticios.
@@ -500,7 +500,7 @@ proveedor, credenciales, límites y qué se registra (destinatario, asunto, hash
 | RF-14 | `reports/summary` | Propuesta | Informes | Manual |
 | RF-15 | `justicia-gratuita/send` | B2 | — | Pendiente |
 
-Las pruebas marcadas `bd` necesitan `DATABASE_TEST_URL` con `V1`–`V15` aplicadas; el resto corre sin
+Las pruebas marcadas `bd` necesitan `DATABASE_TEST_URL` con `V1`–`V16` aplicadas; el resto corre sin
 base de datos.
 
 ## 7. Guion de comprobación de la demo

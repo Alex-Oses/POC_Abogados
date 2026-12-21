@@ -97,19 +97,32 @@ VALUES (%(version_id)s, %(bloque_id)s, %(categoria_id)s, %(inicio)s, %(fin)s, %(
 RETURNING id;
 
 -- name: anotaciones_listar
+-- La página vive en el mapa de la versión (version_bloques), no en el bloque inmutable.
+-- Si no se indica versión, se usa la vigente; final_aprobado resuelve su revisada.
+WITH objetivo AS (
+    SELECT COALESCE(NULLIF(
+               CASE WHEN v.tipo_version = 'final_aprobado'
+                    THEN v.metadatos_proceso ->> 'version_revisada_id' END, '')::uuid,
+           v.id) AS version_id
+      FROM versiones_documento v
+     WHERE v.documento_id = %(documento_id)s
+       AND (v.id = %(version_id)s::uuid
+            OR (%(version_id)s::uuid IS NULL AND v.es_actual))
+     LIMIT 1
+)
 SELECT a.id, a.version_id, a.bloque_id, a.categoria_id, c.codigo AS categoria, a.inicio_offset,
-       a.fin_offset, a.texto_original, b.pagina_numero, a.accion_aplicada, a.texto_sustitucion,
+       a.fin_offset, a.texto_original, vb.pagina_numero, a.accion_aplicada, a.texto_sustitucion,
        a.confianza_deteccion, a.motor_deteccion, a.decision_revisor, a.observaciones_revisor
   FROM anotaciones_entidad a
   JOIN versiones_documento v ON v.id = a.version_id
   JOIN categorias_sensibles c ON c.id = a.categoria_id
-  LEFT JOIN bloques_layout b ON b.id = a.bloque_id
+  LEFT JOIN version_bloques vb
+    ON vb.version_id = a.version_id AND vb.bloque_id = a.bloque_id
  WHERE v.documento_id = %(documento_id)s
-   AND a.version_id = COALESCE(%(version_id)s::uuid,
-        (SELECT id FROM versiones_documento WHERE documento_id = %(documento_id)s AND es_actual))
+   AND a.version_id = (SELECT version_id FROM objetivo)
    AND (%(categoria_id)s::uuid IS NULL OR a.categoria_id = %(categoria_id)s)
    AND (NOT %(pendientes)s OR a.decision_revisor IS NULL)
- ORDER BY b.pagina_numero, a.inicio_offset;
+ ORDER BY vb.pagina_numero, a.inicio_offset;
 
 -- name: anotacion_por_id
 SELECT a.id, a.version_id, a.accion_aplicada, a.decision_revisor, v.documento_id

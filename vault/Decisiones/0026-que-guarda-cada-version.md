@@ -31,10 +31,11 @@ Al revisar la respuesta que se preparó para el ICAT (16/12) se señaló que **g
 3. **El texto sale de la BD**: `bloques_layout` guarda geometría y una referencia; el contenido de cada versión vive en un fichero por página o por versión (comprimido, y cifrado si se decide), en el mismo almacén que el original. La BD deja de crecer con el texto; cambia el export, el visor y las anotaciones.
 4. **Híbrido**: la versión en curso (la que tiene la revisión abierta) se queda en la BD como hoy; al cerrar se congela el texto en un fichero y las filas se sustituyen por la referencia. No toca el camino caliente; añade un paso de congelado y dos formas de leer el mismo dato.
 5. **Solo se guarda lo que no se puede recalcular**: los hitos pasan a ser metadatos + hashes y el texto se recompone desde el original (OCR y anonimización son reproducibles). Es lo más barato en disco y lo más caro en garantías: un cambio de modelo de OCR o de reglas devuelve otro texto, y A-18 deja de ser verificable.
+6. **Bloques inmutables compartidos + mapa `version_bloques`** *(implementada en el PR del 21/12/2026; pendiente de confirmar)*: `bloques_layout` es del **documento** (sin `version_id`, `pagina_numero` ni `orden_lectura`) y su contenido es inmutable: si un bloque cambia (editar o releer una página) se crea un bloque nuevo con UUID nuevo y solo se reapunta la fila del mapa de esa versión (copy-on-write). `version_bloques(version_id, documento_id, bloque_id, pagina_numero, orden_lectura)` es el mapa versión→bloques; anonimizar y reabrir copian solo el mapa (mismos `bloque_id`). `versiones_documento` pierde `contenido_texto` y `contenido_html` (el texto se deriva de los bloques) y `final_aprobado` guarda solo `version_revisada_id` en `metadatos_proceso` y resuelve los bloques de la revisada. Las anotaciones mantienen sus offsets dentro de `bloques_layout.contenido` y su FK `(bloque_id, version_id)` apunta a `version_bloques` con `ON UPDATE CASCADE`. Detalle y comparativa en [`docs/architecture/versionado-bloques-inmutables.md`](../../docs/architecture/versionado-bloques-inmutables.md); migración `V16__versionado_bloques_inmutables.sql`.
 
 ## Decisión
 
-**Pendiente.** Nadie la ha aceptado todavía. Antes de elegir hace falta responder:
+**Pendiente.** Nadie la ha aceptado todavía. La **opción 6 se ha implementado** en el PR del 21/12/2026 (`feat/versionado-bloques-inmutables`, `@ia-opencode-maga369`) sin cambiar este estado: sigue en Propuesta hasta que @Rubén, @Kevin y @Alex la confirmen expresamente. Antes de elegir hace falta responder:
 
 1. ¿Cuánto texto retenido hace falta de verdad? ¿Se revisó alguna vez una versión distinta de la que tiene la revisión abierta?
 2. ¿La purga del borrado lógico entra en el piloto o se queda fuera? Cambia el peso de la opción 1.
@@ -42,5 +43,6 @@ Al revisar la respuesta que se preparó para el ICAT (16/12) se señaló que **g
 
 ## Consecuencias
 
-- Mientras no se decida, se sigue guardando como hoy (`V4`, `V14`, `V15` y el backend no cambian) y el coste está acotado a la demo.
+- La implementación de la opción 6 (`V16`, PR del 21/12/2026) ya está hecha y probada en PostgreSQL: reduce la duplicación a un bloque por documento y un mapa por versión, pero **no decide** el cifrado en reposo, la retención ni la purga física de bloques huérfanos; si @Rubén, @Kevin y @Alex eligen otra opción, se revierte la rama antes de mergear.
+- Mientras no se decida, la opción 6 es la candidata implementada y el esquema de `main` no cambia hasta mergear; el coste mientras tanto sigue acotado a la demo.
 - Decidir esto **después** de cargar documentos reales significa migrar texto y reescribir el export, el visor y las anotaciones; decidirlo antes, solo cambia el esquema.

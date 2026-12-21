@@ -155,14 +155,15 @@ def test_editar_formato_no_pone_el_semaforo_en_verde(cliente):
     _esperar(cliente, doc_id, lambda p: p["estado"] == "ocr_completado")
     with psycopg.connect(settings.database_url) as c:
         c.execute("UPDATE bloques_layout b SET calidad_semaforo = 'amarillo' "
-                  "FROM versiones_documento v WHERE v.id = b.version_id "
-                  "AND v.documento_id = %s AND v.es_actual", (doc_id,))
+                  "FROM version_bloques vb JOIN versiones_documento v ON v.id = vb.version_id "
+                  "WHERE vb.bloque_id = b.id AND v.documento_id = %s AND v.es_actual", (doc_id,))
 
     def semaforo():
         with psycopg.connect(settings.database_url) as c:
             return c.execute("SELECT b.calidad_semaforo FROM bloques_layout b "
-                             "JOIN versiones_documento v ON v.id = b.version_id "
-                             "WHERE v.documento_id = %s AND v.es_actual AND b.pagina_numero = 1",
+                             "JOIN version_bloques vb ON vb.bloque_id = b.id "
+                             "JOIN versiones_documento v ON v.id = vb.version_id "
+                             "WHERE v.documento_id = %s AND v.es_actual AND vb.pagina_numero = 1",
                              (doc_id,)).fetchone()[0]
 
     assert cliente.patch(f"/api/v1/documents/{doc_id}/pages/1",

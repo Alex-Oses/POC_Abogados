@@ -1,6 +1,6 @@
 -- triggers.sql
 -- Triggers automáticos: updated_at, hash_anterior encadenado, validaciones
--- Ejecutar DESPUÉS de las migraciones V1–V15 y de views.sql (orden del README de arquitectura)
+-- Ejecutar DESPUÉS de las migraciones V1–V16 y de views.sql (orden del README de arquitectura)
 
 -- ============================================================
 -- Extensión requerida para hash

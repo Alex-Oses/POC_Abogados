@@ -15,12 +15,16 @@ from pathlib import Path
 import psycopg
 
 TABLAS = ["usuarios", "usuarios_roles", "sesiones_usuario", "documentos", "versiones_documento",
-          "bloques_layout", "paginas_documento", "anotaciones_entidad", "categorias_sensibles",
-          "reglas_anonimizacion", "regla_categorias", "revisiones", "auditoria", "configuracion_sistema"]
-# Columnas que el backend usa y que llegaron en V14/V15: si faltan, el esquema es anterior.
+          "bloques_layout", "version_bloques", "paginas_documento", "anotaciones_entidad",
+          "categorias_sensibles", "reglas_anonimizacion", "regla_categorias", "revisiones",
+          "auditoria", "configuracion_sistema"]
+# Columnas que el backend usa y que llegaron en V14/V15/V16: si faltan, el esquema es anterior.
 COLUMNAS = {"usuarios": ["nombre", "apellidos", "estado", "password_hash"],
             "documentos": ["metadatos_extras", "clave_cifrado", "num_paginas", "exportado_en"],
             "versiones_documento": ["es_actual", "metadatos_proceso", "ruta_pdf"],
+            "bloques_layout": ["documento_id", "contenido", "calidad_semaforo"],
+            "version_bloques": ["version_id", "documento_id", "bloque_id", "pagina_numero",
+                                "orden_lectura"],
             "paginas_documento": ["numero", "estado"]}
 
 

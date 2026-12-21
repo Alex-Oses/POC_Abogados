@@ -104,7 +104,7 @@ def test_alta_manual_respeta_la_sustitucion_escrita(monkeypatch):
     _auditoria(monkeypatch)
     bloque, version, categoria = uuid4(), uuid4(), uuid4()
     conexion = _Conexion({
-        "FROM bloques_layout": [_Fila(id=bloque, pagina_numero=1, contenido="El CP 08001 consta")],
+        "FROM version_bloques vb": [_Fila(id=bloque, pagina_numero=1, contenido="El CP 08001 consta")],
         "SELECT codigo FROM categorias_sensibles": [_Fila(codigo="CP")],
         SQL["revision_en_proceso_version"]: [_Fila(id=uuid4())],
         SQL["anotacion_insertar"]: [_Fila(id=uuid4())],

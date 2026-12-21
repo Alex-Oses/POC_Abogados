@@ -2,13 +2,13 @@
 
 > **Estado:** segunda opción **documentada**, no el despliegue principal. [[0002-postgresql]] sigue **Aceptada**: PostgreSQL 14+ con Flyway es el objetivo y el backend Python (`psycopg` 3, SQL directo) **no cambia**. Esta carpeta es un esquema equivalente y ejecutable para MariaDB, recogido en la decisión [[0018-mariadb-segunda-opcion]] (Propuesta). Para desplegarlo como motor único haría falta una decisión nueva y reescribir el driver del backend.
 
-Fuente del modelo: [`vault/Proyecto/Modelo de datos.md`](../../../vault/Proyecto/Modelo%20de%20datos.md) (**v0.3**, 14 tablas y 19 relaciones), la misma que la versión PostgreSQL. Esquema principal: [../README.md](../README.md). No se escriben `V13` ni `V16`, igual que en PostgreSQL.
+Fuente del modelo: [`vault/Proyecto/Modelo de datos.md`](../../../vault/Proyecto/Modelo%20de%20datos.md) (**v0.3**, 14 tablas y 19 relaciones), la misma que la versión PostgreSQL. Esquema principal: [../README.md](../README.md). No se escribe `V13`. La `V16` (versionado «solo cambios», [[0026-que-guarda-cada-version]]) mantiene la paridad con PostgreSQL: `bloques_layout` es inmutable y compartido por documento, `version_bloques` es el mapa por versión y `versiones_documento` ya no guarda `contenido_texto` ni `contenido_html`.
 
 ## Objetivo y versión
 
 - **MariaDB 11.4 LTS o superior** (InnoDB, `utf8mb4`). Funciones usadas: CTE/ventana (10.2+), `CHECK` (10.2.1+), columnas generadas (10.2+), `JSON_MERGE_PATCH` (10.3+), `RENAME COLUMN` (10.5+), índices `DESC` reales (10.8+), `CREATE OR REPLACE VIEW`.
 - Sin extensiones de servidor: no hay `pgcrypto`, `uuid-ossp` ni `pg_partman`.
-- 14 migraciones `V1`–`V15` (sin `V13`), más `views.sql`, `triggers.sql` y `partitioning.sql`.
+- 15 migraciones `V1`–`V16` (sin `V13`), más `views.sql`, `triggers.sql` y `partitioning.sql`.
 
 ## Árbol
 
@@ -29,7 +29,8 @@ docs/architecture/mariadb/
 │   ├── V11__seed_categorias_sensibles.sql
 │   ├── V12__seed_configuracion_inicial.sql
 │   ├── V14__create_bloques_layout.sql
-│   └── V15__flujo_revision_y_export.sql
+│   ├── V15__flujo_revision_y_export.sql
+│   └── V16__versionado_bloques_inmutables.sql
 ├── views.sql
 ├── triggers.sql
 └── partitioning.sql
@@ -51,7 +52,7 @@ mariadb -u usuario -p icat_anon < docs/architecture/mariadb/triggers.sql
 mariadb -u usuario -p icat_anon < docs/architecture/mariadb/partitioning.sql
 ```
 
-Si no hay Flyway, aplicar los 14 `V*.sql` en orden numérico con el cliente `mariadb`. Los scripts usan `DELIMITER //`, así que **no se pueden ejecutar desde un driver que envíe una sentencia a la vez** sin antes dividir por delimitador.
+Si no hay Flyway, aplicar los 15 `V*.sql` en orden numérico con el cliente `mariadb`. Los scripts usan `DELIMITER //`, así que **no se pueden ejecutar desde un driver que envíe una sentencia a la vez** sin antes dividir por delimitador.
 
 ## Matriz de tipos
 
@@ -112,12 +113,15 @@ Si no hay Flyway, aplicar los 14 `V*.sql` en orden numérico con el cliente `mar
 7. **E-53/E-51 se heredan.** Las columnas que la v0.3 pide y el SQL no trae (`intentos_fallidos`, `bloqueado_hasta`, `ultimo_acceso`, `password_cambiado_en`, `otorgado_en`, `otorgado_por`) están ausentes también aquí: [[0012-identidad-y-roles]] las rechaza y hace falta decisión nueva. Los `bbox_*` legacy siguen esperando a @Marina (E-51).
 8. **`DROP CHECK` no existe.** Las cuatro sentencias de `V15` que soltaban un `CHECK` con la sintaxis de MySQL 8 se cambiaron a `DROP CONSTRAINT` (E-60).
 9. **`SHA2` recibe bits, no caracteres.** `SHA2(x, 64)` aborta con «Incorrect parameters»; el segundo argumento correcto es `256` y el resultado sigue siendo un hex de 64 caracteres (E-61). Sin ese arreglo, **cualquier** `INSERT` en `documentos` falla porque el trigger de auditoría no puede calcular el hash.
+10. **Búsqueda de texto completo (`V16`).** PostgreSQL usa un índice GIN sobre `to_tsvector('spanish', contenido)`; MariaDB no tiene GIN ni stemming español nativo, así que `V16` crea un `FULLTEXT INDEX` sobre `bloques_layout.contenido` (consulta con `MATCH ... AGAINST`). Las consultas `.sql` del backend están escritas para PostgreSQL: esta segunda opción no las ejecuta. El texto derivado de una versión usa `GROUP_CONCAT`, limitado por `group_concat_max_len` (1024 bytes por defecto en la sesión; subirlo si hay documentos largos).
+11. **`sp_insert_version_documento()` cambia de firma en `V16`.** Ya no recibe `p_contenido_texto` ni `p_contenido_html` (esas columnas desaparecen de `versiones_documento`); el texto de la versión se deriva de `version_bloques`. `triggers.sql` ya trae la firma nueva.
+12. **V16 pendiente de ejecutar en MariaDB.** La validación del 27/11 cubrió `V1`–`V15`; `V16`, `views.sql` y `triggers.sql` de este PR están revisados por lectura y pendientes de validar sobre MariaDB 11.4 cuando se retome esa segunda opción.
 
 ## Comprobación mínima
 
 ```sql
 SELECT COUNT(*) FROM information_schema.tables
- WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE';  -- 14
+ WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE';  -- 15 (14 del modelo + version_bloques)
 
 SELECT COUNT(*) FROM information_schema.key_column_usage
  WHERE table_schema = DATABASE() AND constraint_name LIKE 'fk_%'; -- relaciones

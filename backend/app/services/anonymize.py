@@ -139,7 +139,7 @@ def anonimizar(conexion: Connection, doc: dict, regla_id, modo: str, usuario: di
             raise AppError("REGLA_NO_ENCONTRADA", "La regla no existe", 404)
         categorias = conexion.execute(SQL["categorias_de_regla"], {"regla_id": regla_id}).fetchall()
     else:
-        # Sin reglas sembradas en V1..V15: se usan todas las categorías activas.
+        # Sin reglas sembradas en V1..V16: se usan todas las categorías activas.
         categorias = conexion.execute(SQL["categorias_listar"], {"activa": True}).fetchall()
     por_codigo = {c["codigo"]: c for c in categorias}
 
@@ -148,7 +148,6 @@ def anonimizar(conexion: Connection, doc: dict, regla_id, modo: str, usuario: di
                             meta={"modo": modo, "version_origen": str(origen["id"])})
     bloques = conexion.execute(SQL["bloques_copiar"],
                                {"origen": origen["id"], "destino": version["id"]}).fetchall()
-    conexion.execute(SQL["version_texto_recalcular"], {"id": version["id"]})
     if not any(b["contenido"].strip() for b in bloques):
         raise AppError("SIN_TEXTO", "No hay texto que anonimizar", 422)
 
@@ -240,9 +239,9 @@ def crear_manual(conexion: Connection, doc: dict, datos: dict, usuario: dict, re
     if doc["v_tipo"] != "anonimizado_ia":
         raise AppError("ESTADO_INVALIDO", "El documento no está anonimizado", 409)
     _revision_abierta(conexion, doc["v_id"])
-    bloque = conexion.execute(
-        "SELECT id, pagina_numero, contenido FROM bloques_layout WHERE id = %(id)s AND version_id = %(v)s",
-        {"id": datos["bloque_id"], "v": doc["v_id"]}).fetchone()
+    # La página va en el mapa de la versión; el bloque debe estar enlazado a ella.
+    bloque = conexion.execute(SQL["bloque_de_version"],
+                              {"id": datos["bloque_id"], "version_id": doc["v_id"]}).fetchone()
     if not bloque:
         raise AppError("BLOQUE_NO_ENCONTRADO", "El bloque no es de la versión vigente", 404)
     if not 0 <= datos["inicio_offset"] < datos["fin_offset"] <= len(bloque["contenido"]):

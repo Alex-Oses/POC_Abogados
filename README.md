@@ -17,7 +17,7 @@ Prueba de concepto para el **Il·lustre Col·legi de l'Advocacia de Tarragona (I
 | Especificación funcional | Propuesta (30/11/2026) | [docs/especificacion-funcional.md](docs/especificacion-funcional.md) |
 | Contrato de la API (v1) | Propuesta, 40 rutas | [docs/api](docs/api/endpoints.md) · [índice](vault/Proyecto/API.md) |
 | Reglas de negocio (U-01 a U-21, A-01 a A-24) | Propuestas y cerradas; el estado de cada una, en su fila | [docs/reglas/reglas-de-negocio.md](docs/reglas/reglas-de-negocio.md) |
-| Modelo de datos (PostgreSQL) | Cerrado (V1–V15) | [docs/architecture](docs/architecture/README.md) |
+| Modelo de datos (PostgreSQL) | Cerrado (V1–V16; V16: [versionado «solo cambios»](docs/architecture/versionado-bloques-inmutables.md), 0026 pendiente de confirmar) | [docs/architecture](docs/architecture/README.md) |
 | Anonimización local (Presidio) | Investigada y medida | [documentación y rendimiento](docs/presidio.md) |
 | Maqueta navegable del flujo completo | Hecha | [maqueta/index.html](maqueta/index.html) · [documentación](docs/maqueta.md) |
 | Código de la aplicación | Backend FastAPI y frontend servido por él; en Docker | [backend/README.md](backend/README.md) · [arranque](docs/ARRANQUE_DOCKER.md) · [especificación](docs/especificacion-funcional.md) |
@@ -70,7 +70,7 @@ templates/ static/   Frontend que sirve el backend: HTML, app.js, i18n y estilos
 scripts/             Arranque en Docker, instalación en servidor, pruebas y copias de seguridad
 docker-compose.yml   BD + app para desarrollo local
 docker-compose.servidor.yml  Servidor completo: secretos, BD, app, Caddy con HTTPS y aviso
-docs/architecture/   Modelo de datos: migraciones Flyway V1–V15, vistas, triggers y RGPD (ER vigente en vault/Proyecto/Modelo de datos.md)
+docs/architecture/   Modelo de datos: migraciones Flyway V1–V16, vistas, triggers y RGPD (ER vigente en vault/Proyecto/Modelo de datos.md)
 docs/api/            Contrato REST completo (rutas, payloads y códigos)
 docs/reglas/         Reglas de negocio: usuarios y flujo de aprobación
 docs/export/         Generación del PDF final
@@ -99,7 +99,7 @@ Si prefieres las piezas por separado:
 
 ```bash
 docker compose up -d --build      # PostgreSQL + API en 127.0.0.1:8000
-docker compose logs -f app        # primer arranque: aplica V1–V15 y siembra el admin
+docker compose logs -f app        # primer arranque: aplica V1–V16 y siembra el admin
 ```
 
 Si el 5432 o el 8000 ya están ocupados, se cambian con `DB_PUERTO` y `APP_PUERTO` en el `.env` de la

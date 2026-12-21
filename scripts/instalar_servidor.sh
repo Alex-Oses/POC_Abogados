@@ -98,7 +98,7 @@ cd "$APP"
 if [ -n "$BD_EXTERNA" ]; then
   echo "   BD externa (Marina): no se usa Docker"
 else
-  echo "   PostgreSQL 16 en Docker con el modelo de Marina (V1..V15 + vistas), solo en 127.0.0.1"
+  echo "   PostgreSQL 16 en Docker con el modelo de Marina (V1..V16 + vistas), solo en 127.0.0.1"
   sudo docker compose up -d db   # restart: unless-stopped la levanta sola tras reiniciar
   until sudo docker compose exec -T db pg_isready -U postgres >/dev/null 2>&1; do sleep 1; done
   sleep 3   # init.sh aplica las migraciones la primera vez
@@ -189,7 +189,7 @@ git -C "$APP" pull --ff-only
 git -C "$APP" log --oneline -1
 "$APP/backend/.venv/bin/pip" install -q -e "$APP/backend"
 sudo systemctl restart icat-app
-echo "Actualizada. Ojo: migraciones nuevas V16+ no se aplican solas a una base ya creada."
+echo "Actualizada. Ojo: las migraciones nuevas posteriores a V16 no se aplican solas a una base ya creada."
 EOF
 cat > "$BASE/logs.sh" <<EOF
 #!/usr/bin/env bash

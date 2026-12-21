@@ -1,6 +1,6 @@
 # Consideraciones RGPD / LOPD en el Modelo de Datos
 
-> Modelo de referencia: la v0.3 del 24/11/2026 (14 tablas), que la edición actual de `V15` ya cubre en tablas. Las diferencias de columnas están en el [README](README.md) y en el [diccionario](data-dictionary.md) (E-53).
+> Modelo de referencia: la v0.3 del 24/11/2026 (14 tablas), que `V15` cubre en tablas y `V16` amplía con `version_bloques` (mapa versión→bloques del versionado «solo cambios»; ver [versionado-bloques-inmutables.md](versionado-bloques-inmutables.md)). Las diferencias de columnas están en el [README](README.md) y en el [diccionario](data-dictionary.md) (E-53).
 
 ## 1. Minimización de Datos (Art. 5.1.c RGPD)
 - **No se almacenan** datos sensibles en `documentos.metadatos_extras` ni `versiones_documento.metadatos_proceso`.
@@ -8,13 +8,13 @@
 - `sesiones_usuario.token_hash` guarda el SHA-256 del token opaco, nunca el token.
 - `regla_categorias.configuracion` guarda acción, umbral y excepciones, no datos de las personas.
 - `auditoria.detalle` registra **acciones**, no contenido sensible (`hash_anterior` garantiza integridad sin replicar datos).
-- **Abierto (0026)**: el texto sí está en claro en la BD, una copia por hito (`versiones_documento.contenido_texto` y `contenido_html`, más todas las filas de `bloques_layout` de la versión anterior). No es una fuga, es minimización y peso a largo plazo: [0026](../../vault/Decisiones/0026-que-guarda-cada-version.md) recoge las salidas y **no hay decisión**; el esquema no cambia mientras siga en propuesta.
+- **Versionado «solo cambios» (`V16`, 0026 opción 6)**: el texto ya no se copia por hito. `bloques_layout` es inmutable y del documento; cada versión guarda solo su mapa `version_bloques` (página y orden de lectura) y `final_aprobado` enlaza la versión revisada. Aun así el texto **sigue en claro en la BD** (una vez por bloque y documento, no una vez por versión): no es una fuga, es minimización y peso a largo plazo. Siguen abiertas en [0026](../../vault/Decisiones/0026-que-guarda-cada-version.md) el cifrado en reposo, la retención y la purga física; la estructura de bloques inmutables es compatible con externalizar o cifrar después.
 
 ## 2. Derecho al Olvido / Supresión (Art. 17 RGPD)
 | Tabla | Estrategia |
 |-------|------------|
 | `documentos` | Borrado lógico (`eliminado_en`); el borrado físico del archivo y su plazo quedan por decidir (U-08, E-44) |
-| `paginas_documento`, `bloques_layout`, `versiones_documento` | Se borran con el documento o la versión |
+| `paginas_documento`, `bloques_layout`, `version_bloques`, `versiones_documento` | Se borran con el documento o la versión (bloques y mapa por FK en cascada desde `documentos`; `final_aprobado` no tiene mapa propio) |
 | `anotaciones_entidad` | Contiene el dato sensible → **borrado obligatorio** cuando se decida la retención (E-44); mientras tanto se conserva con la versión (A-18) |
 | `revisiones` | Se borra con la versión; el histórico de quién revisó queda en `auditoria` |
 | `usuarios_roles` | Se borra con la cuenta; el alta del rol queda en `auditoria` |
@@ -72,6 +72,6 @@ El modelo facilita la EIPD al tener **trazabilidad granular por entidad** (`anot
 - [ ] Backup cifrado + test de restauración trimestral.
 - [ ] Procedimiento supresión de `anotaciones_entidad` < 30 días tras la exportación final.
 - [ ] Revocar `sesiones_usuario` al cambiar roles, bloquear o dar de baja la cuenta.
-- [ ] Verificar que `bloque_id` pertenece a la `version_id` de la anotación (FK compuesta).
+- [ ] Verificar que `(bloque_id, version_id)` pertenece a `version_bloques` (FK compuesta con `ON UPDATE CASCADE` al reapuntar el mapa en copy-on-write).
 - [ ] DPIA documentada y firmada por DPO antes de puesta en producción.
 - [ ] Contrato encargado tratamiento (Art. 28) si storage/OCR/IA son proveedores cloud.

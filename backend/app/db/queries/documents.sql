@@ -128,8 +128,9 @@ SELECT d.id, d.nombre_original, d.mime_type, d.num_paginas, d.estado, d.creado_e
  WHERE d.id = %(id)s AND d.estado <> 'eliminado';
 
 -- name: docs_listar
--- Bandeja y archivo. `q` busca en el texto de la versión vigente (texto completo, español)
--- y en el nombre. `solo_de` limita al creador (el transcriptor ve solo lo suyo).
+-- Bandeja y archivo. `q` busca en los bloques de la versión vigente (texto completo,
+-- español) y en el nombre. `solo_de` limita al creador (el transcriptor ve solo lo suyo).
+-- Si la vigente es `final_aprobado`, el texto se resuelve en `version_revisada_id`.
 SELECT d.id, d.nombre_original, d.estado, d.num_paginas, d.creado_en, d.actualizado_en,
        d.exportado_en,
        COALESCE(d.metadatos_extras ->> 'subido_por', concat_ws(' ', u.nombre, u.apellidos)) AS subido_por,
@@ -146,12 +147,24 @@ SELECT d.id, d.nombre_original, d.estado, d.num_paginas, d.creado_en, d.actualiz
                      AND NOT c.metadatos_extras -> 'ocr' ? 'error'
                      AND (c.creado_en, c.id) <= (d.creado_en, d.id))
        END AS queue_position,
-       -- shortcut: sin fragmento en exportados porque contenido_texto no está anonimizado;
-       -- cuando se guarde el texto sustituido, sacar el fragmento de ahí.
+       -- shortcut: sin fragmento en exportados porque el texto de los bloques no está
+       -- anonimizado; cuando se guarde el texto sustituido, sacar el fragmento de ahí.
        CASE WHEN %(q)s::text IS NULL OR d.estado = 'exportado' THEN NULL
-            ELSE ts_headline('spanish', coalesce(v.contenido_texto, ''),
-                             plainto_tsquery('spanish', %(q)s),
-                             'MaxWords=25, MinWords=8, MaxFragments=2')
+            ELSE (
+                SELECT ts_headline('spanish', bl.contenido,
+                                   plainto_tsquery('spanish', %(q)s),
+                                   'MaxWords=25, MinWords=8, MaxFragments=2')
+                  FROM version_bloques vb
+                  JOIN bloques_layout bl
+                    ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+                 WHERE vb.version_id = COALESCE(NULLIF(
+                           CASE WHEN v.tipo_version = 'final_aprobado'
+                                THEN v.metadatos_proceso ->> 'version_revisada_id' END, '')::uuid,
+                           v.id)
+                   AND to_tsvector('spanish', bl.contenido) @@ plainto_tsquery('spanish', %(q)s)
+                 ORDER BY vb.pagina_numero, vb.orden_lectura
+                 LIMIT 1
+            )
        END AS fragmento,
        COUNT(*) OVER () AS total
   FROM documentos d
@@ -161,8 +174,17 @@ SELECT d.id, d.nombre_original, d.estado, d.num_paginas, d.creado_en, d.actualiz
    AND (%(estado)s::text IS NULL OR d.estado = %(estado)s)
    AND (%(solo_de)s::uuid IS NULL OR d.creado_por = %(solo_de)s)
    AND (%(q)s::text IS NULL
-        OR to_tsvector('spanish', coalesce(v.contenido_texto, ''))
-           @@ plainto_tsquery('spanish', %(q)s)
+        OR EXISTS (
+            SELECT 1
+              FROM version_bloques vb
+              JOIN bloques_layout bl
+                ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+             WHERE vb.version_id = COALESCE(NULLIF(
+                       CASE WHEN v.tipo_version = 'final_aprobado'
+                            THEN v.metadatos_proceso ->> 'version_revisada_id' END, '')::uuid,
+                       v.id)
+               AND to_tsvector('spanish', bl.contenido) @@ plainto_tsquery('spanish', %(q)s)
+        )
         OR d.nombre_original ILIKE '%%' || %(q)s || '%%')
  ORDER BY d.creado_en DESC
  LIMIT %(limit)s OFFSET %(offset)s;
@@ -173,11 +195,11 @@ UPDATE versiones_documento SET es_actual = false
  WHERE documento_id = %(documento_id)s AND es_actual;
 
 -- name: version_insertar
-INSERT INTO versiones_documento (documento_id, numero_version, tipo_version, contenido_texto,
+INSERT INTO versiones_documento (documento_id, numero_version, tipo_version,
                                  motor_ocr, modelo_ia, confianza_layout_promedio,
                                  metadatos_proceso, creado_por, pipeline_version, regla_id,
                                  es_actual)
-SELECT %(documento_id)s, COALESCE(MAX(numero_version), 0) + 1, %(tipo)s, %(texto)s,
+SELECT %(documento_id)s, COALESCE(MAX(numero_version), 0) + 1, %(tipo)s,
        %(motor_ocr)s, %(modelo_ia)s, %(confianza)s, %(meta)s::jsonb, %(creado_por)s,
        %(pipeline)s, %(regla_id)s, true
   FROM versiones_documento WHERE documento_id = %(documento_id)s
@@ -188,57 +210,109 @@ UPDATE versiones_documento
    SET metadatos_proceso = jsonb_set(metadatos_proceso, %(ruta)s::text[], %(valor)s::jsonb, true)
  WHERE id = %(id)s;
 
--- name: version_texto_recalcular
-UPDATE versiones_documento
-   SET contenido_texto = (SELECT string_agg(contenido, E'\n\n' ORDER BY pagina_numero, orden_lectura)
-                            FROM bloques_layout WHERE version_id = %(id)s)
- WHERE id = %(id)s;
-
 -- name: versiones_listar
 SELECT numero_version, tipo_version, motor_ocr, confianza_layout_promedio, creado_en, es_actual
   FROM versiones_documento WHERE documento_id = %(documento_id)s ORDER BY numero_version;
 
 -- name: version_por_numero
-SELECT id, documento_id, numero_version, tipo_version, contenido_texto, contenido_html,
-       ruta_pdf, motor_ocr, modelo_ia, confianza_layout_promedio, metadatos_proceso,
-       pipeline_version, regla_id, es_actual, creado_en
-  FROM versiones_documento
- WHERE documento_id = %(documento_id)s AND numero_version = %(numero)s;
+-- El texto se deriva de los bloques de la versión; final_aprobado resuelve la revisada.
+SELECT v.id, v.documento_id, v.numero_version, v.tipo_version,
+       (SELECT string_agg(bl.contenido, E'\n\n' ORDER BY vb.pagina_numero, vb.orden_lectura)
+          FROM version_bloques vb
+          JOIN bloques_layout bl
+            ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+         WHERE vb.version_id = COALESCE(NULLIF(
+                   CASE WHEN v.tipo_version = 'final_aprobado'
+                        THEN v.metadatos_proceso ->> 'version_revisada_id' END, '')::uuid,
+                   v.id)) AS contenido_texto,
+       NULL::text AS contenido_html,
+       v.ruta_pdf, v.motor_ocr, v.modelo_ia, v.confianza_layout_promedio, v.metadatos_proceso,
+       v.pipeline_version, v.regla_id, v.es_actual, v.creado_en
+  FROM versiones_documento v
+ WHERE v.documento_id = %(documento_id)s AND v.numero_version = %(numero)s;
 
 -- name: bloque_insertar
-INSERT INTO bloques_layout (version_id, pagina_numero, orden_lectura, etiqueta, confianza,
-                            bbox_x, bbox_y, bbox_ancho, bbox_alto, pagina_ancho, pagina_alto,
-                            contenido, calidad_semaforo)
-VALUES (%(version_id)s, %(pagina)s, 0, 'text', NULL, 0, 0, %(ancho)s, %(alto)s, %(ancho)s,
-        %(alto)s, %(contenido)s, %(semaforo)s);
+-- Inserta un bloque inmutable y lo enlaza en el mapa de la versión (orden 0 en la página).
+WITH creado AS (
+    INSERT INTO bloques_layout (documento_id, etiqueta, confianza, bbox_x, bbox_y,
+                                bbox_ancho, bbox_alto, pagina_ancho, pagina_alto,
+                                contenido, calidad_semaforo)
+    VALUES (%(documento_id)s, 'text', NULL, 0, 0, %(ancho)s, %(alto)s, %(ancho)s,
+            %(alto)s, %(contenido)s, %(semaforo)s)
+    RETURNING id, documento_id
+)
+INSERT INTO version_bloques (version_id, documento_id, bloque_id, pagina_numero, orden_lectura)
+SELECT %(version_id)s, documento_id, id, %(pagina)s, 0
+  FROM creado;
 
 -- name: bloques_copiar
-INSERT INTO bloques_layout (version_id, pagina_numero, orden_lectura, etiqueta, confianza, forma,
-                            bbox_x, bbox_y, bbox_ancho, bbox_alto, pagina_ancho, pagina_alto,
-                            puntos, contenido, calidad_semaforo)
-SELECT %(destino)s, pagina_numero, orden_lectura, etiqueta, confianza, forma, bbox_x, bbox_y,
-       bbox_ancho, bbox_alto, pagina_ancho, pagina_alto, puntos, contenido, calidad_semaforo
-  FROM bloques_layout WHERE version_id = %(origen)s
-RETURNING id, pagina_numero, orden_lectura, contenido;
+-- Copy-on-write sin duplicar texto: la versión destino comparte los mismos bloques y
+-- solo se copia su mapa (página y orden de lectura).
+WITH copiados AS (
+    INSERT INTO version_bloques (version_id, documento_id, bloque_id, pagina_numero, orden_lectura)
+    SELECT %(destino)s, documento_id, bloque_id, pagina_numero, orden_lectura
+      FROM version_bloques
+     WHERE version_id = %(origen)s
+    RETURNING bloque_id, pagina_numero, orden_lectura
+)
+SELECT c.bloque_id AS id, c.pagina_numero, c.orden_lectura, bl.contenido
+  FROM copiados c
+  JOIN bloques_layout bl ON bl.id = c.bloque_id
+ ORDER BY c.pagina_numero, c.orden_lectura;
 
 -- name: bloques_version
-SELECT id, pagina_numero, orden_lectura, etiqueta, confianza, forma, bbox_x, bbox_y, bbox_ancho,
-       bbox_alto, pagina_ancho, pagina_alto, puntos, contenido, calidad_semaforo,
-       COUNT(*) OVER () AS total
-  FROM bloques_layout
- WHERE version_id = %(version_id)s
-   AND (%(pagina)s::int IS NULL OR pagina_numero = %(pagina)s)
- ORDER BY pagina_numero, orden_lectura
+SELECT bl.id, vb.pagina_numero, vb.orden_lectura, bl.etiqueta, bl.confianza, bl.forma,
+       bl.bbox_x, bl.bbox_y, bl.bbox_ancho, bl.bbox_alto, bl.pagina_ancho, bl.pagina_alto,
+       bl.puntos, bl.contenido, bl.calidad_semaforo, COUNT(*) OVER () AS total
+  FROM version_bloques vb
+  JOIN bloques_layout bl
+    ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+ WHERE vb.version_id = %(version_id)s
+   AND (%(pagina)s::int IS NULL OR vb.pagina_numero = %(pagina)s)
+ ORDER BY vb.pagina_numero, vb.orden_lectura
  LIMIT %(limit)s OFFSET %(offset)s;
 
 -- name: bloque_de_pagina
-SELECT id, contenido, calidad_semaforo AS semaforo FROM bloques_layout
- WHERE version_id = %(version_id)s AND pagina_numero = %(pagina)s
- ORDER BY orden_lectura LIMIT 1;
+SELECT bl.id, bl.contenido, bl.calidad_semaforo AS semaforo
+  FROM version_bloques vb
+  JOIN bloques_layout bl
+    ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+ WHERE vb.version_id = %(version_id)s AND vb.pagina_numero = %(pagina)s
+ ORDER BY vb.orden_lectura LIMIT 1;
 
--- name: bloque_actualizar
-UPDATE bloques_layout SET contenido = %(contenido)s, calidad_semaforo = %(semaforo)s
- WHERE id = %(id)s;
+-- name: bloque_de_version
+SELECT bl.id, bl.contenido, vb.pagina_numero
+  FROM version_bloques vb
+  JOIN bloques_layout bl
+    ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+ WHERE vb.version_id = %(version_id)s AND vb.bloque_id = %(id)s;
+
+-- name: bloque_derivar
+-- Copy-on-write: un bloque nunca se modifica. Se crea otro con el mismo layout y el
+-- contenido/semáforo nuevos, y se reapunta la fila del mapa de la versión vigente.
+-- Las versiones anteriores conservan el bloque original intacto.
+WITH original AS (
+    SELECT bl.*
+      FROM version_bloques vb
+      JOIN bloques_layout bl
+        ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+     WHERE vb.version_id = %(version_id)s AND vb.bloque_id = %(id)s
+), nuevo AS (
+    INSERT INTO bloques_layout (documento_id, etiqueta, confianza, forma,
+                                bbox_x, bbox_y, bbox_ancho, bbox_alto,
+                                pagina_ancho, pagina_alto, puntos, contenido, calidad_semaforo)
+    SELECT documento_id, etiqueta, confianza, forma,
+           bbox_x, bbox_y, bbox_ancho, bbox_alto,
+           pagina_ancho, pagina_alto, puntos, %(contenido)s, %(semaforo)s
+      FROM original
+    RETURNING id, documento_id
+)
+UPDATE version_bloques vb
+   SET bloque_id = nuevo.id
+  FROM nuevo
+ WHERE vb.version_id = %(version_id)s
+   AND vb.bloque_id = %(id)s
+RETURNING nuevo.id;
 
 -- name: pagina_insertar
 INSERT INTO paginas_documento (documento_id, numero, contraste, estado, avisos, leida_ocr)
@@ -259,13 +333,17 @@ SELECT count(*) AS n FROM paginas_documento
 
 -- name: paginas_listar
 SELECT p.numero, p.contraste, p.estado, p.avisos, p.leida_ocr,
-       (SELECT b.contenido FROM bloques_layout b
-         WHERE b.version_id = %(version_id)s AND b.pagina_numero = p.numero
-         ORDER BY b.orden_lectura LIMIT 1) AS texto,
-       (SELECT COALESCE(json_agg(json_build_object('id', b.id, 'texto', b.contenido)
-                                 ORDER BY b.orden_lectura), '[]')
-          FROM bloques_layout b
-         WHERE b.version_id = %(version_id)s AND b.pagina_numero = p.numero) AS bloques
+       (SELECT bl.contenido FROM version_bloques vb
+          JOIN bloques_layout bl
+            ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+         WHERE vb.version_id = %(version_id)s AND vb.pagina_numero = p.numero
+         ORDER BY vb.orden_lectura LIMIT 1) AS texto,
+       (SELECT COALESCE(json_agg(json_build_object('id', bl.id, 'texto', bl.contenido)
+                                 ORDER BY vb.orden_lectura), '[]')
+          FROM version_bloques vb
+          JOIN bloques_layout bl
+            ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+         WHERE vb.version_id = %(version_id)s AND vb.pagina_numero = p.numero) AS bloques
   FROM paginas_documento p
  WHERE p.documento_id = %(documento_id)s
  ORDER BY p.numero;
