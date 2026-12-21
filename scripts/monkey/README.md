@@ -110,14 +110,17 @@ datos no se tocan. Devuelve código 1 si hay algún 5xx, una subida sin respuest
 no llega a arrancar.
 
 Ajustes: `MONKEY_EXAMPLES=20` (ejemplos de schemathesis), `MONKEY_CHECKS=all` (chequeos
-estrictos, más ruidosos), `MONKEY_ESPERA_OCR=600` (segundos por documento),
+estrictos, más ruidosos), `MONKEY_ESPERA_OCR=600` (segundos sin avance antes de dar un
+documento por atascado; no es un tope por documento porque todos se encolan a la vez),
 `MONKEY_ESPERA_IA=960` (segundos por pregunta a la IA), `MONKEY_UI=0` (sin navegador),
 `MONKEY_ENORME=1` (añade el PDF de 500 MB; el perfil de mono sube `MAX_UPLOAD_MB` a 550
 **solo ahí**), `MONKEY_EXCLUIR` (nombres o trozos de ruta separados por comas que no se
 suben; p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf`),
 `MONKEY_CALIDAD_OCR=1` (compara la transcripción con el texto esperado; solo OCR real),
-`MONKEY_CALIDAD_MIN=0.6` (umbral de similitud) y `MONKEY_ANONIMIZACION=1` (fase de
-anonimización con las 24 categorías, 6 modos y vía manual; solo OCR real).
+`MONKEY_CALIDAD_MIN=0.6` (umbral de similitud), `MONKEY_ANONIMIZACION=1` (fase de
+anonimización con las 24 categorías, 6 modos y vía manual; solo OCR real) y
+`MONKEY_SOLO_ANONIMIZACION=1` (con OCR real, solo esa fase: sin corpus base/tortura,
+interfaz ni fuzzing).
 Requiere Docker en marcha; la primera vez construye las imágenes (las reutiliza si ya están).
 
 ### Ver la web y convivir con la app real
@@ -182,8 +185,9 @@ maliciosos y efectos en la app, imágenes y auxiliares), con la tabla de cada do
 peores/mejores resultados, tiempos totales y por página y recomendaciones. Para apagarlo:
 `MONKEY_CALIDAD_OCR=0`.
 
-La pista real activa también `MONKEY_ANONIMIZACION=1`: sube el corpus ficticio de
-`sensibles.py`, anonimiza con los 6 modos (`censurar`, `borrar`, `tachar`, `etiqueta`,
+La pista real activa también `MONKEY_ANONIMIZACION=1`: encola de una vez el corpus ficticio
+de `sensibles.py` (y el resto de corpus se sube igual, todo a la cola antes de esperar al
+OCR, para probar la cola), anonimiza con los 6 modos (`censurar`, `borrar`, `tachar`, `etiqueta`,
 `seudonimo`, `iniciales`), decide las anotaciones y la manual en revisión, comprueba texto
 plano y PDF sin fugas, y deja `informe-anonimizacion-AAAA-MM-DD-HHMM.md/.json` separado
 (recall/precisión/FN por categoría, modos, tiempos y extras). Cualquier fallo de detección

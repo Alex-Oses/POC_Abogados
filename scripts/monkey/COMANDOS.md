@@ -22,8 +22,11 @@ MONKEY_MANTENER=1 bash scripts/monkey/ejecutar.sh
 # Igual con OCR real y sin el PDF de 100 páginas
 MONKEY_MANTENER=1 MONKEY_EXCLUIR=pdf_100_paginas.pdf bash scripts/monkey/ejecutar.sh real
 
-# Más tiempo de espera por documento
+# Segundos sin avance antes de dar un documento por atascado (no un tope por documento)
 MONKEY_ESPERA_OCR=3600 bash scripts/monkey/ejecutar.sh real
+
+# Solo la fase de anonimización con OCR real (sin corpus base/tortura, interfaz ni fuzzing)
+MONKEY_SOLO_ANONIMIZACION=1 bash scripts/monkey/ejecutar.sh real
 
 # Calidad del OCR: umbral más estricto o desactivarla en la pista real
 MONKEY_CALIDAD_MIN=0.75 bash scripts/monkey/ejecutar.sh real

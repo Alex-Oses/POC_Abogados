@@ -83,8 +83,10 @@ def _subida_y_revision(nav, fichero) -> list[dict]:
     filas: list[dict] = []
     ctx, pag, errores = _entrar(nav, f"transcriptor@{DOMINIO}")
     try:
+        # Con OCR real una página puede tardar varios minutos; el tope es el mismo del runner.
+        espera_ms = max(180, int(os.environ.get("MONKEY_ESPERA_OCR", "600"))) * 1000
         pag.set_input_files("#pdfFile", str(fichero))
-        pag.wait_for_selector('a[href="#revisio"]', timeout=180000)
+        pag.wait_for_selector('a[href="#revisio"]', timeout=espera_ms)
         pag.click('a[href="#revisio"]')
         pag.wait_for_selector(".rtxt", timeout=20000)
         filas.append(_hallazgo(pag, "subida_y_revision", "grave" if errores else "ok",
@@ -121,12 +123,21 @@ def _portada(nav) -> list[dict]:
         ctx.close()
 
 
+def _abrir_anonimitzar(pag, nombre: str) -> None:
+    """Abre el documento y entra en la vista de anonimización (si abre en revisión, cambia)."""
+    pag.locator(".doc-t", has_text=nombre).first.click()
+    pag.wait_for_function(
+        "() => ['#revisio', '#anonimitzar'].includes(location.hash)", timeout=60000)
+    if pag.evaluate("() => location.hash") != "#anonimitzar":
+        pag.evaluate("() => { location.hash = '#anonimitzar'; }")
+    pag.wait_for_selector(".anon .doc", timeout=60000)
+
+
 def _anonimizacion(nav, nombre: str) -> list[dict]:
     """Una línea de 4.000 caracteres sin espacios no puede sacar la pantalla de su ancho."""
     ctx, pag, errores = _entrar(nav, f"trabajador1@{DOMINIO}")
     try:
-        pag.locator(".doc-t", has_text=nombre).first.click()
-        pag.wait_for_selector(".anon .doc", timeout=60000)
+        _abrir_anonimitzar(pag, nombre)
         ancho = _ancho_de_mas(pag)
         filas = [_hallazgo(pag, "anonimizacion_texto_largo", "medio" if ancho > 2 else "ok",
                            f"la pantalla se sale {ancho} px a la derecha con una línea sin espacios")]
@@ -158,8 +169,7 @@ def _dos_a_la_vez(nav, nombre: str) -> list[dict]:
         for ctx in (ctx1, ctx2):
             ctx.tracing.start(screenshots=True, snapshots=True)
         for pag in (p1, p2):
-            pag.locator(".doc-t", has_text=nombre).first.click()
-            pag.wait_for_selector(".anon .doc", timeout=60000)
+            _abrir_anonimitzar(pag, nombre)
         if p1.locator(".ent").count() == 0:
             return [fila("dos_a_la_vez", "ok", "sin entidades detectadas: no hay nada que pulsar")]
         p1.locator(".ent").first.click()

@@ -7,6 +7,7 @@ las categorías semánticas y el pasaporte; `detectar` mezcla ambas fuentes.
 """
 
 import re
+import unicodedata
 from types import SimpleNamespace
 
 from psycopg import Connection
@@ -34,6 +35,22 @@ INSTITUCION_RX = re.compile(r"(?:La\s)?(?:Ley|Llei|Audiencia|Audiència|Juzgado|
                             r"Col·legi|Tribunal|Agencia|Agència|Seguridad|Seguretat|Ayuntamiento)\b")
 EMPRESA_RX = re.compile(r"[A-ZÀ-Ú][\wÀ-ÿ·]+(?:\s[A-ZÀ-Ú][\wÀ-ÿ·]+)*,\s*S\.[LA]\.")
 MAYUS_RX = re.compile(r"\b[A-ZÀ-Ú·]{2,}(?:\s+[A-ZÀ-Ú·]+)+\b")
+
+# Etiquetas de campo que Presidio confunde con nombres o direcciones (el valor va aparte).
+ETIQUETAS = frozenset((
+    "orientacion", "orientacion sexual", "telefono", "telefono de contacto",
+    "matricula", "direccion", "domicilio", "correo electronico", "email",
+    "nombre", "nombre completo", "fecha de nacimiento", "sexo", "genero",
+    "iban", "cuenta bancaria", "nuss", "numero de la seguridad social",
+    "colegiado", "numero de colegiado", "referencia catastral", "ref catastral",
+    "pasaporte", "pasaporte ordinario", "documento de identidad", "nie", "dni",
+    "nacionalidad", "religion", "ip", "direccion ip", "vehiculo con matricula",
+))
+
+
+def _etiqueta(texto: str) -> bool:
+    sin = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", sin).split()) in ETIQUETAS
 
 # Forma de la maqueta → accion_aplicada (V15).
 MODOS = {"censurar": "censurar", "borrar": "eliminado", "tachar": "tachado",
@@ -70,6 +87,8 @@ def detectar(texto: str) -> list[dict]:
     candidatos = [
         x for x in unidos
         if x.entity_type in MAPA
+        and not _etiqueta(texto[x.start:x.end])
+        and not detectores.PASAPORTE_RX.fullmatch(texto[x.start:x.end])
         and not (x.entity_type == "LOCATION" and (texto[x.start:x.end] in MUNICIPIOS
                                                   or INSTITUCION_RX.match(texto, x.start)))
         and not any(x.start < e and b < x.end for b, e in empresas)]

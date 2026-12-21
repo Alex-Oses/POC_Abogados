@@ -136,3 +136,35 @@ def test_detectar_mezcla_las_categorias_de_regla(monkeypatch):
     assert [(h["entidad"], h["score"]) for h in hallazgos] == [
         ("SEXO", 0.9), ("SINDICATO", 0.85),
     ]
+
+
+def test_ignora_etiquetas_de_campo_y_pasaporte_como_persona(monkeypatch):
+    """Presidio confunde «Orientación», «Teléfono» o «Matrícula» con nombres/direcciones,
+    y un pasaporte sin etiqueta con un nombre: no deben quedar como falsos positivos."""
+    from types import SimpleNamespace
+
+    texto = ("Orientación sexual: heterosexual\nTeléfono de contacto: 600123456\n"
+             "Matrícula: 9043BCD\nXAB123456")
+
+    class _Motor:
+        def analyze(self, **_):
+            return [
+                SimpleNamespace(start=texto.index("Orientación"), end=texto.index("Orientación") + 11,
+                                entity_type="PERSON", score=0.85),
+                SimpleNamespace(start=texto.index("Teléfono"), end=texto.index("Teléfono") + 8,
+                                entity_type="LOCATION", score=0.85),
+                SimpleNamespace(start=texto.index("Matrícula"), end=texto.index("Matrícula") + 9,
+                                entity_type="LOCATION", score=0.85),
+                SimpleNamespace(start=texto.index("XAB123456"), end=texto.index("XAB123456") + 9,
+                                entity_type="PERSON", score=0.9),
+            ]
+
+    monkeypatch.setattr(anonymize, "motor", lambda: _Motor())
+    hallazgos = anonymize.detectar(texto)
+    tramos = {(h["entidad"], texto[h["inicio"]:h["fin"]]) for h in hallazgos}
+    assert ("NOMBRE_PERSONA", "Orientación") not in tramos
+    assert ("DIRECCION", "Teléfono") not in tramos
+    assert ("DIRECCION", "Matrícula") not in tramos
+    assert ("NOMBRE_PERSONA", "XAB123456") not in tramos
+    assert ("PASAPORTE", "XAB123456") in tramos
+    assert ("ORIENTACION_SEXUAL", "heterosexual") in tramos
