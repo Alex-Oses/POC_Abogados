@@ -392,6 +392,28 @@ def _ctx_score(n: str, i: int, j: int, antes: str, despues: str) -> float | None
     return sum(scores) / len(scores) if scores else None
 
 
+def _ctx_score_tokens(tokens: list[tuple[str, int, int]], i: int, j: int,
+                      antes: list[str], despues: list[str]) -> float | None:
+    if not antes and not despues:
+        return None
+    inicio = next((k for k, (_, a, b) in enumerate(tokens) if b > i), len(tokens))
+    fin = inicio
+    while fin < len(tokens) and tokens[fin][1] < j:
+        fin += 1
+    scores = []
+    if antes:
+        reales = [t[0] for t in tokens[max(0, inicio - len(antes)):inicio]]
+        if reales:
+            scores.append(difflib.SequenceMatcher(None, antes[-len(reales):], reales,
+                                                   autojunk=False).ratio())
+    if despues:
+        reales = [t[0] for t in tokens[fin:fin + len(despues)]]
+        if reales:
+            scores.append(difflib.SequenceMatcher(None, despues[:len(reales)], reales,
+                                                   autojunk=False).ratio())
+    return sum(scores) / len(scores) if scores else None
+
+
 def _elegir(cands: list[dict], pos: float | None) -> dict | None:
     if not cands:
         return None
@@ -440,25 +462,41 @@ def _preparar_lineas(png: bytes, lineas: list) -> list[dict]:
             continue
         n, mapa = _norm_mapa(linea)
         ys = [p[1] for p in puntos]
-        salida.append({"puntos": puntos, "n": n, "mapa": mapa,
+        salida.append({"puntos": puntos, "n": n, "mapa": mapa, "linea": linea,
                        "largo": len(linea),
                        "y": ((min(ys) + max(ys)) / 2) / alto})
-    contexto, offset = "".join(ln["n"] for ln in salida), 0
+    contexto, offset, tokens = "".join(ln["n"] for ln in salida), 0, []
     for ln in salida:
         ln["contexto"], ln["offset"] = contexto, offset
+        cursor = 0
+        for m in re.finditer(r"\S+", ln["linea"]):
+            while cursor < len(ln["mapa"]) and ln["mapa"][cursor] < m.start():
+                cursor += 1
+            inicio = cursor
+            while cursor < len(ln["mapa"]) and ln["mapa"][cursor] < m.end():
+                cursor += 1
+            if inicio < cursor:
+                tokens.append((ln["n"][inicio:cursor], offset + inicio, offset + cursor))
         offset += len(ln["n"])
+    for ln in salida:
+        ln["tokens"] = tokens
     return salida
 
 
 def _cand_linea(ln: dict, i: int, j: int, ratio: float, aprox: bool,
-                antes: str, despues: str) -> dict:
+                antes: str, despues: str,
+                palabras: tuple[list[str], list[str]] | None = None) -> dict:
     inicio = ln["offset"] + i
+    ctx = (_ctx_score_tokens(ln["tokens"], inicio, inicio + j - i, *palabras)
+           if palabras else None)
+    if ctx is None:
+        ctx = _ctx_score(ln["contexto"], inicio, inicio + j - i, antes, despues)
     return {"bbox": _bbox_puntos(ln["puntos"], ln["largo"], ln["mapa"], i, j),
-            "y": ln["y"], "ctx": _ctx_score(ln["contexto"], inicio, inicio + j - i, antes, despues),
-            "ratio": ratio, "aprox": aprox}
+            "y": ln["y"], "ctx": ctx, "ratio": ratio, "aprox": aprox}
 
 
-def _exactos_lineas(prep: list[dict], buscado: str, antes: str, despues: str) -> list[dict]:
+def _exactos_lineas(prep: list[dict], buscado: str, antes: str, despues: str,
+                    palabras: tuple[list[str], list[str]] | None = None) -> list[dict]:
     cands = []
     if not buscado:
         return cands
@@ -468,12 +506,14 @@ def _exactos_lineas(prep: list[dict], buscado: str, antes: str, despues: str) ->
             i = n.find(buscado, start)
             if i < 0:
                 break
-            cands.append(_cand_linea(ln, i, i + len(buscado), 1.0, False, antes, despues))
+            cands.append(_cand_linea(ln, i, i + len(buscado), 1.0, False,
+                                     antes, despues, palabras))
             start = i + 1
     return cands
 
 
-def _aproximados_lineas(prep: list[dict], buscado: str, antes: str, despues: str) -> list[dict]:
+def _aproximados_lineas(prep: list[dict], buscado: str, antes: str, despues: str,
+                        palabras: tuple[list[str], list[str]] | None = None) -> list[dict]:
     largo = len(buscado)
     if largo < 3:
         return []
@@ -502,7 +542,7 @@ def _aproximados_lineas(prep: list[dict], buscado: str, antes: str, despues: str
             if (i, j) in vistos or len(vistos) >= 2:
                 continue
             vistos.add((i, j))
-            cands.append(_cand_linea(ln, i, j, r, True, antes, despues))
+            cands.append(_cand_linea(ln, i, j, r, True, antes, despues, palabras))
     return cands
 
 
@@ -515,8 +555,12 @@ def _localizar_lineas(png: bytes, lineas: list, texto: str, pista: dict | None) 
     if not prep:
         return None
     pos, antes, despues = _datos_pista(pista)
-    exactos = _exactos_lineas(prep, buscado, antes, despues)
-    aproximados = _aproximados_lineas(prep, buscado, antes, despues)
+    pista = pista or {}
+    previas = _palabras_norm(pista.get("antes") or "")[-3:]
+    siguientes = _palabras_norm(pista.get("despues") or "")[:3]
+    palabras = (previas, siguientes) if previas or siguientes else None
+    exactos = _exactos_lineas(prep, buscado, antes, despues, palabras)
+    aproximados = _aproximados_lineas(prep, buscado, antes, despues, palabras)
     # Con posición, incluye errores de OCR aunque exista una coincidencia literal en otra zona.
     caja = _elegir(exactos + aproximados, pos) if pos is not None else _elegir(exactos, None)
     if caja:
@@ -530,7 +574,7 @@ def _localizar_lineas(png: bytes, lineas: list, texto: str, pista: dict | None) 
     if len(_palabras_norm(texto)) > 1 and palabras:
         cands = []
         for w in palabras:
-            cands.extend(_exactos_lineas(prep, w, antes, despues))
+            cands.extend(_exactos_lineas(prep, w, antes, despues, palabras))
         caja = _elegir(cands, pos)
         if caja:
             return caja["bbox"]
