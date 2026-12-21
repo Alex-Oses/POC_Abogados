@@ -31,6 +31,9 @@
 - Rama `fix/monkey-nombre-propagacion` (desde `origin/main` `8cf3a90`). `pytest -q`: 185 passed, 12 skipped; `run.py --check`, `sensibles.py --check`, `anonimizacion.py --check` y `ruff` de los ficheros tocados: ok.
 - Pendiente de repetir la tanda real en Docker para confirmar que `sensible_02.pdf` queda en 66/66.
 
+## ETA en la safata
+
+- `static/app.js`: la ETA de la safata saltaba hacia arriba en cada sondeo porque `loadList` crea objetos nuevos y reiniciaba `pagesAt`; `marcaPaginas` conserva la marca del documento anterior mientras `pages_done` no cambie. Ahora la ETA siempre se muestra mientras `ocr_procesando` (también en la primera página): usa la media/last-page si existe y, sin referencia, muestra `~`; en `#processant` igual.
 ## 0026 aceptada
 
 - @Rubén, @Kevin y @Alex aceptan la opción 6 de [[0026-que-guarda-cada-version]] (bloques inmutables compartidos y mapa `version_bloques`, `V16` mergeada en #183). La decisión pasa a **Aceptada**; se actualizan `versionado-bloques-inmutables.md`, `README.md`, `docs/pendientes.md` y el Tablero. Cifrado en reposo, retención y purga física de bloques huérfanos quedan como trabajo futuro.
