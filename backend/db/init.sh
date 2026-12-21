@@ -1,5 +1,5 @@
 #!/bin/sh
-# Aplica V1..V15 en orden de versión (no alfabético) y las vistas.
+# Aplica V1..V16 en orden de versión (no alfabético) y las vistas.
 # Solo para desarrollo: en producción manda Flyway (docs/architecture/README.md).
 set -e
 for f in $(ls /migrations/migrations/V*.sql | sort -V); do

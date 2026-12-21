@@ -28,8 +28,8 @@ La contrapartida, aceptada: sellos, firmas manuscritas y textura del escaneo no 
 
 | Entrada | Uso |
 |---|---|
-| `versiones_documento` (`final_aprobado`, o `anonimizado_ia` para vista previa) | Texto de origen; **nunca** sustituciones ya materializadas |
-| `bloques_layout` | Bloques de la **versión revisada** (la que referencian las anotaciones); `final_aprobado` no los duplica. Geometría, orden de lectura, etiqueta y texto por bloque; base de los offsets |
+| `versiones_documento` (`final_aprobado`, o `anonimizado_ia` para vista previa; con `V16` sin `contenido_texto`/`contenido_html`) | Metadatos de la versión; si es `final_aprobado`, `metadatos_proceso->>'version_revisada_id'` enlaza la versión revisada. El HTML de formato de página vive en `metadatos_proceso->'paginas_html'` |
+| `version_bloques` + `bloques_layout` | Mapa de la **versión revisada** (la que referencian las anotaciones): página y orden de lectura en `version_bloques`, y en `bloques_layout` (inmutable, del documento) geometría, etiqueta y texto por bloque; base de los offsets. `final_aprobado` no tiene mapa ni duplica bloques |
 | `anotaciones_entidad` | Qué se sustituye y qué se mantiene; `decision_revisor`, `bloque_id` |
 | `configuracion_sistema` | `pdf_export_incluir_marcas_agua`, `pdf_export_metadatos_limpios` |
 
@@ -39,9 +39,9 @@ La contrapartida, aceptada: sellos, firmas manuscritas y textura del escaneo no 
 | SHA-256 | `versiones_documento.metadatos_proceso->>'hash_export'` |
 | Estado | `documentos.estado = 'exportado'` |
 
-**Semántica del texto.** `contenido_texto` y `contenido_html` de cualquier versión guardan el texto **de origen**, tal como lo leyó el OCR o el layout. Las sustituciones no se escriben en la versión: viven en `anotaciones_entidad` y se aplican al construir una salida (PDF o texto plano). Así los offsets siguen siendo válidos y no hay doble sustitución. `final_aprobado` es la instantánea aprobada del texto de origen y del conjunto de decisiones, no un texto ya censurado.
+**Semántica del texto.** Desde `V16` no se guarda texto agregado en `versiones_documento`: `bloques_layout.contenido` de cada bloque (referenciado por `version_bloques` en la versión indicada, o en la revisada si es `final_aprobado`) guarda el texto **de origen**, tal como lo leyó el OCR o el layout. Las sustituciones no se escriben en el bloque: viven en `anotaciones_entidad` y se aplican al construir una salida (PDF o texto plano). Así los offsets siguen siendo válidos y no hay doble sustitución. `final_aprobado` es la instantánea aprobada del texto de origen y del conjunto de decisiones, no un texto ya censurado.
 
-El formato del mini Word (negritas, tamaños, colores y tablas) se conserva en el PDF anonimizado si el HTML guardado en la versión OCR coincide con el texto revisado; si no coincide, esa página se reconstruye en plano para no sustituir en el sitio equivocado.
+El formato del mini Word (negritas, tamaños, colores y tablas) se conserva en el PDF anonimizado si el HTML guardado en `metadatos_proceso.paginas_html` de la versión OCR coincide con el texto revisado; si no coincide, esa página se reconstruye en plano para no sustituir en el sitio equivocado.
 
 El modelo de datos no cambia: `ruta_pdf` y `metadatos_proceso` ya existen; el hash va dentro de `metadatos_proceso->>'hash_export'` y la fecha de exportación es `documentos.exportado_en` (`V15`).
 
@@ -129,7 +129,7 @@ La estructura no se copia tal cual del detector, se normaliza una vez por docume
 | Tamaño | `alto_caja / n_lineas * 0.75`, llevado al valor más cercano de `escala_pt` |
 | Márgenes | Mediana de `x1` y de `ancho - x2` de los bloques de texto del documento entero |
 | Alineación | Centrado si el centro del bloque coincide con el de la caja de texto en menos del 2 % del ancho y tiene una o dos líneas; si no, izquierda |
-| Orden | `(pagina_numero, orden_lectura)`; nunca por posición en pantalla |
+| Coordenadas y orden | Las columnas `bbox_*` y `pagina_*` de `bloques_layout`; el orden de lectura y la página, de `version_bloques` |
 | Vacíos | Se descartan los bloques sin texto salvo `image`/`seal`, que pasan a `graficos` |
 | Página | Tamaño de `pagina_ancho/alto`; si falta, A4 |
 
@@ -137,7 +137,7 @@ Esto es lo que evita el efecto «recortes pegados»: aunque la anonimización ca
 
 ## 5. Texto que se pinta
 
-El texto de partida es `bloques_layout.contenido` de la **versión revisada** (la de las anotaciones, `revisiones.version_id`). `final_aprobado` es la marca de aprobación y la dueña de `ruta_pdf` y del hash, pero no duplica bloques ni texto sustituido. Cada anotación se traduce a un reemplazo **dentro de su bloque**:
+El texto de partida es `bloques_layout.contenido` de los bloques que el mapa `version_bloques` asigna a la **versión revisada** (`final_aprobado.metadatos_proceso->>'version_revisada_id'`, la de las anotaciones). `final_aprobado` es la marca de aprobación y la dueña de `ruta_pdf` y del hash, pero no duplica bloques ni texto sustituido. Cada anotación se traduce a un reemplazo **dentro de su bloque**:
 
 | `decision_revisor` | Qué se pinta |
 |---|---|

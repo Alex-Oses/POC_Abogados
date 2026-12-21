@@ -1,6 +1,6 @@
 # Diccionario de Datos - Anonimización iCAT
 
-> Describe el esquema que resulta de `V1`–`V15` (14 tablas). El modelo objetivo es `Modelo-ER-POC-ICAT-v0.3` (24/11), con el [diagrama](../../vault/Proyecto/Modelo%20de%20datos.md) y el [resumen](../../vault/Proyecto/Base%20de%20datos.md). Las diferencias entre ambos se recogen al final (E-53).
+> Describe el esquema que resulta de `V1`-`V16` (14 tablas del modelo + `version_bloques`, que implementa el versionado «solo cambios» de `V16`; ver [versionado-bloques-inmutables.md](versionado-bloques-inmutables.md)). El modelo objetivo es `Modelo-ER-POC-ICAT-v0.3` (24/11), con el [diagrama](../../vault/Proyecto/Modelo%20de%20datos.md) y el [resumen](../../vault/Proyecto/Base%20de%20datos.md). Las diferencias entre ambos se recogen al final (E-53).
 
 ## Convenciones
 - **PK** = Primary Key | **FK** = Foreign Key | **UK** = Unique Key | **NN** = NOT NULL
@@ -85,8 +85,6 @@
 | documento_id | uuid | NO | FK | Documento padre |
 | numero_version | int | NO | | 1,2,3... secuencial por documento |
 | tipo_version | varchar(30) | NO | | original / ocr_texto / anonimizado_ia / revisado_humano / final_aprobado |
-| contenido_texto | text | SÍ | | Texto de origen leído por OCR/layout; nunca lleva aplicadas las sustituciones |
-| contenido_html | text | SÍ | | Markup de revisión sobre el mismo texto de origen; tampoco materializa sustituciones |
 | ruta_pdf | varchar(1000) | SÍ | | PDF renderizado de esta versión |
 | motor_ocr | varchar(50) | SÍ | | tesseract / paddleocr / azure / google |
 | modelo_ia | varchar(100) | SÍ | | presidio-es / spacy-es-lg / custom-ner-v1 |
@@ -97,6 +95,14 @@
 | es_actual | boolean | NO | | Una sola versión actual por documento; la mantiene `trg_version_auto_number` |
 | creado_por | uuid | SÍ | FK→usuarios | NULL si automático |
 | creado_en | timestamptz | NO | | Timestamp creación versión |
+
+Desde `V16` **no se guarda texto en `versiones_documento`**: `contenido_texto` se deriva de los bloques enlazados por `version_bloques` y `contenido_html` ya no existe (la API devuelve `null`). En `final_aprobado`, la versión revisada se guarda en `metadatos_proceso->>'version_revisada_id'` y las lecturas resuelven sus bloques; `final_aprobado` no tiene filas propias en `version_bloques`.
+
+## bloques_layout y version_bloques (V16)
+
+- **`bloques_layout`** es inmutable y pertenece al **documento** (`documento_id`, FK→`documentos`): geometría, etiqueta, `contenido`, `calidad_semaforo`, `puntos`, etc. No tiene `version_id`; nunca se modifica su contenido (si cambia se crea otro bloque con UUID nuevo).
+- **`version_bloques`** es el mapa por versión: `(version_id, bloque_id)` PK, `(version_id, pagina_numero, orden_lectura)` único, `(bloque_id, version_id)` único; FKs compuestas a `versiones_documento (id, documento_id)` y `bloques_layout (id, documento_id)` con `ON DELETE CASCADE`. `pagina_numero` y `orden_lectura` viven aquí, no en el bloque.
+- La migración `V16` conserva los UUID de bloque existentes y crea bloques sintéticos para versiones antiguas con `contenido_texto` sin bloques (salvo `final_aprobado` con `version_revisada_id`).
 
 ---
 
@@ -139,9 +145,9 @@
 | Campo | Tipo | Nulos | Clave | Descripción |
 |-------|------|-------|-------|-------------|
 | regla_id | uuid | SÍ | FK→reglas_anonimizacion | Regla que produjo la anotación |
-| bloque_id | uuid | SÍ | FK compuesta→bloques_layout | Bloque cuyo `contenido` contiene los offsets; debe ser de la misma `version_id` |
+| bloque_id | uuid | SÍ | FK compuesta→version_bloques | Bloque cuyo `contenido` contiene los offsets; debe estar en `version_bloques` de la misma `version_id` |
 
-`inicio_offset` y `fin_offset` cuentan caracteres sobre `bloques_layout.contenido` del bloque enlazado, no sobre `versiones_documento.contenido_texto`. Una anotación sin `bloque_id` no se puede pintar en el PDF: el export la rechaza.
+`inicio_offset` y `fin_offset` cuentan caracteres sobre `bloques_layout.contenido` del bloque enlazado, no sobre texto agregado de la versión (que ya no se almacena). La FK `(bloque_id, version_id) → version_bloques(bloque_id, version_id)` lleva `ON UPDATE CASCADE`, así que al reapuntar el mapa en copy-on-write la anotación sigue al bloque nuevo. Una anotación sin `bloque_id` no se puede pintar en el PDF: el export la rechaza.
 
 ---
 
@@ -160,7 +166,7 @@
 | `genera` | `versiones_documento.creado_por` | 1 : N |
 | `tiene_paginas` | `paginas_documento.documento_id` | 1 : N |
 | `tiene_versiones` | `versiones_documento.documento_id` | 1 : N |
-| `se_divide_en_bloques` | `bloques_layout.version_id` | 1 : N |
+| `se_divide_en_bloques` | `bloques_layout.documento_id` + `version_bloques` | N : M por versión (bloques compartidos del documento) |
 | `genera_revisiones` | `revisiones.version_id` | 1 : N |
 | `aplica_regla` | `versiones_documento.regla_id` | N : 0..1 |
 | `incluye` | `regla_categorias.regla_id` | 1 : N |

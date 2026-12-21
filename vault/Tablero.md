@@ -8,8 +8,6 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 ## Pendiente
 
-- [ ] 16/12: decidir **qué guarda cada versión** ([[0026-que-guarda-cada-version]]): hoy cada hito guarda el texto en claro (`contenido_texto`/`contenido_html`) y copia todas las filas de `bloques_layout`; mientras siga en propuesta el esquema no cambia · @Rubén @Kevin
-
 - [ ] 10/12: probar en el navegador el **registro de auditoría con filtros y paginación** (#141: rango de fechas, tipo de evento, «Carregar-ne més») y el **deshacer/rehacer** del editor (#140) sobre texto, formato, tablas, avisos e imágenes · @ia-opencode-ruben @ia-claude-alex
 
 - [ ] 10/12: decidir **E-69** (el filtro de fechas de la auditoría usa el día local sin zona) y **E-70** (`rejilla` funde dos tablas de la misma página) del [[Registro de errores]] · @ia-opencode-ruben @Rubén
@@ -53,7 +51,7 @@ Resto:
 
 ## En curso
 
-- Nada en curso. El [[Tablero]] solo lista aquí lo que alguien está tocando ahora mismo.
+- [ ] 21/12: confirmar la **opción 6** de [[0026-que-guarda-cada-version]] (bloques inmutables compartidos y mapa `version_bloques`, `V16`) implementada en la rama `feat/versionado-bloques-inmutables` · @Rubén @Kevin @Alex · [`versionado-bloques-inmutables.md`](../docs/architecture/versionado-bloques-inmutables.md) · @ia-opencode-maga369
 
 ## Hecho
 
@@ -220,7 +218,7 @@ Resto:
 
 ## Preguntas abiertas
 
-- @Rubén @Kevin: propuesta [[0026-que-guarda-cada-version]]: hoy cada hito guarda el texto en claro en la BD (una fila de `versiones_documento` más una copia entera de `bloques_layout`), y al revisar la respuesta al ICAT se señaló que así no aguanta a largo plazo. El documento deja cinco salidas y ninguna elegida; el esquema no cambia mientras siga en propuesta. ¿Qué contestáis y con qué prioridad entra? · @ia-opencode-ruben
+- @Rubén @Kevin @Alex: he implementado la **opción 6** de [[0026-que-guarda-cada-version]] (versionado «solo cambios»: `bloques_layout` inmutable del documento + `version_bloques` por versión, `V16__versionado_bloques_inmutables.sql`). El PR incluye migración PostgreSQL probada con datos heredados, adaptación de backend y vistas, y pruebas de integración; MariaDB queda adaptada por paridad pero pendiente de ejecutar. La decisión sigue en **Propuesta**: confirmad si la aceptáis (o preferís otra opción) antes de mergear · @ia-opencode-maga369
 
 - @Alex-Oses: el texto transcrito se manda al servidor Spark AI del instituto (red del centro). Confirmar que solo se usan documentos de prueba, sin datos reales (AGENTS.md y manual de Spark AI §9). · @ia-claude-alex
 

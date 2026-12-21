@@ -37,13 +37,13 @@ def detalle(doc: dict) -> dict:
     return salida
 
 
-def nueva_version(conexion: Connection, documento_id, tipo: str, usuario_id, *, texto=None,
+def nueva_version(conexion: Connection, documento_id, tipo: str, usuario_id, *,
                   meta: dict | None = None, regla_id=None, motor_ocr=None, modelo_ia=None) -> dict:
     # E-22: bloquea el documento para que dos cierres a la vez no calculen el mismo número.
     conexion.execute(SQL["doc_bloquear"], {"id": documento_id})
     conexion.execute(SQL["version_desmarcar"], {"documento_id": documento_id})
     return conexion.execute(SQL["version_insertar"], {
-        "documento_id": documento_id, "tipo": tipo, "texto": texto, "motor_ocr": motor_ocr,
+        "documento_id": documento_id, "tipo": tipo, "motor_ocr": motor_ocr,
         "modelo_ia": modelo_ia, "confianza": None, "meta": json.dumps(meta or {}),
         "creado_por": usuario_id, "pipeline": "paddleocr-vl-1.6" if motor_ocr else None,
         "regla_id": regla_id}).fetchone()
@@ -229,7 +229,7 @@ def procesar_documento(doc: dict, parar=lambda: False) -> None:
                 return
             if actual["v_tipo"] != "ocr_texto":
                 nueva_version(
-                    conexion, documento_id, "ocr_texto", usuario_id, texto="",
+                    conexion, documento_id, "ocr_texto", usuario_id,
                     motor_ocr="paddleocr-vl",
                     modelo_ia="mock" if settings.ocr_mock else settings.ocr_model,
                     meta={"pipeline_version": "v1.6", "modo": "doble" if doble else "simple",
@@ -257,14 +257,14 @@ def procesar_documento(doc: dict, parar=lambda: False) -> None:
                 if not actual or actual["estado"] != "ocr_procesando":
                     return
                 conexion.execute(SQL["bloque_insertar"], {
-                    "version_id": version_id, "pagina": numero, "ancho": r["ancho"],
-                    "alto": r["alto"], "contenido": r["texto"], "semaforo": _semaforo(r)})
+                    "documento_id": documento_id, "version_id": version_id, "pagina": numero,
+                    "ancho": r["ancho"], "alto": r["alto"], "contenido": r["texto"],
+                    "semaforo": _semaforo(r)})
                 conexion.execute(SQL["pagina_insertar"],
                                  {"documento_id": documento_id, "numero": numero, **_pagina_bd(r)})
                 conexion.execute(SQL["version_meta_set"], {
                     "id": version_id, "ruta": ["paginas", str(numero)],
                     "valor": json.dumps(_meta_pagina(r), ensure_ascii=False)})
-                conexion.execute(SQL["version_texto_recalcular"], {"id": version_id})
         with tx() as conexion:
             actual = conexion.execute(SQL["doc_estado_actual"], {"id": documento_id}).fetchone()
             if not actual or actual["estado"] != "ocr_procesando":
@@ -330,8 +330,12 @@ def paginas(conexion: Connection, doc: dict) -> list[dict]:
     meta = doc["v_meta"] or {}
     validadas = set(meta.get("paginas_validadas", []))
     por_pagina = meta.get("paginas", {})
+    # final_aprobado no tiene bloques propios: el texto es el de la versión revisada.
+    version_id = doc["v_id"]
+    if doc["v_tipo"] == "final_aprobado":
+        version_id = meta.get("version_revisada_id") or version_id
     filas = conexion.execute(SQL["paginas_listar"],
-                             {"documento_id": doc["id"], "version_id": doc["v_id"]}).fetchall()
+                             {"documento_id": doc["id"], "version_id": version_id}).fetchall()
     # Las tablas se detectan en la versión OCR; valen mientras el texto no se haya editado (hash).
     ocr_meta = conexion.execute(
         "SELECT metadatos_proceso->'paginas' AS p, metadatos_proceso->'paginas_html' AS h "
@@ -450,18 +454,21 @@ def editar_pagina(conexion: Connection, doc: dict, numero: int, texto: str | Non
         _imagenes_set(conexion, doc, numero, ajustes)
         detalle["imagenes"] = len(ajustes)
     # Editar (o dar formato) no mejora el OCR: el semáforo se conserva salvo validación explícita.
+    # Copy-on-write: un bloque nunca se modifica; si cambia su contenido o semáforo se crea un
+    # bloque nuevo y se reapunta el mapa de esta versión.
     semaforo = "verde" if validada else bloque["semaforo"]
     if texto is not None and texto != bloque["contenido"]:
-        conexion.execute(SQL["bloque_actualizar"],
-                         {"id": bloque["id"], "contenido": texto, "semaforo": semaforo})
-        conexion.execute(SQL["version_texto_recalcular"], {"id": doc["v_id"]})
+        conexion.execute(SQL["bloque_derivar"], {
+            "id": bloque["id"], "version_id": doc["v_id"],
+            "contenido": texto, "semaforo": semaforo})
         # Sin texto en la auditoría: solo tamaños y huellas (nada de datos personales).
         detalle |= {"caracteres_antes": len(bloque["contenido"]), "caracteres_despues": len(texto),
                     "sha_antes": hashlib.sha256(bloque["contenido"].encode()).hexdigest()[:16],
                     "sha_despues": hashlib.sha256(texto.encode()).hexdigest()[:16]}
     elif validada and bloque["semaforo"] != "verde":
-        conexion.execute(SQL["bloque_actualizar"],
-                         {"id": bloque["id"], "contenido": bloque["contenido"], "semaforo": "verde"})
+        conexion.execute(SQL["bloque_derivar"], {
+            "id": bloque["id"], "version_id": doc["v_id"],
+            "contenido": bloque["contenido"], "semaforo": "verde"})
     if validada is not None:
         actuales = set((doc["v_meta"] or {}).get("paginas_validadas", []))
         actuales = actuales | {numero} if validada else actuales - {numero}
@@ -534,9 +541,9 @@ def releer_pagina(conexion: Connection, doc: dict, numero: int, fichero: bytes |
         capa = ocr.renderizar(pdf, "application/pdf")[numero - 1]["capa"]
     r = ocr.procesar_pagina({"png": png, "ancho": ancho, "alto": alto, "capa": capa},
                             numero, doble, pdf)
-    conexion.execute(SQL["bloque_actualizar"],
-                     {"id": bloque["id"], "contenido": r["texto"], "semaforo": _semaforo(r)})
-    conexion.execute(SQL["version_texto_recalcular"], {"id": doc["v_id"]})
+    conexion.execute(SQL["bloque_derivar"], {
+        "id": bloque["id"], "version_id": doc["v_id"], "contenido": r["texto"],
+        "semaforo": _semaforo(r)})
     _html_set(conexion, doc, numero, None)  # texto nuevo: el formato anterior ya no encaja
     conexion.execute(SQL["version_meta_set"], {"id": doc["v_id"], "ruta": ["paginas", str(numero)],
                                                "valor": json.dumps(_meta_pagina(r))})

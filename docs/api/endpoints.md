@@ -63,7 +63,7 @@ Los roles se releen de la base de datos en cada petición: un token no arrastra 
 | `GET` | `/api/v1/admin/users` | A | `usuarios` |
 | `PATCH` | `/api/v1/admin/users/{id}` | A | `usuarios`, `sesiones_usuario` |
 | `DELETE` | `/api/v1/admin/users/{id}/sessions` | A | `sesiones_usuario` |
-| `POST` | `/api/v1/transform/document` | T | `documentos`, `versiones_documento`, `bloques_layout`, `paginas_documento` |
+| `POST` | `/api/v1/transform/document` | T | `documentos`, `versiones_documento`, `bloques_layout`, `version_bloques`, `paginas_documento` |
 | `POST` | `/api/v1/transform/plain-text` | T, R | `versiones_documento` |
 | `POST` | `/api/v1/transform/build` | T, R | `versiones_documento` |
 | `GET` | `/api/v1/documents` | T, R | `documentos` |
@@ -73,7 +73,7 @@ Los roles se releen de la base de datos en cada petición: un token no arrastra 
 | `DELETE` | `/api/v1/documents/{id}` | T (dueño), A | `documentos` |
 | `GET` | `/api/v1/documents/{id}/versions` | R | `versiones_documento` |
 | `GET` | `/api/v1/documents/{id}/versions/{numero_version}` | R | `versiones_documento` |
-| `GET` | `/api/v1/documents/{id}/versions/{numero_version}/blocks` | R | `bloques_layout` |
+| `GET` | `/api/v1/documents/{id}/versions/{numero_version}/blocks` | R | `bloques_layout`, `version_bloques` |
 | `POST` | `/api/v1/documents/{id}/anonymize` | T, R | `versiones_documento`, `anotaciones_entidad`, `reglas_anonimizacion` |
 | `GET` | `/api/v1/documents/{id}/annotations` | R | `anotaciones_entidad` |
 | `PATCH` | `/api/v1/annotations/{id}` | R | `anotaciones_entidad` |
@@ -195,7 +195,7 @@ Sube el documento, guarda el fichero **cifrado** y ejecuta OCR y layout con Padd
 
 - 1 fila en `documentos`, con el original cifrado
 - versión `original` (sin texto)
-- versión `ocr_texto` con una fila por bloque en `bloques_layout`
+- versión `ocr_texto` con los bloques en `bloques_layout` (inmutables y del documento) y una fila por bloque en el mapa `version_bloques` (`V16`)
 - una fila por página en `paginas_documento`, con el contraste y el semáforo de calidad (`V14`)
 
 **Aquí no se anonimiza** (decisión 0004): el original cifrado se conserva para la revisión y la anonimización se aplica al construir la versión que va a revisión y al exportar.
@@ -309,11 +309,11 @@ Errores: `404` si el documento o el fichero no existen, `410` si el original ya 
 
 ### `GET /documents/{id}/versions/{numero_version}`
 
-`200` → la versión completa, incluido `contenido_texto` y `contenido_html`. El texto es el **de origen** de la versión: las sustituciones no se materializan aquí, sino al generar el PDF o el texto plano. Si la versión es `final_aprobado`, la ruta exige rol revisor o admin.
+`200` → la versión completa. Desde `V16` `contenido_texto` se **deriva** de los bloques de la versión (resolviendo la revisada si es `final_aprobado`) y `contenido_html` es `null`: no se almacena texto en `versiones_documento`. El texto es el **de origen** de la versión: las sustituciones no se materializan aquí, sino al generar el PDF o el texto plano. Si la versión es `final_aprobado`, la ruta exige rol revisor o admin.
 
 ### `GET /documents/{id}/versions/{numero_version}/blocks?page=`
 
-Lo que pinta el visor. Una entrada por fila de `bloques_layout`. Si la versión es `final_aprobado`, los bloques son los de la versión revisada (`revisiones.version_id`): la final no los duplica.
+Lo que pinta el visor. Una entrada por fila de `version_bloques` unida a su bloque inmutable en `bloques_layout` (página y orden de lectura viven en el mapa, no en el bloque). Si la versión es `final_aprobado`, se resuelven los bloques de la versión revisada (`metadatos_proceso->>'version_revisada_id'`): la final no tiene filas propias en `version_bloques` ni duplica bloques.
 
 ```json
 {
@@ -360,7 +360,7 @@ Errores: `404` si el documento o la regla no existen, `409` si ya hay un proceso
 
 `200` → `{ "items": [ { "id", "bloque_id", "categoria", "inicio_offset", "fin_offset", "texto_original", "pagina_numero", "accion_aplicada", "confianza_deteccion", "decision_revisor" } ] }`.
 
-Los offsets son índices de carácter dentro de `bloques_layout.contenido` del bloque `bloque_id`: **no** se cuentan sobre el texto completo de la versión. Una anotación sin `bloque_id` no se puede pintar en el PDF y el export la rechaza. `version` filtra por `version_id`, `categoria` por `categoria_id` y `pendientes=true` por `decision_revisor IS NULL` (A-09). `pagina_numero` se toma del bloque.
+Los offsets son índices de carácter dentro de `bloques_layout.contenido` del bloque `bloque_id`: **no** se cuentan sobre el texto completo de la versión. Una anotación sin `bloque_id` no se puede pintar en el PDF y el export la rechaza. `version` filtra por `version_id`, `categoria` por `categoria_id` y `pendientes=true` por `decision_revisor IS NULL` (A-09). `pagina_numero` se toma del mapa `version_bloques` de esa versión (para `final_aprobado` se resuelve la revisada).
 
 ### `PATCH /annotations/{id}`
 
@@ -616,9 +616,9 @@ cualquier estado ──DELETE /documents/{id}──→ eliminado
 | Login / logout | `sesiones_usuario` |
 | Cambio de rol, bloqueo o baja | `usuarios`, `sesiones_usuario` |
 | Revocar sesiones | `sesiones_usuario` |
-| Subida + OCR | `documentos`, `versiones_documento` (2), `bloques_layout`, `paginas_documento` |
+| Subida + OCR | `documentos`, `versiones_documento` (2), `bloques_layout`, `version_bloques`, `paginas_documento` |
 | Leer páginas u original | solo `auditoria` (el original, siempre) |
-| Anonimizar | `versiones_documento` (1), `anotaciones_entidad` (N) |
+| Anonimizar | `versiones_documento` (1), `version_bloques` (mapa copiado), `anotaciones_entidad` (N) |
 | Revisar anotación | `anotaciones_entidad` |
 | Abrir revisión | `revisiones` (`en_cola`), `documentos` |
 | Tomar o asignar revisión | `revisiones` |
@@ -651,7 +651,7 @@ Nota de implementación: no cambia el contrato de arriba. Lo que se añade fuera
 | **extra** `POST /documents/{id}/retry` | Vuelve a poner en cola un OCR `pendiente` con `ocr.error` (`OCR_FALLIDO` o `CANCELADO`). `409 DOCUMENTO_NO_REINTENTABLE` en cualquier otro caso. Audita `OCR_REINTENTADO` y devuelve el progreso. |
 | **extra** `GET /documents/{id}/pages/{n}/image` | PNG a 150 dpi renderizado desde el original cifrado; cada acceso se audita. |
 | Versiones y bloques | Hechas. Bloques sintéticos, uno por página (docs/export/pdf.md, modo secuencial). |
-| `POST /documents/{id}/anonymize` | Hecha. `regla_id` opcional (V1..V15 no siembran reglas: sin él se usan todas las categorías activas) y **extra** `modo` = `censurar\|borrar\|tachar\|etiqueta\|seudonimo\|iniciales`, por defecto `censurar` (rgpd-considerations.md). |
+| `POST /documents/{id}/anonymize` | Hecha. `regla_id` opcional (V1..V16 no siembran reglas: sin él se usan todas las categorías activas) y **extra** `modo` = `censurar\|borrar\|tachar\|etiqueta\|seudonimo\|iniciales`, por defecto `censurar` (rgpd-considerations.md). |
 | `GET /documents/{id}/annotations`, `PATCH /annotations/{id}` | Hechas. **extra** `POST /documents/{id}/annotations` para el falso negativo. |
 | Revisión | `GET /reviews`, `POST /documents/{id}/reviews`, `claim`, `PATCH /reviews/{id}` (exige `If-Match`; sin él, `428`), `reopen`, **`assign`** y **`sign-off`** están hechas. `assign` solo acepta un revisor activo (`404` si no) y exige `comentario` al reasignar una revisión en proceso; `sign-off` queda inalcanzable mientras A-15 siga en pausa (`requiere_visto_bueno` siempre `false`) pero responde `409` fuera de `pendiente_visto_bueno` y `403` a quien cerró la revisión. |
 | `POST /documents/{id}/export` | Hecha (A-16 a A-18). |

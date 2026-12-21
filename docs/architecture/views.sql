@@ -1,6 +1,6 @@
 -- views.sql
 -- Vistas listas para consumo por API (Backend/Frontend)
--- Ejecutar DESPUÉS de V15__flujo_revision_y_export.sql y de los índices.
+-- Ejecutar DESPUÉS de V16__versionado_bloques_inmutables.sql y de los índices.
 
 -- ============================================================
 -- 1. Documento con su versión actual + métricas rápidas
@@ -21,8 +21,16 @@ SELECT
     vd.id                         AS version_id,
     vd.numero_version,
     vd.tipo_version,
-    vd.contenido_texto,
-    vd.contenido_html,
+    -- El texto se deriva de los bloques de la versión; final_aprobado resuelve la revisada.
+    (SELECT string_agg(bl.contenido, E'\n\n' ORDER BY vb.pagina_numero, vb.orden_lectura)
+       FROM version_bloques vb
+       JOIN bloques_layout bl
+         ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+      WHERE vb.version_id = COALESCE(NULLIF(
+                CASE WHEN vd.tipo_version = 'final_aprobado'
+                     THEN vd.metadatos_proceso ->> 'version_revisada_id' END, '')::uuid,
+                vd.id)) AS contenido_texto,
+    NULL::text AS contenido_html,
     vd.ruta_pdf,
     vd.motor_ocr,
     vd.modelo_ia,
@@ -89,13 +97,14 @@ SELECT
     ae.texto_sustitucion,
     ae.confianza_deteccion,
     ae.motor_deteccion,
-    bl.pagina_numero,
+    vb.pagina_numero,
     ae.creado_en                  AS detectado_en,
     -- Contexto para UI (snippet alrededor, dentro del bloque)
     SUBSTRING(bl.contenido FROM GREATEST(1, ae.inicio_offset - 80) FOR 200) AS contexto_texto
 FROM anotaciones_entidad ae
-JOIN bloques_layout bl ON bl.id = ae.bloque_id
 JOIN versiones_documento vd ON vd.id = ae.version_id
+JOIN bloques_layout bl ON bl.id = ae.bloque_id AND bl.documento_id = vd.documento_id
+JOIN version_bloques vb ON vb.version_id = ae.version_id AND vb.bloque_id = ae.bloque_id
 JOIN documentos d ON d.id = vd.documento_id
 JOIN categorias_sensibles cs ON cs.id = ae.categoria_id
 WHERE ae.accion_aplicada = 'pendiente_revision'
@@ -198,9 +207,10 @@ SELECT
     ae.observaciones_revisor,
     -- Texto del bloque sobre el que cuentan los offsets (B3)
     bl.contenido AS texto_bloque,
-    bl.pagina_numero
+    vb.pagina_numero
 FROM anotaciones_entidad ae
 JOIN categorias_sensibles cs ON cs.id = ae.categoria_id
-JOIN bloques_layout bl ON bl.id = ae.bloque_id;
+JOIN bloques_layout bl ON bl.id = ae.bloque_id
+JOIN version_bloques vb ON vb.version_id = ae.version_id AND vb.bloque_id = ae.bloque_id;
 
 COMMENT ON VIEW v_entidad_detalle_diff IS 'Para componente UI diff: entidad y texto del bloque sobre el que cuentan sus offsets';

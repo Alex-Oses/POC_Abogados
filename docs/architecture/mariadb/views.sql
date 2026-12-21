@@ -1,5 +1,5 @@
 -- MariaDB 11.4+ · equivalente de ../views.sql
--- Ejecutar DESPUÉS de las migraciones V1–V15 y de los índices.
+-- Ejecutar DESPUÉS de las migraciones V1–V16 y de los índices.
 -- Sin JOIN LATERAL: se sustituye por tablas derivadas con ROW_NUMBER().
 -- Sin COUNT(*) FILTER: se sustituye por SUM(CASE WHEN ...).
 -- Sin PERCENTILE_CONT: mediana calculada con ROW_NUMBER() sobre la propia muestra.
@@ -22,8 +22,19 @@ SELECT
     vd.id                         AS version_id,
     vd.numero_version,
     vd.tipo_version,
-    vd.contenido_texto,
-    vd.contenido_html,
+    -- El texto se deriva de los bloques de la versión; final_aprobado resuelve la revisada.
+    -- Nota: GROUP_CONCAT respeta group_concat_max_len (1024 por defecto en la sesión).
+    (SELECT GROUP_CONCAT(bl.contenido ORDER BY vb.pagina_numero, vb.orden_lectura
+                         SEPARATOR '\n\n')
+       FROM version_bloques vb
+       JOIN bloques_layout bl
+         ON bl.id = vb.bloque_id AND bl.documento_id = vb.documento_id
+      WHERE vb.version_id = COALESCE(
+                CASE WHEN vd.tipo_version = 'final_aprobado'
+                     THEN NULLIF(JSON_UNQUOTE(JSON_EXTRACT(vd.metadatos_proceso,
+                                                            '$.version_revisada_id')), '')
+                END, vd.id)) AS contenido_texto,
+    NULL AS contenido_html,
     vd.ruta_pdf,
     vd.motor_ocr,
     vd.modelo_ia,
@@ -41,7 +52,7 @@ FROM documentos d
 JOIN usuarios u ON u.id = d.creado_por
 JOIN (
     SELECT id, documento_id, numero_version, tipo_version,
-           contenido_texto, contenido_html, ruta_pdf, motor_ocr, modelo_ia,
+           ruta_pdf, motor_ocr, modelo_ia,
            confianza_layout_promedio, metadatos_proceso,
            creado_en AS version_creado_en,
            ROW_NUMBER() OVER (PARTITION BY documento_id
@@ -87,12 +98,14 @@ SELECT
     ae.texto_sustitucion,
     ae.confianza_deteccion,
     ae.motor_deteccion,
-    bl.pagina_numero,
+    vb.pagina_numero,
     ae.creado_en                  AS detectado_en,
     SUBSTRING(bl.contenido FROM GREATEST(1, ae.inicio_offset - 80) FOR 200) AS contexto_texto
 FROM anotaciones_entidad ae
-JOIN bloques_layout bl ON bl.id = ae.bloque_id
 JOIN versiones_documento vd ON vd.id = ae.version_id
+JOIN bloques_layout bl ON bl.id = ae.bloque_id AND bl.documento_id = vd.documento_id
+JOIN version_bloques vb
+  ON vb.version_id = ae.version_id AND vb.bloque_id = ae.bloque_id
 JOIN documentos d ON d.id = vd.documento_id
 JOIN categorias_sensibles cs ON cs.id = ae.categoria_id
 WHERE ae.accion_aplicada = 'pendiente_revision'
@@ -197,7 +210,9 @@ SELECT
     ae.decision_revisor,
     ae.observaciones_revisor,
     bl.contenido AS texto_bloque,
-    bl.pagina_numero
+    vb.pagina_numero
 FROM anotaciones_entidad ae
 JOIN categorias_sensibles cs ON cs.id = ae.categoria_id
-JOIN bloques_layout bl ON bl.id = ae.bloque_id;
+JOIN bloques_layout bl ON bl.id = ae.bloque_id
+JOIN version_bloques vb
+  ON vb.version_id = ae.version_id AND vb.bloque_id = ae.bloque_id;

@@ -60,7 +60,7 @@ else
 fi
 
 PUERTO="${PUERTO:-8000}"
-echo "Esperando a que la app responda en http://127.0.0.1:${PUERTO}/ (la primera vez tarda: V1..V15 y semilla del admin)..."
+echo "Esperando a que la app responda en http://127.0.0.1:${PUERTO}/ (la primera vez tarda: V1..V16 y semilla del admin)..."
 listo=0
 if command -v curl >/dev/null 2>&1; then
   for _ in $(seq 1 90); do

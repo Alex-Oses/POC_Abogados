@@ -1,5 +1,5 @@
 -- MariaDB 11.4+ · equivalente de ../triggers.sql
--- Ejecutar DESPUÉS de las migraciones V1–V15 y de views.sql.
+-- Ejecutar DESPUÉS de las migraciones V1–V16 y de views.sql.
 -- Diferencias principales frente a PostgreSQL:
 --   · no hay TG_TABLE_NAME/TG_OP: cada tabla/evento tiene su propio trigger;
 --   · no hay RAISE EXCEPTION: se usa SIGNAL SQLSTATE '45000';
@@ -201,7 +201,7 @@ END//
 DROP PROCEDURE IF EXISTS sp_insert_version_documento//
 CREATE PROCEDURE sp_insert_version_documento(
     p_id CHAR(36), p_documento_id CHAR(36), p_numero_version INT, p_tipo_version VARCHAR(30),
-    p_contenido_texto TEXT, p_contenido_html TEXT, p_ruta_pdf VARCHAR(1000),
+    p_ruta_pdf VARCHAR(1000),
     p_motor_ocr VARCHAR(50), p_modelo_ia VARCHAR(100), p_confianza DECIMAL(4,3),
     p_metadatos JSON, p_creado_por CHAR(36)
 )
@@ -212,12 +212,12 @@ BEGIN
        AND es_actual;
 
     INSERT INTO versiones_documento (
-        id, documento_id, numero_version, tipo_version, contenido_texto, contenido_html,
+        id, documento_id, numero_version, tipo_version,
         ruta_pdf, motor_ocr, modelo_ia, confianza_layout_promedio, metadatos_proceso,
         creado_por, es_actual
     ) VALUES (
         COALESCE(p_id, UUID()), p_documento_id, p_numero_version, p_tipo_version,
-        p_contenido_texto, p_contenido_html, p_ruta_pdf, p_motor_ocr, p_modelo_ia,
+        p_ruta_pdf, p_motor_ocr, p_modelo_ia,
         p_confianza, COALESCE(p_metadatos, JSON_OBJECT()), p_creado_por, true
     );
 END//

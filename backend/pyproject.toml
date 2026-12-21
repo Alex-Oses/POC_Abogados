@@ -36,7 +36,7 @@ include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["bd: necesita un PostgreSQL con V1..V15 aplicadas"]
+markers = ["bd: necesita un PostgreSQL con V1..V16 aplicadas"]
 
 [tool.ruff]
 target-version = "py312"
