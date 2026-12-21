@@ -22,14 +22,16 @@ imposible (dos revisiones abiertas, dos cierres o dos versiones), que también s
 Devuelve 1 si hay algún grave o el fuzz no arranca.
 
 Ajustes por entorno: MONKEY_EXAMPLES (ejemplos de schemathesis), MONKEY_CHECKS,
-MONKEY_ESPERA_OCR (segundos de espera por documento, 600), MONKEY_ESPERA_IA (segundos
+MONKEY_ESPERA_OCR (segundos sin avance antes de dar un documento por atascado, 600),
+MONKEY_ESPERA_IA (segundos
 por pregunta a la IA, 960: el servidor permite hasta 3 rondas de 300 s), MONKEY_UI=0 (sin
 navegador), MONKEY_ENORME=1 (añade el PDF de 500 MB; el perfil de mono sube MAX_UPLOAD_MB),
 MONKEY_EXCLUIR (nombres o trozos de ruta separados por comas que no se suben; p. ej.
 `pdf_100_paginas.pdf` o `tabla_1000_filas.pdf`), MONKEY_CALIDAD_OCR=1 (mide la similitud
 de la transcripción con el texto esperado: solo con OCR real), MONKEY_CALIDAD_MIN (umbral
 de similitud, 0.6), MONKEY_ANONIMIZACION=1 (fase de anonimización con las 24 categorías,
-los 6 modos y la vía manual; solo con OCR real).
+los 6 modos y la vía manual; solo con OCR real), MONKEY_SOLO_ANONIMIZACION=1 (con OCR real,
+solo la fase de anonimización: sin corpus base/tortura, interfaz ni fuzzing).
 """
 
 import hashlib
@@ -62,8 +64,10 @@ ESPERA_OCR = int(os.environ.get("MONKEY_ESPERA_OCR", "600"))
 EXCLUIR = [x.strip() for x in os.environ.get("MONKEY_EXCLUIR", "").split(",") if x.strip()]
 CALIDAD_OCR = os.environ.get("MONKEY_CALIDAD_OCR") == "1"  # solo tiene sentido con OCR real
 CALIDAD_MIN = float(os.environ.get("MONKEY_CALIDAD_MIN", "0.6"))
+SOLO_ANONIMIZACION = os.environ.get("MONKEY_SOLO_ANONIMIZACION") == "1"
 # La fase de anonimización solo se ejecuta con OCR real (en mocks el texto sale de la capa).
-ANONIMIZACION = os.environ.get("MONKEY_ANONIMIZACION") == "1" and CALIDAD_OCR
+ANONIMIZACION = (os.environ.get("MONKEY_ANONIMIZACION") == "1"
+                 or SOLO_ANONIMIZACION) and CALIDAD_OCR
 # El cliente no puede cortar antes que el servidor: MAX_RONDAS (3) × LLM_TIMEOUT_SEG (300 s).
 ESPERA_IA = int(os.environ.get("MONKEY_ESPERA_IA", "960"))
 CORPUS = Path("/tmp/corpus")
@@ -138,27 +142,63 @@ def entrar_como(cliente: httpx.Client, email: str) -> dict:
     raise SystemExit(f"No se pudo entrar como {email}: {r.status_code} {r.text[:200]}")
 
 
-def esperar_ocr(cliente: httpx.Client, cabeceras: dict, doc_id: str) -> str:
-    """Un 202 solo dice que el documento se encoló: se espera al estado final."""
-    fin = time.time() + ESPERA_OCR
-    estado = "desconocido"
-    while time.time() < fin:
+def esperar_ocrs(cliente: httpx.Client, cabeceras: dict,
+                 doc_ids: list[str], segundos: int | None = None) -> dict[str, dict]:
+    """Espera a que terminen todos los documentos encolados a la vez.
+
+    `segundos` es el máximo sin que ningún documento cambie de estado (un atasco de la
+    cola), no el tope de cada documento: con la cola llena, el último puede esperar horas.
+    Devuelve {id: {"estado": ..., "fin": monotonic}}.
+    """
+    limite = segundos or ESPERA_OCR
+    pendientes = {d: ("desconocido", -1) for d in doc_ids if d}
+    finales: dict[str, dict] = {}
+    ultimo_cambio = time.monotonic()
+    intervalo = 2 if len(pendientes) <= 10 else 5
+    while pendientes and time.monotonic() - ultimo_cambio < limite:
+        for doc_id in list(pendientes):
+            try:
+                r = cliente.get(f"{BASE}/api/v1/documents/{doc_id}", headers=cabeceras, timeout=30)
+                if r.status_code == 200:
+                    estado = r.json().get("estado", pendientes[doc_id][0])
+                    paginas = pendientes[doc_id][1]
+                    if estado == "ocr_procesando":
+                        # Un PDF largo sigue en `ocr_procesando` mientras avanza: cuenta como avance.
+                        p = cliente.get(f"{BASE}/api/v1/documents/{doc_id}/progress",
+                                        headers=cabeceras, timeout=30)
+                        if p.status_code == 200:
+                            paginas = p.json().get("pages_done", paginas)
+                    firma = (estado, paginas)
+                    if firma != pendientes[doc_id]:
+                        pendientes[doc_id] = firma
+                        ultimo_cambio = time.monotonic()
+                    if estado not in ("pendiente", "ocr_procesando"):
+                        finales[doc_id] = {"estado": estado, "fin": time.monotonic()}
+                        del pendientes[doc_id]
+            except httpx.HTTPError:
+                pass
+        if pendientes:
+            time.sleep(intervalo)
+    fin = time.monotonic()
+    for doc_id, (estado, _) in pendientes.items():
+        # `pendiente` también puede ser un OCR que falló: el error vive en el progreso.
         try:
-            r = cliente.get(f"{BASE}/api/v1/documents/{doc_id}", headers=cabeceras, timeout=30)
-            if r.status_code == 200:
-                estado = r.json().get("estado", estado)
-                if estado not in ("pendiente", "ocr_procesando"):
-                    return estado
+            r = cliente.get(f"{BASE}/api/v1/documents/{doc_id}/progress",
+                            headers=cabeceras, timeout=30)
+            error = r.json().get("error") if r.status_code == 200 else None
         except httpx.HTTPError:
-            pass
-        time.sleep(2)
-    # `pendiente` también puede ser un OCR que falló: el error vive en el progreso, no en el estado.
-    try:
-        r = cliente.get(f"{BASE}/api/v1/documents/{doc_id}/progress", headers=cabeceras, timeout=30)
-        error = r.json().get("error") if r.status_code == 200 else None
-    except httpx.HTTPError:
-        error = None
-    return f"ocr fallido ({error})" if error else f"sin terminar ({estado})"
+            error = None
+        finales[doc_id] = {
+            "estado": f"ocr fallido ({error})" if error else f"sin terminar ({estado})",
+            "fin": fin,
+        }
+    return finales
+
+
+def esperar_ocr(cliente: httpx.Client, cabeceras: dict, doc_id: str,
+                segundos: int | None = None) -> str:
+    """Un 202 solo dice que el documento se encoló: se espera al estado final."""
+    return esperar_ocrs(cliente, cabeceras, [doc_id], segundos)[doc_id]["estado"]
 
 
 def subir(cliente: httpx.Client, cabeceras: dict, nombre: str, datos: bytes,
@@ -201,7 +241,8 @@ def subir_corpus(cliente: httpx.Client, cabeceras: dict, partes: dict[str, bytes
                  esperado: dict[str, str], seccion: str,
                  textos: dict[str, str] | None = None,
                  riesgos: dict[str, str] | None = None) -> None:
-    """`esperado` va por ruta completa (el manifiesto de tortura usa `familia/fichero`)."""
+    """Sube todo el corpus a la cola y después espera al OCR de todos a la vez."""
+    subidos: list[tuple[str, dict, str | None, float]] = []
     for ruta, datos in partes.items():
         if _excluida(ruta):
             continue
@@ -211,21 +252,26 @@ def subir_corpus(cliente: httpx.Client, cabeceras: dict, partes: dict[str, bytes
         fila["seccion"], fila["ruta"] = seccion, ruta
         if (riesgos or {}).get(ruta):
             fila["riesgo"] = riesgos[ruta]
-        if doc_id:
-            estado = esperar_ocr(cliente, cabeceras, doc_id)
-            fila["ocr"] = estado
-            fila["tiempo_total_s"] = round(time.monotonic() - inicio, 1)
-            if CALIDAD_OCR and estado.startswith("ocr_completado"):
-                det = comprobar_calidad(cliente, cabeceras, ruta, doc_id,
-                                        (textos or {}).get(ruta, ""))
-                fila.update({k: v for k, v in det.items() if k != "error"})
-                if det.get("error"):
-                    fila["error"] = det["error"]
-            if ruta.startswith(("activo/", "polyglot/", "estructura/")):
-                fila["app_viva"] = salud(cliente)
-            if estado.startswith(("sin terminar", "ocr fallido")):
-                anotar(seccion, ruta, "acepta", None, estado).update(
-                    {"gravedad": "medio", "http": "-", "ocr": estado})
+        subidos.append((ruta, fila, doc_id, inicio))
+    finales = esperar_ocrs(cliente, cabeceras, [d for _, _, d, _ in subidos if d])
+    for ruta, fila, doc_id, inicio in subidos:
+        if not doc_id:
+            continue
+        res = finales[doc_id]
+        estado = res["estado"]
+        fila["ocr"] = estado
+        fila["tiempo_total_s"] = round(res["fin"] - inicio, 1)
+        if CALIDAD_OCR and estado.startswith("ocr_completado"):
+            det = comprobar_calidad(cliente, cabeceras, ruta, doc_id,
+                                    (textos or {}).get(ruta, ""))
+            fila.update({k: v for k, v in det.items() if k != "error"})
+            if det.get("error"):
+                fila["error"] = det["error"]
+        if ruta.startswith(("activo/", "polyglot/", "estructura/")):
+            fila["app_viva"] = salud(cliente)
+        if estado.startswith(("sin terminar", "ocr fallido")):
+            anotar(seccion, ruta, "acepta", None, estado).update(
+                {"gravedad": "medio", "http": "-", "ocr": estado})
 
 
 def preparar_documento_interfaz(cliente: httpx.Client, cabeceras: dict, nombre: str,
@@ -435,16 +481,21 @@ def carreras_subidas(cliente: httpx.Client, cabeceras: dict) -> None:
                             files={"file": (nombre, datos, "application/pdf")})
 
     igual = pdf_marca("duplicado a la vez")
-    _carrera("dos suben el mismo fichero a la vez",
-             [lambda: sube("duplicado.pdf", igual), lambda: sube("duplicado.pdf", igual)],
-             bien=lambda c, r: sorted(c) == [202, 409],
-             nota_ok="uno entra y el otro se marca duplicado",
-             nota_mal="dos documentos para el mismo fichero, o ninguno entra")
-    _carrera("dos suben el mismo nombre a la vez",
-             [lambda: sube("mismo_nombre.pdf", pdf_marca("contenido A")),
-              lambda: sube("mismo_nombre.pdf", pdf_marca("contenido B"))],
-             bien=lambda c, r: c == [202, 202],
-             nota_mal="contenido distinto y aun así se descarta como duplicado")
+    respuestas = _carrera("dos suben el mismo fichero a la vez",
+                          [lambda: sube("duplicado.pdf", igual),
+                           lambda: sube("duplicado.pdf", igual)],
+                          bien=lambda c, r: sorted(c) == [202, 409],
+                          nota_ok="uno entra y el otro se marca duplicado",
+                          nota_mal="dos documentos para el mismo fichero, o ninguno entra")
+    respuestas += _carrera("dos suben el mismo nombre a la vez",
+                           [lambda: sube("mismo_nombre.pdf", pdf_marca("contenido A")),
+                            lambda: sube("mismo_nombre.pdf", pdf_marca("contenido B"))],
+                           bien=lambda c, r: c == [202, 202],
+                           nota_mal="contenido distinto y aun así se descarta como duplicado")
+    # Los aceptados quedan encolados: se esperan para no dejar atasco a las fases siguientes.
+    ids = [r.json().get("id") for r in respuestas
+           if not isinstance(r, Exception) and r.status_code == 202]
+    esperar_ocrs(cliente, cabeceras, ids)
 
 
 def carreras_ocr(cliente: httpx.Client, cabeceras: dict) -> None:
@@ -814,6 +865,9 @@ def documentos_informe(filas: list[dict]) -> list[dict]:
 
 
 def main() -> int:
+    if SOLO_ANONIMIZACION and not ANONIMIZACION:
+        raise SystemExit("MONKEY_SOLO_ANONIMIZACION=1 exige OCR real "
+                         "(pista real y MONKEY_CALIDAD_OCR=1)")
     SALIDA.mkdir(parents=True, exist_ok=True)
     inicio = datetime.now()
     fichero_ui = Path("/tmp/monkey-ui.pdf")
@@ -824,55 +878,69 @@ def main() -> int:
     with httpx.Client(timeout=60) as cliente:
         esperar(cliente)
         cabeceras = entrar_como(cliente, EMAIL)
-        token = cabeceras["Authorization"].removeprefix("Bearer ")
+        if not SOLO_ANONIMIZACION:
+            print("Corpus base:")
+            subir_corpus(cliente, cabeceras, corpus(), ESPERADO_BASE, "base",
+                         textos_corpus() if CALIDAD_OCR else None)
 
-        print("Corpus base:")
-        subir_corpus(cliente, cabeceras, corpus(), ESPERADO_BASE, "base",
-                     textos_corpus() if CALIDAD_OCR else None)
+            print("Tortura por familia:")
+            tortura_dir = CORPUS / "tortura"
+            manifiesto = json.loads(tortura.generar(tortura_dir).read_text(encoding="utf-8"))
+            piezas = {ruta: (tortura_dir / ruta).read_bytes() for ruta in manifiesto}
+            esperado = {ruta: manifiesto[ruta]["esperado"] for ruta in manifiesto}
+            textos_tortura = {ruta: manifiesto[ruta]["texto"] for ruta in manifiesto
+                              if manifiesto[ruta].get("texto")}
+            riesgos = {ruta: manifiesto[ruta].get("nota", "") for ruta in manifiesto}
+            subir_corpus(cliente, cabeceras, piezas, esperado, "tortura", textos_tortura,
+                         riesgos)
 
-        print("Tortura por familia:")
-        tortura_dir = CORPUS / "tortura"
-        manifiesto = json.loads(tortura.generar(tortura_dir).read_text(encoding="utf-8"))
-        piezas = {ruta: (tortura_dir / ruta).read_bytes() for ruta in manifiesto}
-        esperado = {ruta: manifiesto[ruta]["esperado"] for ruta in manifiesto}
-        textos_tortura = {ruta: manifiesto[ruta]["texto"] for ruta in manifiesto
-                          if manifiesto[ruta].get("texto")}
-        riesgos = {ruta: manifiesto[ruta].get("nota", "") for ruta in manifiesto}
-        subir_corpus(cliente, cabeceras, piezas, esperado, "tortura", textos_tortura,
-                     riesgos)
+            if os.environ.get("MONKEY_ENORME") == "1":
+                print("PDF de 500 MB:")
+                subir_corpus(cliente, cabeceras, {"enorme/pdf_500_mb.pdf": enorme()},
+                             {"pdf_500_mb.pdf": "cualquiera"}, "enorme")
 
-        if os.environ.get("MONKEY_ENORME") == "1":
-            print("PDF de 500 MB:")
-            subir_corpus(cliente, cabeceras, {"enorme/pdf_500_mb.pdf": enorme()},
-                         {"pdf_500_mb.pdf": "cualquiera"}, "enorme")
+            print("Nombres de fichero hostiles:")
+            # Bytes distintos por fichero: con los mismos, la app responde 409 duplicado y el
+            # nombre nunca se evalúa.
+            hostiles = []
+            for i, nombre in enumerate(NOMBRES):
+                fila, doc_id = subir(cliente, cabeceras, nombre, pdf(1 + i))
+                fila["seccion"] = "nombres"
+                hostiles.append((fila, doc_id))
+            finales_hostiles = esperar_ocrs(cliente, cabeceras,
+                                            [d for _, d in hostiles if d])
+            for fila, doc_id in hostiles:
+                if doc_id:
+                    fila["ocr"] = finales_hostiles[doc_id]["estado"]
 
-        print("Nombres de fichero hostiles:")
-        # Bytes distintos por fichero: con los mismos, la app responde 409 duplicado y el
-        # nombre nunca se evalúa.
-        for i, nombre in enumerate(NOMBRES):
-            fila, _ = subir(cliente, cabeceras, nombre, pdf(1 + i))
-            fila["seccion"] = "nombres"
+            print("Preparando el documento de la interfaz:")
+            doc_largo = preparar_documento_interfaz(cliente, cabeceras, nombre_largo,
+                                                    pdf_linea_larga())
+            if doc_largo:
+                preparar_anotacion_larga(cliente, doc_largo)
+            print("Permisos por rol:")
+            comprobar_roles(cliente, doc_largo)
+            print("Carreras: subidas, OCR, edición, revisión, anotaciones y sistema")
+            comprobar_carreras(cliente, cabeceras, doc_largo)
 
-        print("Preparando el documento de la interfaz:")
-        doc_largo = preparar_documento_interfaz(cliente, cabeceras, nombre_largo,
-                                                pdf_linea_larga())
-        if doc_largo:
-            preparar_anotacion_larga(cliente, doc_largo)
-        print("Permisos por rol:")
-        comprobar_roles(cliente, doc_largo)
-        print("Carreras: subidas, OCR, edición, revisión, anotaciones y sistema")
-        comprobar_carreras(cliente, cabeceras, doc_largo)
         if ANONIMIZACION:
             print("Anonimización (24 categorías, 6 modos y vía manual):")
             resultado_anon = anonimizacion.ejecutar(
                 cliente, BASE, cabeceras, cabeceras_de(cliente, "revisor"), SALIDA,
-                esperar_ocr, commit=os.environ.get("MONKEY_COMMIT", ""))
+                esperar_ocrs, commit=os.environ.get("MONKEY_COMMIT", ""))
             print(f"Informe de anonimización: {resultado_anon['md']} "
                   f"({resultado_anon['defectos']} defectos)")
 
-    print("Interfaz (Chromium sin pantalla):")
-    FILAS.extend(ui.corre(fichero_ui, nombre_largo))
-    codigo_fuzz, log = fuzz(token)
+    if SOLO_ANONIMIZACION:
+        print("Modo solo anonimización: sin interfaz ni fuzzing.")
+        codigo_fuzz, log = 0, "omitido (MONKEY_SOLO_ANONIMIZACION=1)"
+    else:
+        print("Interfaz (Chromium sin pantalla):")
+        FILAS.extend(ui.corre(fichero_ui, nombre_largo))
+        # Token nuevo: la tanda real dura horas y la sesión caduca en una.
+        with httpx.Client(timeout=60) as cliente_fuzz:
+            token = entrar_como(cliente_fuzz, EMAIL)["Authorization"].removeprefix("Bearer ")
+        codigo_fuzz, log = fuzz(token)
 
     graves = [f for f in FILAS if f["gravedad"] == "grave"]
     medios = [f for f in FILAS if f["gravedad"] == "medio"]
@@ -885,8 +953,8 @@ def main() -> int:
         f"- **App**: {BASE} (PostgreSQL temporal en RAM, red sin salida, datos ficticios)",
         f"- **Subidas**: {len([f for f in FILAS if f['seccion'] in ('base', 'tortura', 'enorme', 'nombres')])}"
         f" · graves {len(graves)} · medios {len(medios)} · correctos {len(ok)}",
-        f"- **Sin esperar al OCR**: {ESPERA_OCR} s por documento · "
-        f"**Interfaz**: {'sí' if os.environ.get('MONKEY_UI') != '0' else 'no'} (Chromium sin pantalla)",
+        f"- **Sin avance del OCR**: {ESPERA_OCR} s · "
+        f"**Interfaz**: {'no' if SOLO_ANONIMIZACION or os.environ.get('MONKEY_UI') == '0' else 'sí'} (Chromium sin pantalla)",
         (f"- **Calidad OCR**: sí · similitud mínima {CALIDAD_MIN:.2f}" if CALIDAD_OCR
          else "- **Calidad OCR**: no (solo con OCR real y `MONKEY_CALIDAD_OCR=1`)"),
         *([f"- **Excluidos**: {', '.join(EXCLUIR)}"] if EXCLUIR else []),
@@ -1000,6 +1068,38 @@ def _check() -> None:
     assert _excluida("pdf_100_paginas.pdf")
     assert not _excluida("maqueta/tabla_1000_filas.pdf")
     EXCLUIR.pop()
+
+    # La espera en lote termina cuando acaban todos; si uno no avanza, lo da por atascado.
+    class RespuestaFalsa:
+        status_code = 200
+
+        def __init__(self, cuerpo):
+            self.cuerpo = cuerpo
+
+        def json(self):
+            return self.cuerpo
+
+    class ClienteFalso:
+        def __init__(self, estados):
+            self.estados = estados
+
+        def get(self, url, **_):
+            doc_id = url.rstrip("/").split("/")[-1]
+            if url.endswith("/progress"):
+                return RespuestaFalsa({"pages_done": 2})
+            return RespuestaFalsa({"estado": self.estados.get(doc_id, "pendiente")})
+
+    dormir = time.sleep
+    time.sleep = lambda _: None
+    try:
+        ok = esperar_ocrs(ClienteFalso({"a": "ocr_completado", "b": "ocr_procesando"}),
+                          {}, ["a", "b"], segundos=0.05)
+        assert ok["a"]["estado"] == "ocr_completado"
+        assert ok["b"]["estado"] == "sin terminar (ocr_procesando)"
+        atasco = esperar_ocrs(ClienteFalso({"a": "pendiente"}), {}, ["a"], segundos=0.01)
+        assert atasco["a"]["estado"] == "sin terminar (pendiente)"
+    finally:
+        time.sleep = dormir
     print("ok: clasificación y helpers del runner")
 
 

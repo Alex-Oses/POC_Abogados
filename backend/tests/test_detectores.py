@@ -20,6 +20,8 @@ POSITIVOS = [
     ("ICAT nº 1234", "NUM_COLEGIADO", "1234"),
     ("Pasaporte nº XAB123456", "PASAPORTE", "XAB123456"),
     ("pasaporte ordinario PAB1234567", "PASAPORTE", "PAB1234567"),
+    ("XAB123456", "PASAPORTE", "XAB123456"),
+    ("PAB1234567", "PASAPORTE", "PAB1234567"),
     ("Prueba de ADN", "DATOS_GENETICOS", "Prueba de ADN"),
     ("enfermedad genética", "DATOS_GENETICOS", "enfermedad genética"),
     ("Reconocimiento facial", "DATOS_BIOMETRICOS", "Reconocimiento facial"),

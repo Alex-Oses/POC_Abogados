@@ -137,10 +137,21 @@ def _defecto(defectos: list[dict], tipo: str, fichero: str, detalle: str, **extr
     defectos.append({"tipo": tipo, "fichero": fichero, "detalle": detalle, **extra})
 
 
+def _subir(cliente: httpx.Client, base: str, cab_tr: dict, nombre: str, pdf: bytes) -> str:
+    r = _ok(cliente.post(f"{base}/api/v1/transform/document", headers=cab_tr,
+                         files={"file": (nombre, pdf, "application/pdf")},
+                         data={"modo": "doble"}, timeout=180), (202,), "subir")
+    doc_id = r.json().get("id")
+    if not doc_id:
+        raise FaseError("subir: respuesta sin id")
+    return doc_id
+
+
 def _procesar_documento(cliente: httpx.Client, base: str, cab_tr: dict, cab_rev: dict,
-                        nombre: str, pdf: bytes, info: dict, esperar_ocr,
+                        nombre: str, info: dict, doc_id: str | None, estado_ocr: str,
+                        ocr_s: float, error_subida: str,
                         categorias_id: dict[str, str], defectos: list[dict]) -> dict:
-    """Ejecuta el flujo completo de un documento y devuelve su registro y métricas."""
+    """Ejecuta el flujo completo de un documento ya transcrito y devuelve su registro."""
     inicio = time.monotonic()
     reg: dict = {
         "fichero": nombre, "trampa": bool(info["trampa"]), "modo": info["modo"],
@@ -151,21 +162,15 @@ def _procesar_documento(cliente: httpx.Client, base: str, cab_tr: dict, cab_rev:
         "_cat_detectadas": {c: 0 for c in info["categorias"]},
         "_extras_detalle": [],
     }
-    t_ocr = t_anon = 0.0
+    t_ocr = ocr_s
+    t_anon = 0.0
     try:
-        r = _ok(cliente.post(f"{base}/api/v1/transform/document", headers=cab_tr,
-                             files={"file": (nombre, pdf, "application/pdf")},
-                             data={"modo": "doble"}, timeout=180), (202,), "subir")
-        doc_id = r.json().get("id")
-        if not doc_id:
-            raise FaseError("subir: respuesta sin id")
+        if error_subida:
+            raise FaseError(error_subida)
         reg["doc_id"] = doc_id
-        t0 = time.monotonic()
-        estado = esperar_ocr(cliente, cab_tr, doc_id)
-        t_ocr = time.monotonic() - t0
-        reg["ocr"] = estado
-        if not estado.startswith("ocr_completado"):
-            raise FaseError(f"OCR no completado: {estado}")
+        reg["ocr"] = estado_ocr
+        if not estado_ocr.startswith("ocr_completado"):
+            raise FaseError(f"OCR no completado: {estado_ocr}")
 
         paginas_ocr = _json(cliente.get(f"{base}/api/v1/documents/{doc_id}/pages",
                                         headers=cab_tr, timeout=60), (200,),
@@ -500,9 +505,12 @@ def _markdown(datos: dict, resultados: list[dict], categorias: dict[str, dict],
 
 
 def ejecutar(cliente: httpx.Client, base: str, cab_tr: dict, cab_rev: dict,
-             salida: Path, esperar_ocr, *, commit: str = "",
+             salida: Path, esperar_ocrs, *, commit: str = "",
              imprimir=print) -> dict:
-    """Lanza la fase completa y deja `informe-anonimizacion-*.md/.json` en `salida`."""
+    """Lanza la fase completa y deja `informe-anonimizacion-*.md/.json` en `salida`.
+
+    Encola los 18 documentos a la vez y espera al OCR de todos antes de anonimizar: así se
+    prueba también la cola (y ningún documento queda atascado tras un atasco anterior)."""
     inicio = datetime.now()
     datos_corpus, manifiesto = sensibles.construir()
     docs = manifiesto["documentos"]
@@ -513,11 +521,23 @@ def ejecutar(cliente: httpx.Client, base: str, cab_tr: dict, cab_rev: dict,
     defectos: list[dict] = []
     resultados: list[dict] = []
     fase_inicio = time.monotonic()
+    subidos = []
     for nombre, info in docs.items():
         imprimir(f"  anonimización {nombre} ({info['modo']})")
-        reg = _procesar_documento(cliente, base, cab_tr, cab_rev, nombre, datos_corpus[nombre],
-                                  info, esperar_ocr, categorias_id, defectos)
-        # Métricas por categoría a partir de los pares (se conservan en el registro interno).
+        t_subida = time.monotonic()
+        try:
+            doc_id = _subir(cliente, base, cab_tr, nombre, datos_corpus[nombre])
+            subidos.append((nombre, info, doc_id, t_subida, ""))
+        except Exception as error:  # noqa: BLE001 - un fallo de un documento no corta la tanda
+            subidos.append((nombre, info, None, t_subida,
+                            f"{type(error).__name__}: {error}"[:300]))
+    finales = esperar_ocrs(cliente, cab_tr, [d for _, _, d, _, _ in subidos if d])
+    for nombre, info, doc_id, t_subida, error_subida in subidos:
+        res = finales.get(doc_id) if doc_id else None
+        estado = res["estado"] if res else ""
+        ocr_s = round(res["fin"] - t_subida, 2) if res else 0.0
+        reg = _procesar_documento(cliente, base, cab_tr, cab_rev, nombre, info, doc_id,
+                                  estado, ocr_s, error_subida, categorias_id, defectos)
         resultados.append(reg)
         if reg.get("error"):
             imprimir(f"    {reg['error']}")

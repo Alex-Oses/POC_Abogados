@@ -30,6 +30,10 @@ CATEGORIAS_REGLA = (
 # Categorías semánticas: su texto no debe propagarse a otras páginas por coincidencia literal.
 NO_REPETIR = frozenset(CATEGORIAS_REGLA) | {"PASAPORTE"}
 
+# Formato de pasaporte español (3 letras + 6-8 cifras): se detecta aunque el OCR pierda
+# la etiqueta «Pasaporte» y Presidio lo confunda con un nombre.
+PASAPORTE_RX = re.compile(r"^[A-Z]{3}\d{6,8}$")
+
 _LINEA = r"[^.,;\n]"  # contenido de una cláusula, sin cruzar frases ni saltos
 
 # --- Fecha de nacimiento: fecha estándar o textual anclada a nacimiento ---------------
@@ -94,6 +98,7 @@ _REGLAS: list[tuple[str, float, re.Pattern[str]]] = [
         r"(?P<valor>[A-Z]{1,3}\d{5,8}(?:[- ]?[A-Z])?|\d{6,9}(?:[- ]?[A-Z])?)\b",
         re.IGNORECASE,
     )),
+    ("PASAPORTE", 0.95, re.compile(r"\b[A-Z]{3}\d{6,8}\b")),
     # Genéticos y biométricos
     ("DATOS_GENETICOS", 0.88, re.compile(
         r"\b(?:prueba|an[aá]lisis|estudio|test|perfil|secuenciaci[oó]n|mutaci[oó]n|"
