@@ -33,13 +33,13 @@
 
 ## Remarcado de incoherencias OCR
 
-- Rama `fix/remarcar-doble-lectura` (integrada en #194); el siguiente ajuste va en `fix/remarcado-ocr-imagen-primero`, desde `origin/main`.
-- `ocr.py`: para avisos con pistas, busca primero en la imagen visible y usa la capa PDF como respaldo; el diagnóstico del BOE mostró que la capa PDF ganaba antes que RapidOCR aunque este encontraba la palabra correcta. Compara vecinos como palabras normalizadas entre líneas; si RapidOCR los funde, usa contexto normalizado completo. Exige acuerdo contextual y favorece coincidencia literal cercana.
+- Ramas `fix/remarcar-doble-lectura` (#194) y `fix/remarcado-ocr-imagen-primero` (#195); el ajuste final va en `fix/remarcado-sin-falso-positivo`, desde `origin/main`.
+- `ocr.py`: con pistas busca primero en la imagen y usa la capa PDF como respaldo; compara vecinos normalizados entre líneas y acepta coincidencia literal cercana aunque el contexto no se pueda puntuar. Con contexto, descarta aproximadas no confirmadas y literales lejanos: si RapidOCR 1.4.4 omite la línea correcta (como en la página 4 del BOE, donde devuelve líneas sin espacios) se devuelve `None` en vez de marcar «Dicha asociación».
 - `documents.py`, API y `static/app.js`: pistas opcionales compatibles con los clientes antiguos; el frontend calcula posición/contexto y recalcula cajas de avisos de doble lectura ya guardados, sin alterar la transcripción. Si no encuentra caja, permite reintentar al pasar el cursor. Contrato actualizado en `docs/api/endpoints.md`.
-- Tests añadidos para ocurrencias repetidas por posición/contexto, coincidencia aproximada frente a exacta, contexto entre líneas y capa PDF, prioridad de caja OCR con pistas, números cortos y coherencia de cajas tras tabular tablas.
-- Validación: `pytest backend/tests -q` (195 passed, 13 skipped), Ruff y `node --check static/app.js`; prueba local con la imagen servida por Playwright y los PDFs ficticios de `pruebas/`.
-- Playwright, `localhost:8010`, BOE página 4: el endpoint todavía daba y=1270 en «Dicha asociación»; al analizar localmente esa misma imagen, RapidOCR daba el plural correcto en y=1244 con contexto 1.0, frente a contexto 0.0 para el singular. La transcripción no se modificó.
-- Pendiente desplegar y volver a comprobar visualmente el último ajuste en `localhost:8010`; aquí solo tengo acceso al servidor por HTTP, no a su terminal de proceso.
+- Tests añadidos para ocurrencias repetidas por posición/contexto, coincidencia aproximada frente a exacta, contexto entre líneas y capa PDF, salida real de rapidocr 1.4.4 sin línea correcta, literal cercano con palabras fundidas, números cortos y coherencia de cajas tras tabular tablas.
+- Validación: `pytest backend/tests -q` (197 passed, 13 skipped), Ruff y `node --check static/app.js`; reproducida la salida del servidor con rapidocr 1.4.4 en entorno temporal: devuelve `None`, `x=506.7,y=1418` y `x=205,y=1442` para los tres avisos.
+- Playwright, `localhost:8010`, BOE página 4: confirmado que el frontend hace un POST nuevo en cada carga y que el servidor devuelve la caja errónea con «Dicha asociación» (`x=267.5,y=1270`) porque rapidocr 1.4.4 no detecta la línea que contiene «asociaciones.». La transcripción no se modificó.
+- Pendiente desplegar y comprobar en `localhost:8010` que la primera marca desaparece y las otras dos siguen correctas.
 
 ## ETA en la safata
 
