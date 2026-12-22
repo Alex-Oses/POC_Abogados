@@ -732,6 +732,14 @@ const setSize = v => el => {
     document.execCommand('fontSize', false, '7');
     el.querySelectorAll('font[size="7"],[style*="xxx-large"]').forEach(f => { f.removeAttribute('size'); f.style.fontSize = v + 'px'; });
 };
+const alignIcon = tipo => {
+    const corto = tipo === 'center' ? 3 : tipo === 'right' ? 5 : 1;
+    const anchos = tipo === 'justify' ? [10, 10, 10, 10] : [10, 6, 10, 6];
+    return html`<svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true" focusable="false">
+        ${anchos.map((w, i) => html`<rect key=${i} x=${w === 10 ? 1 : corto} y=${1.3 + i * 2.8}
+            width=${w} height="1.4" rx="0.4" />`)}
+    </svg>`;
+};
 function FmtBar({ d, p, ed }) {
     const [st, setSt] = useState({});
     useEffect(() => {
@@ -742,9 +750,12 @@ function FmtBar({ d, p, ed }) {
             const a = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
             const q = c => { try { return document.queryCommandState(c); } catch (e) { return false; } };
             const celda = a.closest && a.closest('td,th');
+            const ta = (getComputedStyle((a.closest && a.closest('p,div,td,th')) || el).textAlign || '').toLowerCase();
             setSt({ b: q('bold'), i: q('italic'), u: q('underline'), s: q('strikeThrough'),
                 font: font1(document.queryCommandValue('fontName')), size: tamSeleccion(sel.getRangeAt(0)),
-                tab: !!celda && !!celda.closest('table') });
+                tab: !!celda && !!celda.closest('table'),
+                al: !['center', 'right', 'justify'].includes(ta),
+                ac: ta === 'center', ar: ta === 'right', aj: ta === 'justify' });
         };
         document.addEventListener('selectionchange', on);
         return () => { document.removeEventListener('selectionchange', on); fmtRange = null; };
@@ -775,10 +786,10 @@ function FmtBar({ d, p, ed }) {
         ${btn('U', 'f_under', exec('underline'), !!st.u, { textDecoration: 'underline' })}
         ${btn('S', 'f_strike', exec('strikeThrough'), !!st.s, { textDecoration: 'line-through' })}
         <span className="sep" aria-hidden="true"></span>
-        ${btn('L', 'f_align_left', () => alinear('Left'), false, { fontWeight: 600 })}
-        ${btn('C', 'f_align_center', () => alinear('Center'), false, { fontWeight: 600 })}
-        ${btn('R', 'f_align_right', () => alinear('Right'), false, { fontWeight: 600 })}
-        ${btn('J', 'f_align_justify', () => alinear('Full'), false, { fontWeight: 600 })}
+        ${btn(alignIcon('left'), 'f_align_left', () => alinear('Left'), !!st.al, null, 'ali')}
+        ${btn(alignIcon('center'), 'f_align_center', () => alinear('Center'), !!st.ac, null, 'ali')}
+        ${btn(alignIcon('right'), 'f_align_right', () => alinear('Right'), !!st.ar, null, 'ali')}
+        ${btn(alignIcon('justify'), 'f_align_justify', () => alinear('Full'), !!st.aj, null, 'ali')}
         <span className="sep" aria-hidden="true"></span>
         <details className="clr">
             <summary aria-label=${t('f_color')} title=${t('f_color')}><span aria-hidden="true">A</span>▾</summary>

@@ -7,6 +7,11 @@
 - `backend/app/services/ocr.py`: `_lineas` acepta `ratio` (clave de caché por imagen y ratio) y `localizar_varios` reintenta una pasada con `unclip_ratio=2.2` solo si queda algún texto sin caja; con 1.4.4 recupera la línea «Alega que es una asociación… asociaciones.» y con 1.2.3 local también encuentra el plural.
 - Tests: `test_lineas_pasa_unclip_ratio_a_rapidocr` y `test_localizar_varios_reintenta_con_otra_expansion_si_falta_la_linea`.
 
+## Iconos de alineación
+
+- Rama `fix/iconos-alineacion` (desde `origin/main`).
+- `static/app.js`: los botones L/C/R/J de la barra de formato se sustituyen por iconos SVG de cuatro barras (izquierda, centro, derecha, justificar) y `st` lee la alineación del bloque de la selección para marcar el botón activo (`aria-pressed`).
+- `templates/index.html`: estilos `.fmt button.ali` para centrar el SVG y heredar el color activo.
 ## ETA de la safata
 
 - Rama `fix/eta-safata-marca-paginas` (desde `origin/main` `f48a2ab`).
@@ -22,6 +27,7 @@
 
 ## Siguiente
 
+- Desplegar y comprobar visualmente en `localhost:8010` que la primera marca está sobre «asociaciones.» y las otras dos siguen bien; comprobar también los iconos de alineación de `fix/iconos-alineacion`.
 - Desplegar `fix/eta-safata-marca-paginas` y comprobar en `localhost:8010` que la ETA de la safata baja cada segundo.
 
 ## Bloqueos / preguntas
