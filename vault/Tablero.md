@@ -52,6 +52,7 @@ Resto:
 ## En curso
 
 - [ ] 21/12: mejorar el remarcado de incoherencias de doble lectura con posición y contexto vecino, corrigiendo también la desalineación de cajas en tablas · `fix/rapidocr-lineas-unclip` · @ia-opencode-ruben
+- [ ] 22/12: sustituir L/C/R/J por iconos de alineación (barras) y marcar la alineación activa · `fix/iconos-alineacion` · @ia-opencode-ruben
 
 
 ## Hecho
