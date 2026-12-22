@@ -491,7 +491,6 @@ function prefetchBoxes(d, p) {
 const FONTS = ['Georgia', 'Times New Roman', 'Arial', 'Verdana', 'Courier New', 'Roboto'];
 const SIZES = [10, 11, 12, 14, 16, 18, 20, 24, 28, 32];
 const COLORS = ['#1F2328', '#B2051B', '#1A5FB4', '#26A269', '#C64600', '#613583'];
-const MARKS = ['#FFF3A3', '#C6F6C6', '#CDE4FF', '#FFD6E0'];
 const TAGS = new Set(['P', 'DIV', 'BR', 'B', 'STRONG', 'I', 'EM', 'U', 'S', 'MARK', 'SPAN', 'FONT',
     'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'CAPTION']);
 const font1 = v => (v || '').split(',')[0].replace(/["']/g, '').trim();
@@ -809,7 +808,9 @@ function FmtBar({ d, p, ed }) {
             <summary aria-label=${t('f_mark')} title=${t('f_mark')}>${markIcon}▾</summary>
             <div className="clr-pop"
                 onClick=${e => { if (e.target.closest('button')) e.currentTarget.closest('details').open = false; }}>
-                ${MARKS.map(c => sw(c, t('f_mark'), 'hiliteColor'))}
+                ${COLORS.map(c => sw(c, t('f_mark'), 'hiliteColor'))}
+                <input type="color" aria-label=${t('f_mark') + ' · ' + t('f_custom')} title=${t('f_custom')} disabled=${!ed}
+                    onChange=${e => { run(exec('hiliteColor', e.target.value)); e.currentTarget.closest('details').open = false; }} />
                 <button type="button" className="sw" disabled=${!ed} aria-label=${t('f_none')} title=${t('f_none')} onMouseDown=${keep}
                     onClick=${() => run(exec('hiliteColor', 'transparent'))}>⌀</button>
             </div>
