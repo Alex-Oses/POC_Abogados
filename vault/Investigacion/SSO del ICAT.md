@@ -1,6 +1,7 @@
 # Investigación del SSO del ICAT
 
 - **Estado**: investigado; informe completo. **No es una decisión**: la toma el ICAT
+- **Actualización (22/12/2026, @Rubén)**: no habrá registro OIDC porque el proyecto es una POC. La opción ideal sería la 1 (SSO) y el diseño queda preparado para soportarla, pero se desarrolla con la opción 3 actual (cuentas locales) salvo que el ICAT decida lo contrario.
 - **Responsable**: @Rubén
 - **Fecha**: 25/11/2026. **Antigüedad**: antes de usarlo, revalidar los datos públicos (registros DNS y tenant de Microsoft cambian); el análisis de las tres salidas no caduca
 - **Decisiones relacionadas**: [[0009-identidad]] (SSO como vía normal), [[0012-identidad-y-roles]] (roles y sesión propia), [[0015-identidad-en-v15]]
