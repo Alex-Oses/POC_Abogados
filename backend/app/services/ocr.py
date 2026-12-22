@@ -294,16 +294,16 @@ _LINEAS: dict[str, list] = {}  # shortcut: caché en memoria por hash de la imag
 _CANDADO = threading.Lock()  # una sola pasada de RapidOCR a la vez; quien llega después espera y reutiliza
 
 
-def _lineas(png: bytes) -> list:
+def _lineas(png: bytes, ratio: float = 1.6) -> list:
     import hashlib
 
-    clave = hashlib.sha256(png).hexdigest()
+    clave = (hashlib.sha256(png).hexdigest(), ratio)
     if clave not in _LINEAS:
         with _CANDADO:
             if clave not in _LINEAS:
                 from rapidocr_onnxruntime import RapidOCR
 
-                _LINEAS[clave] = RapidOCR()(png)[0] or []
+                _LINEAS[clave] = RapidOCR()(png, unclip_ratio=ratio)[0] or []
     return _LINEAS[clave]
 
 
@@ -720,6 +720,22 @@ def localizar_varios(png: bytes, pdf: bytes | None, numero: int, textos: list[st
             salida[k] = _localizar_lineas(png, lineas, texto, pista)
         except Exception:  # noqa: BLE001 - sin caja el aviso sigue valiendo
             salida[k] = None
+
+    # PP-OCRv4 (rapidocr 1.4.x) omite alguna línea con unclip_ratio 1.6; una segunda pasada
+    # más expansiva la recupera solo cuando falta alguna caja (p. ej. BOE p. 4).
+    faltan = [k for k, texto in enumerate(textos) if salida[k] is None and (texto or "").strip()]
+    if faltan:
+        try:
+            alternativas = _lineas(png, 2.2)
+        except Exception:  # noqa: BLE001 - sin caja se queda como está
+            alternativas = []
+        if alternativas:
+            for k in faltan:
+                try:
+                    pista = pistas[k] if k < len(pistas) else None
+                    salida[k] = _localizar_lineas(png, alternativas, textos[k], pista)
+                except Exception:  # noqa: BLE001 - sin caja el aviso sigue valiendo
+                    salida[k] = None
     return salida
 
 
