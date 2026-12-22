@@ -6,6 +6,8 @@ la base que responde. Se prueba sin modelo: `urlopen` es falso.
 
 import io
 import json
+import sys
+import types
 import urllib.error
 import urllib.request
 
@@ -121,6 +123,45 @@ def _png_tam(ancho: int, alto: int) -> bytes:
 
 def _linea(y: int, texto: str = "Tarragona"):
     return ([[0, y], [100, y], [100, y + 10], [0, y + 10]], texto, 0.9)
+
+
+def test_lineas_pasa_unclip_ratio_a_rapidocr(monkeypatch):
+    llamadas = []
+
+    class FalsoRapid:
+        def __call__(self, png, **kwargs):
+            llamadas.append(kwargs)
+            return [[[[0, 0], [10, 0], [10, 10], [0, 10]], "x", 0.9]], None
+
+    monkeypatch.setitem(sys.modules, "rapidocr_onnxruntime",
+                        types.SimpleNamespace(RapidOCR=FalsoRapid))
+    monkeypatch.setattr(ocr, "_LINEAS", {})
+
+    assert ocr._lineas(b"png", 2.2)[0][1] == "x"
+    assert llamadas == [{"unclip_ratio": 2.2}]
+
+
+def test_localizar_varios_reintenta_con_otra_expansion_si_falta_la_linea(monkeypatch):
+    # Con la expansión por defecto (rapidocr 1.4.4) falta la línea de «asociaciones.».
+    llamadas = []
+
+    def lineas(png, ratio=1.6):
+        llamadas.append(ratio)
+        if ratio == 1.6:
+            return [
+                _linea(730, "Dicha asociaciontienepresidente,secretario,vocales,etc."),
+                _linea(815, "comodirigirsealregistrodeasociacionesodirectamenteexaminar"),
+            ]
+        return [_linea(716, "Alega que es una asociacion, debidamente inscrita en el registro de asociaciones.")]
+
+    monkeypatch.setattr(ocr, "_lineas", lineas)
+    pista = {"pos": 0.7199, "antes": "debidamente inscrita en el registro de",
+             "despues": "Dicha asociación tiene presidente, secretario, vocales,"}
+
+    caja = ocr.localizar(_png_tam(100, 1000), None, 1, "asociaciones.", pista)
+
+    assert caja["y"] == 716
+    assert llamadas == [1.6, 2.2]
 
 
 def test_localizar_repetida_usa_la_posicion_de_la_pista(monkeypatch):
