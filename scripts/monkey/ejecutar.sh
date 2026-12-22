@@ -35,6 +35,11 @@ case "${1:-}" in
 esac
 [ -z "$REAL" ] && REAL="$(valor MONKEY_REAL)"
 
+if [ "${MONKEY_IA:-0}" = "1" ] && [ "${REAL:-0}" != "1" ]; then
+  echo "MONKEY_IA=1 exige la pista real: MONKEY_IA=1 bash scripts/monkey/ejecutar.sh real" >&2
+  exit 1
+fi
+
 FICHEROS=(-f docker-compose.monkey.yml)
 if [ "${REAL:-0}" = "1" ]; then
   FICHEROS+=(-f docker-compose.monkey.real.yml)

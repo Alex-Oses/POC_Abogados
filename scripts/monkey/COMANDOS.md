@@ -28,6 +28,11 @@ MONKEY_ESPERA_OCR=3600 bash scripts/monkey/ejecutar.sh real
 # Solo la fase de anonimización con OCR real (sin corpus base/tortura, interfaz ni fuzzing)
 MONKEY_SOLO_ANONIMIZACION=1 bash scripts/monkey/ejecutar.sh real
 
+# Solo la fase de IA con Spark AI real (sin corpus, anonimización, interfaz ni fuzzing)
+MONKEY_IA=1 bash scripts/monkey/ejecutar.sh real
+# Igual dejando la app encendida en http://127.0.0.1:8012 al terminar
+MONKEY_MANTENER=1 MONKEY_IA=1 bash scripts/monkey/ejecutar.sh real
+
 # Calidad del OCR: umbral más estricto o desactivarla en la pista real
 MONKEY_CALIDAD_MIN=0.75 bash scripts/monkey/ejecutar.sh real
 MONKEY_CALIDAD_OCR=0 bash scripts/monkey/ejecutar.sh real

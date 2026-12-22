@@ -19,30 +19,36 @@ lugar de Spark AI hay un **stub local** (`stub_llm.py`), así que la IA de JG y 
 ejercita sin cuota. Después, dentro de un contenedor:
 
 1. espera a `/health`,
-2. entra como `transcriptor@monkey.local`,
-3. sube el corpus base y el de **tortura** (104 ficheros) a `POST /transform/document`,
+2. si `MONKEY_IA=1` solo ejecuta la fase de IA con Spark AI real (pedir
+   `MONKEY_IA=1 bash scripts/monkey/ejecutar.sh real`): sube 4 PDFs ficticios con
+   capa de texto (sin Ollama), crea anotaciones, pregunta a la IA por las 6 consultas
+   del catálogo, comprueba en la auditoría qué consultó, los permisos por rol, el
+   contexto del documento, la inyección de prompt, los rechazos y que pedir
+   anonimizar/exportar no cambia nada; escribe `informe-ia-AAAA-MM-DD-HHMM.md/.json`;
+3. entra como `transcriptor@monkey.local`,
+4. sube el corpus base y el de **tortura** (104 ficheros) a `POST /transform/document`,
    comparando cada respuesta con lo que se espera de ese fichero,
-4. sube un PDF válido con nombres de fichero hostiles (`../../etc/passwd.pdf`, 250
+5. sube un PDF válido con nombres de fichero hostiles (`../../etc/passwd.pdf`, 250
    caracteres, NUL, emoji, doble extensión), con bytes distintos en cada uno,
-5. espera a que el OCR de cada documento llegue a su estado final (no basta el 202); con
+6. espera a que el OCR de cada documento llegue a su estado final (no basta el 202); con
    OCR real y `MONKEY_CALIDAD_OCR=1` compara además la transcripción con el texto esperado
    (`transcripcion.py`, sección «Calidad del OCR» del informe),
-6. comprueba los permisos de cada rol (sin sesión, transcriptor, revisor, admin → 401/403),
-7. pone a dos personas a la vez sobre lo mismo (ver tabla de abajo; las preguntas a la IA
+7. comprueba los permisos de cada rol (sin sesión, transcriptor, revisor, admin → 401/403),
+8. pone a dos personas a la vez sobre lo mismo (ver tabla de abajo; las preguntas a la IA
    esperan hasta `MONKEY_ESPERA_IA`, 960 s por defecto, porque el servidor permite 3 rondas
    de 300 s),
-8. con OCR real y `MONKEY_ANONIMIZACION=1` (activo por defecto en la pista real) recorre la
+9. con OCR real y `MONKEY_ANONIMIZACION=1` (activo por defecto en la pista real) recorre la
    anonimización: 16 PDFs sensibles ficticios (cada una de las 24 categorías en ≥2
    documentos) + 2 trampas, los 6 modos, vía manual, texto plano y PDF exportado sin fugas;
    escribe un informe aparte `informe-anonimizacion-AAAA-MM-DD-HHMM.md/.json` y cualquier
    fallo de detección, falso positivo, fuga o error de flujo devuelve código 1. En `tachar`
    el PDF conserva a propósito el texto tachado con aviso (`AVISO_TACHADO`), así que la
    comprobación de fugas en PDF no aplica a ese modo,
-9. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, portada con un
-   nombre de 250 caracteres, subida por `#pdfFile`, revisión, anonimización con una línea
-   de 4.000 caracteres y dos pestañas pulsando lo mismo,
-10. fuzzea la API con schemathesis,
-11. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`);
+10. recorre la interfaz con Chromium sin pantalla (`ui.py`): login real, portada con un
+    nombre de 250 caracteres, subida por `#pdfFile`, revisión, anonimización con una línea
+    de 4.000 caracteres y dos pestañas pulsando lo mismo,
+11. fuzzea la API con schemathesis,
+12. escribe el informe en `salida-monkey/` (`monkey-*.md`, `*.json`, `schemathesis.log`);
     con OCR real (`MONKEY_CALIDAD_OCR=1`) escribe además `informe-monkey-AAAA-MM-DD-HHMM.md`
     y su `.json` (calidad y tiempos por documento y por tema; nunca en mocks).
 
@@ -120,7 +126,9 @@ suben; p. ej. `MONKEY_EXCLUIR=pdf_100_paginas.pdf,tabla_1000_filas.pdf`),
 `MONKEY_CALIDAD_MIN=0.6` (umbral de similitud), `MONKEY_ANONIMIZACION=1` (fase de
 anonimización con las 24 categorías, 6 modos y vía manual; solo OCR real) y
 `MONKEY_SOLO_ANONIMIZACION=1` (con OCR real, solo esa fase: sin corpus base/tortura,
-interfaz ni fuzzing).
+interfaz ni fuzzing) y `MONKEY_IA=1` (solo la fase de IA contra Spark AI real: chat,
+catálogo de solo lectura, permisos, contexto, inyección y órdenes de escritura;
+escribe `informe-ia-AAAA-MM-DD-HHMM.md/.json` y exige la pista `real`).
 Requiere Docker en marcha; la primera vez construye las imágenes (las reutiliza si ya están).
 
 ### Ver la web y convivir con la app real

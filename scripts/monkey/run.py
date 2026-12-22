@@ -31,7 +31,9 @@ MONKEY_EXCLUIR (nombres o trozos de ruta separados por comas que no se suben; p.
 de la transcripción con el texto esperado: solo con OCR real), MONKEY_CALIDAD_MIN (umbral
 de similitud, 0.6), MONKEY_ANONIMIZACION=1 (fase de anonimización con las 24 categorías,
 los 6 modos y la vía manual; solo con OCR real), MONKEY_SOLO_ANONIMIZACION=1 (con OCR real,
-solo la fase de anonimización: sin corpus base/tortura, interfaz ni fuzzing).
+solo la fase de anonimización: sin corpus base/tortura, interfaz ni fuzzing) y
+MONKEY_IA=1 (solo la fase de IA con Spark AI real: sin corpus, anonimización, interfaz ni
+fuzzing; ver `ia.py`).
 """
 
 import hashlib
@@ -46,6 +48,7 @@ from pathlib import Path
 
 import httpx
 import anonimizacion
+import ia
 import informe
 import tortura
 import transcripcion
@@ -65,6 +68,7 @@ EXCLUIR = [x.strip() for x in os.environ.get("MONKEY_EXCLUIR", "").split(",") if
 CALIDAD_OCR = os.environ.get("MONKEY_CALIDAD_OCR") == "1"  # solo tiene sentido con OCR real
 CALIDAD_MIN = float(os.environ.get("MONKEY_CALIDAD_MIN", "0.6"))
 SOLO_ANONIMIZACION = os.environ.get("MONKEY_SOLO_ANONIMIZACION") == "1"
+SOLO_IA = os.environ.get("MONKEY_IA") == "1"
 # La fase de anonimización solo se ejecuta con OCR real (en mocks el texto sale de la capa).
 ANONIMIZACION = (os.environ.get("MONKEY_ANONIMIZACION") == "1"
                  or SOLO_ANONIMIZACION) and CALIDAD_OCR
@@ -874,11 +878,21 @@ def main() -> int:
     fichero_ui.write_bytes(pdf(1))
     nombre_largo = "linea_de_4000_caracteres.pdf"
     resultado_anon = None
+    resultado_ia = None
 
     with httpx.Client(timeout=60) as cliente:
         esperar(cliente)
         cabeceras = entrar_como(cliente, EMAIL)
-        if not SOLO_ANONIMIZACION:
+        if SOLO_IA:
+            print("IA (chat y catálogo de solo lectura con Spark AI real):")
+            resultado_ia = ia.ejecutar(
+                cliente, BASE, cabeceras, cabeceras_de(cliente, "revisor"),
+                cabeceras_de(cliente, "admin"), SALIDA,
+                esperar_ocr=esperar_ocr, espera_ia=ESPERA_IA,
+                commit=os.environ.get("MONKEY_COMMIT", ""))
+            FILAS.extend(resultado_ia["filas"])
+            print(f"Informe de IA: {resultado_ia['md']} ({resultado_ia['defectos']} defectos)")
+        if not SOLO_ANONIMIZACION and not SOLO_IA:
             print("Corpus base:")
             subir_corpus(cliente, cabeceras, corpus(), ESPERADO_BASE, "base",
                          textos_corpus() if CALIDAD_OCR else None)
@@ -923,7 +937,7 @@ def main() -> int:
             print("Carreras: subidas, OCR, edición, revisión, anotaciones y sistema")
             comprobar_carreras(cliente, cabeceras, doc_largo)
 
-        if ANONIMIZACION:
+        if ANONIMIZACION and not SOLO_IA:
             print("Anonimización (24 categorías, 6 modos y vía manual):")
             resultado_anon = anonimizacion.ejecutar(
                 cliente, BASE, cabeceras, cabeceras_de(cliente, "revisor"), SALIDA,
@@ -931,7 +945,10 @@ def main() -> int:
             print(f"Informe de anonimización: {resultado_anon['md']} "
                   f"({resultado_anon['defectos']} defectos)")
 
-    if SOLO_ANONIMIZACION:
+    if SOLO_IA:
+        print("Modo solo IA: sin corpus, anonimización, interfaz ni fuzzing.")
+        codigo_fuzz, log = 0, "omitido (MONKEY_IA=1)"
+    elif SOLO_ANONIMIZACION:
         print("Modo solo anonimización: sin interfaz ni fuzzing.")
         codigo_fuzz, log = 0, "omitido (MONKEY_SOLO_ANONIMIZACION=1)"
     else:
@@ -954,12 +971,14 @@ def main() -> int:
         f"- **Subidas**: {len([f for f in FILAS if f['seccion'] in ('base', 'tortura', 'enorme', 'nombres')])}"
         f" · graves {len(graves)} · medios {len(medios)} · correctos {len(ok)}",
         f"- **Sin avance del OCR**: {ESPERA_OCR} s · "
-        f"**Interfaz**: {'no' if SOLO_ANONIMIZACION or os.environ.get('MONKEY_UI') == '0' else 'sí'} (Chromium sin pantalla)",
+        f"**Interfaz**: {'no' if SOLO_ANONIMIZACION or SOLO_IA or os.environ.get('MONKEY_UI') == '0' else 'sí'} (Chromium sin pantalla)",
         (f"- **Calidad OCR**: sí · similitud mínima {CALIDAD_MIN:.2f}" if CALIDAD_OCR
          else "- **Calidad OCR**: no (solo con OCR real y `MONKEY_CALIDAD_OCR=1`)"),
         *([f"- **Excluidos**: {', '.join(EXCLUIR)}"] if EXCLUIR else []),
         *([f"- **Anonimización**: {resultado_anon['defectos']} defectos · "
            f"`{Path(resultado_anon['md']).name}`"] if resultado_anon else []),
+        *([f"- **IA**: {resultado_ia['defectos']} defectos · "
+           f"`{Path(resultado_ia['md']).name}`"] if resultado_ia else []),
         (f"- **Schemathesis**: código {codigo_fuzz} · chequeos `{CHECKS}` · "
          f"{EJEMPLOS} ejemplos por operación"), "",
     ]
@@ -979,6 +998,7 @@ def main() -> int:
             ("carreras", "Dos usuarios a la vez", ("ruta", "http", "gravedad", "nota")),
             ("calidad", "Calidad del OCR (solo OCR real)",
              ("ruta", "calidad", "gravedad", "nota")),
+            ("ia", "IA (Spark AI real)", ("ruta", "esperado", "http", "gravedad", "nota")),
             ("ui", "Interfaz (Chromium sin pantalla)", ("ruta", "gravedad", "nota", "captura"))):
         grupo = [f for f in FILAS if f["seccion"] == seccion]
         if grupo:
@@ -1002,7 +1022,7 @@ def main() -> int:
          os.environ.get("MONKEY_COMMIT"), "filas": FILAS, "excluidos": EXCLUIR,
          "schemathesis": {"codigo": codigo_fuzz}}, ensure_ascii=False, indent=2),
         encoding="utf-8")
-    if CALIDAD_OCR and not SOLO_ANONIMIZACION:
+    if CALIDAD_OCR and not SOLO_ANONIMIZACION and not SOLO_IA:
         try:
             md, js = informe.generar(SALIDA, documentos_informe(FILAS), inicio, {
                 "commit": os.environ.get("MONKEY_COMMIT", "desconocido"),
@@ -1014,9 +1034,12 @@ def main() -> int:
     print(f"\nInforme: {ruta_informe}")
     print(f"Graves {len(graves)} · medios {len(medios)} · correctos {len(ok)}")
     fallos_anon = bool(resultado_anon and resultado_anon["defectos"])
+    fallos_ia = bool(resultado_ia and resultado_ia["defectos"])
     if fallos_anon:
         print(f"Anonimización: {resultado_anon['defectos']} defectos (ver {resultado_anon['md']})")
-    return 1 if graves or fuzz_roto or fallos_anon else 0
+    if fallos_ia:
+        print(f"IA: {resultado_ia['defectos']} defectos (ver {resultado_ia['md']})")
+    return 1 if graves or fuzz_roto or fallos_anon or fallos_ia else 0
 
 
 def _check() -> None:
