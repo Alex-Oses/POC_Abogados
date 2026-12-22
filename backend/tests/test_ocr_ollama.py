@@ -196,6 +196,29 @@ def test_localizar_capa_desambigua_repetida_con_contexto_entre_lineas():
     assert ocr._localizar_capa(datos, "asociaciones", pista)["y"] == 680
 
 
+def test_localizar_sin_linea_correcta_no_marca_otra_palabra(monkeypatch):
+    # Salida de rapidocr 1.4.4: sin espacios y sin la línea que contiene «asociaciones.».
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [
+        _linea(160, "asociaciones,pueslademandadaeraunaasociaciondebidamenteinscrita.Destacoque"),
+        _linea(730, "Dicha asociaciontienepresidente,secretario,vocales,etc.La demandante"),
+        _linea(745, "nombre,apellidos,DNlydomicilioatodoslosmiembrosdelaasociacionatravesdel"),
+    ])
+    pista = {"pos": 0.7199, "antes": "debidamente inscrita en el registro de",
+             "despues": "Dicha asociación tiene presidente, secretario, vocales,"}
+
+    assert ocr.localizar(_png_tam(100, 1000), None, 1, "asociaciones.", pista) is None
+
+
+def test_localizar_contexto_funde_palabras_y_mantiene_literal_cerca(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [
+        _linea(815, "comodirigirsealregistrodeasociacionesodirectamenteexaminarlosautosdel"),
+    ])
+    pista = {"pos": 0.8477, "antes": "sencillo como dirigirse al registro de",
+             "despues": "o directamente examinar los autos del"}
+
+    assert ocr.localizar(_png_tam(100, 1000), None, 1, "asociaciones", pista)["y"] == 815
+
+
 def test_localizar_contexto_funciona_si_rapidocr_funde_las_palabras(monkeypatch):
     monkeypatch.setattr(ocr, "_lineas", lambda png: [
         _linea(690, "debidamenteinscritaenelregistrodeasocaciones"),

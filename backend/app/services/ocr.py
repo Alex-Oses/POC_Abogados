@@ -422,8 +422,17 @@ def _elegir(cands: list[dict], pos: float | None) -> dict | None:
     for c in cands:
         c["dist"] = abs(c["y"] - pos) if pos is not None else 0.0
     confirmados = [c for c in cands if c["ctx"] is not None and c["ctx"] >= 0.65]
-    validos = [c for c in cands if not c["aprox"] or c["ratio"] >= 0.7
-               or c in confirmados]
+    if any(c["ctx"] is not None for c in cands):
+        # Con contexto, una coincidencia aproximada no confirmada no debe ganar por cercanía;
+        # un literal sin confirmar solo vale cerca de la altura de la transcripción.
+        if pos is not None:
+            validos = [c for c in cands if c in confirmados
+                       or (not c["aprox"] and abs(c["y"] - pos) <= 0.05)]
+        else:
+            validos = confirmados or [c for c in cands if not c["aprox"]]
+    else:
+        validos = [c for c in cands if not c["aprox"] or c["ratio"] >= 0.7
+                   or c in confirmados]
     if not validos:
         return None
     if pos is not None:
