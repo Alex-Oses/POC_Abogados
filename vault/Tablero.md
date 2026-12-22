@@ -51,7 +51,7 @@ Resto:
 
 ## En curso
 
-- [ ] 21/12: mejorar el remarcado de incoherencias de doble lectura con posición y contexto vecino, corrigiendo también la desalineación de cajas en tablas · `fix/remarcar-doble-lectura` · @ia-opencode-ruben
+- [ ] 21/12: mejorar el remarcado de incoherencias de doble lectura con posición y contexto vecino, corrigiendo también la desalineación de cajas en tablas · `fix/remarcado-ocr-imagen-primero` · @ia-opencode-ruben
 
 
 ## Hecho

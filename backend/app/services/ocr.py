@@ -650,15 +650,30 @@ def _localizar_capa(datos: tuple, texto: str, pista: dict | None) -> dict | None
 
 def localizar_varios(png: bytes, pdf: bytes | None, numero: int, textos: list[str],
                      pistas: list[dict | None] | None = None) -> list[dict | None]:
-    """Caja en píxeles de cada texto: capa de texto del PDF o líneas de RapidOCR.
+    """Caja en píxeles de cada texto: línea OCR de la imagen o capa de texto del PDF.
 
-    Con `pista` (`pos`, `antes`, `despues`) busca primero por la altura proporcional de la
-    transcripción y desempata repitiendo las palabras vecinas; así no cae en la primera
-    aparición de una palabra repetida."""
+    Con pista se localiza primero en la imagen: sus cajas corresponden al escaneo que se ve y
+    el contexto puede distinguir una lectura OCR de otra aparición en la capa PDF.
+    """
     textos = list(textos)
     pistas = list(pistas or [])
     salida = [None] * len(textos)
-    if pdf:
+    lineas = None
+
+    # Los avisos ya llevan contexto de la transcripción; úsalo contra la página visible antes
+    # de consultar una capa PDF que puede contener texto antiguo o una lectura distinta.
+    for k, texto in enumerate(textos):
+        pista = pistas[k] if k < len(pistas) else None
+        if pista is None or not (texto or "").strip():
+            continue
+        try:
+            if lineas is None:
+                lineas = _lineas(png)
+            salida[k] = _localizar_lineas(png, lineas, texto, pista)
+        except Exception:  # noqa: BLE001 - sin caja se prueba la capa PDF
+            salida[k] = None
+
+    if pdf and any(caja is None for caja in salida):
         try:
             with _CANDADO_PDFIUM:
                 doc = _pdfium(pdf)
@@ -672,9 +687,11 @@ def localizar_varios(png: bytes, pdf: bytes | None, numero: int, textos: list[st
                         tokens = _tokens_mapa(texto_capa, norm_capa, mapa_capa)
                         datos = (textpage, norm_capa, mapa_capa, alto_pt, DPI / 72, tokens)
                         for k, texto in enumerate(textos):
+                            if salida[k] is not None or not (texto or "").strip():
+                                continue
                             pista = pistas[k] if k < len(pistas) else None
                             try:
-                                salida[k] = _localizar_capa(datos, texto or "", pista)
+                                salida[k] = _localizar_capa(datos, texto, pista)
                             except Exception:  # noqa: BLE001 - sin caja se prueba el escaneo
                                 salida[k] = None
                     finally:
@@ -683,7 +700,7 @@ def localizar_varios(png: bytes, pdf: bytes | None, numero: int, textos: list[st
                     doc.close()
         except Exception:  # noqa: BLE001 - sin capa de texto el aviso sigue valiendo
             log.warning("localizar_pdf_fallo", extra={"detalle": f"pagina {numero}"})
-    lineas = None
+
     for k, texto in enumerate(textos):
         if salida[k] is not None or not (texto or "").strip():
             continue

@@ -209,6 +209,21 @@ def test_localizar_contexto_funciona_si_rapidocr_funde_las_palabras(monkeypatch)
     assert caja["y"] == 690
 
 
+def test_localizar_varios_prefiere_imagen_con_contexto_a_capa_pdf(monkeypatch):
+    monkeypatch.setattr(ocr, "_lineas", lambda png: [
+        _linea(700, "Alega que es una asociación debidamente inscrita en el registro de asociaciones."),
+        _linea(720, "Dicha asociación tiene presidente, secretario, vocales"),
+    ])
+    monkeypatch.setattr(ocr, "_localizar_capa",
+                        lambda *a: {"x": 1, "y": 20, "ancho": 10, "alto": 10})
+    pista = {"pos": 0.7199, "antes": "debidamente inscrita en el registro de",
+             "despues": "Dicha asociación tiene presidente"}
+
+    caja = ocr.localizar_varios(_png_tam(100, 1000), b"pdf", 1, ["asociaciones."], [pista])[0]
+
+    assert caja["y"] == 700
+
+
 def test_localizar_repetida_en_la_misma_linea_usa_las_vecinas(monkeypatch):
     puntos = [[0, 0], [400, 0], [400, 10], [0, 10]]
     monkeypatch.setattr(ocr, "_lineas",
