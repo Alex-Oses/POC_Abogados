@@ -732,6 +732,10 @@ const setSize = v => el => {
     document.execCommand('fontSize', false, '7');
     el.querySelectorAll('font[size="7"],[style*="xxx-large"]').forEach(f => { f.removeAttribute('size'); f.style.fontSize = v + 'px'; });
 };
+const markIcon = html`<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
+    <path d="M9.9 2.2 13.8 6.1 7.4 12.5 4.6 13.4 2.6 11.4 3.5 8.6Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+    <path d="M2.6 14.4h10.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+</svg>`;
 const alignIcon = tipo => {
     const corto = tipo === 'center' ? 3 : tipo === 'right' ? 5 : 1;
     const anchos = tipo === 'justify' ? [10, 10, 10, 10] : [10, 6, 10, 6];
@@ -801,10 +805,15 @@ function FmtBar({ d, p, ed }) {
             </div>
         </details>
         <span className="sep" aria-hidden="true"></span>
-        <span className="doc-s" aria-hidden="true">${t('f_mark')}</span>
-        ${MARKS.map(c => sw(c, t('f_mark'), 'hiliteColor'))}
-        <button type="button" className="sw" disabled=${!ed} aria-label=${t('f_none')} title=${t('f_none')} onMouseDown=${keep}
-            onClick=${() => run(exec('hiliteColor', 'transparent'))}>⌀</button>
+        <details className="clr">
+            <summary aria-label=${t('f_mark')} title=${t('f_mark')}>${markIcon}▾</summary>
+            <div className="clr-pop"
+                onClick=${e => { if (e.target.closest('button')) e.currentTarget.closest('details').open = false; }}>
+                ${MARKS.map(c => sw(c, t('f_mark'), 'hiliteColor'))}
+                <button type="button" className="sw" disabled=${!ed} aria-label=${t('f_none')} title=${t('f_none')} onMouseDown=${keep}
+                    onClick=${() => run(exec('hiliteColor', 'transparent'))}>⌀</button>
+            </div>
+        </details>
         <span className="sep" aria-hidden="true"></span>
         ${btn(t('f_table_btn'), 'f_table', insertTable, false, null, 'tbl')}
         ${st.tab ? html`<span key="tsep" className="sep" aria-hidden="true"></span>
