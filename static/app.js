@@ -1334,9 +1334,13 @@ const segMostrados = d => d.elapsed == null ? null
 // Cuándo se terminó la última página: la ETA resta lo que lleva la página en curso.
 // `prev` conserva la marca al recrear la lista de la safata en cada sondeo (si no, la ETA saltaba).
 function marcaPaginas(d, done, prev) {
-    if (d.pages_done !== done) {
+    if (prev && prev.pages_done === done && prev.pagesAt) {
         d.pages_done = done;
-        d.pagesAt = prev && prev.pages_done === done && prev.pagesAt ? prev.pagesAt : Date.now();
+        d.pagesAt = prev.pagesAt;
+    } else if (d.pagesAt === undefined || d.pages_done !== done) {
+        // La lista ya trae `pages_done`: sin `pagesAt` la ETA no descuenta la página en curso.
+        d.pages_done = done;
+        d.pagesAt = Date.now();
     }
 }
 // ETA: media de las páginas ya hechas (80 %) + la última (20 %), por las que quedan, menos los

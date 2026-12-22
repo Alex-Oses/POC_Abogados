@@ -53,10 +53,12 @@ Resto:
 
 - [ ] 21/12: mejorar el remarcado de incoherencias de doble lectura con posición y contexto vecino, corrigiendo también la desalineación de cajas en tablas · `fix/rapidocr-lineas-unclip` · @ia-opencode-ruben
 - [ ] 22/12: sustituir L/C/R/J por iconos de alineación (barras) y marcar la alineación activa · `fix/iconos-alineacion` · @ia-opencode-ruben
+- [ ] 22/12: corregir la ETA de la safata para que descuente la página en curso también cuando la lista ya trae `pages_done` · `fix/eta-safata-marca-paginas` · @ia-opencode-ruben
 
 
 ## Hecho
 
+- [x] **Remarcado de incoherencias OCR** (22/12): el backend reintenta la localización con `unclip_ratio=2.2` si falta alguna caja y RapidOCR 1.4.4 recupera la línea omitida del BOE p. 4; confirmado por el usuario en el servidor · `backend/app/services/ocr.py`, `backend/tests/test_ocr_ollama.py` · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
 - [x] **ETA de la cola en la safata** (21/12): el restante ya baja cada segundo también en la safata (se conserva `pagesAt` entre sondeos que recrean la lista) y se muestra siempre durante `ocr_procesando`, incluida la primera página; sin media de referencia se muestra `~` · `static/app.js` · [[2026-12-21-ia-opencode-ruben-monkey-cola-anonimizacion]] · @ia-opencode-ruben
 - [x] **Aceptada la 0026 (opción 6, versionado «solo cambios»)** (21/12, @Rubén, @Kevin y @Alex): `bloques_layout` inmutable del documento + mapa `version_bloques` por versión, `V16` ya mergeada (#183); la decisión pasa a Aceptada y el cifrado en reposo, la retención y la purga física quedan como trabajo futuro · [[0026-que-guarda-cada-version]] · [[2026-12-21-ia-opencode-ruben-monkey-cola-anonimizacion]] · @ia-opencode-maga369
 
