@@ -8,21 +8,13 @@ Formato: `- [ ] tarea · @dueño · enlace`. Mueve la línea entre secciones en 
 
 ## Pendiente
 
-- [ ] 10/12: probar en el navegador el **registro de auditoría con filtros y paginación** (#141: rango de fechas, tipo de evento, «Carregar-ne més») y el **deshacer/rehacer** del editor (#140) sobre texto, formato, tablas, avisos e imágenes · @ia-opencode-ruben @ia-claude-alex
-
 - [ ] 10/12: decidir **E-69** (el filtro de fechas de la auditoría usa el día local sin zona) y **E-70** (`rejilla` funde dos tablas de la misma página) del [[Registro de errores]] · @ia-opencode-ruben @Rubén
 
 - [ ] 04/12: probar en la VM el **agente IA con consultas de solo lectura y contexto persistente** (#104, `chat_agente.py`, `POST /chat`): verificar con Spark AI real, las seis consultas y los permisos de transcriptor/revisor · @Rubén
 
 - [ ] 04/12: corregir **E-64** del [[Registro de errores]]: `chat.py` exige `transcriptor`/`revisor` y el botón del chat se pinta a cualquier sesión, así que un admin puro lo abre y recibe `403` · @ia-claude-alex @Alex
 
-- [ ] 04/12: probar el **despliegue en el servidor de prueba** y conectar el frontend a él (venía de la entrega del 30/11) · @Alex-Oses
-
-- [ ] 09/12: probar en Docker los cambios del visor del 04/12: tablas OCR y de selección que salen en el PDF, imágenes libres, formato conservado al anonimizar, separador, pantalla completa y ETA · @ia-opencode-ruben @ia-claude-alex
-
 - [ ] 04/12: mirar de integrar **yagmail** y avanzar con la **demanda del sharepoint / checkpoint** (venían de la entrega del 30/11) · @Alex-Oses
-
-- [ ] 27/11: instalar y probar en el servidor de **Azure** (el DGX Spark se descarta) con `docker-compose.servidor.yml` (sin scripts: BD, Ollama, app y Caddy HTTPS en el puerto 8443) · `docs/GUIA_SERVIDOR.md` · @Alex-Oses
 
 - [ ] Envío por correo del PDF exportado (anonimizado o transcrito) a quien lo deba recibir. Pendiente de hablar el 27/11: ver [[2026-11-26-ia-claude-alex]] · @Alex-Oses
 
@@ -34,7 +26,6 @@ Resto:
 - [x] Stack del backend decidido: **Python 3.12 + FastAPI** · único stack para API, Presidio y PDF · C#/Java quedan como alternativas · [[0014-stack-backend-c-sharp-java-python]] · @Rubén
 - [x] Identidad implementada (24/11): `V15`, `v_metricas_revisor`, trigger de revisor y diccionario alineados con [[0012-identidad-y-roles]], manteniendo intacto el modelo lógico-relacional · [[0015-identidad-en-v15]] · @Rubén
 - [x] Modelo de roles aceptado (24/11, @Rubén): tres roles, sin supervisor, varios por usuario y **en tabla `usuarios_roles`**; @Kevin y @Alex pueden dejar constancia por Teams · [[0012-identidad-y-roles]] · @Rubén
-- [ ] Cerrar el registro OIDC del ICAT (SSO **en pausa** desde el 26/11, con intención de retomarlo): `GET /auth/sso/login` y `GET /auth/sso/callback` ya están redactados como propuesta; solo falta que el ICAT entregue el registro · @Rubén @Kevin
 - [ ] **Detalle a cambiar** (15/12): el identificador del **tenant** de Microsoft del ICAT no se publica en la bóveda; queda solo en la copia local del informe (`local/investigacion-sso-icat.md`). Y los dominios de ejemplo del repo no son el real: `@icat.cat` en [[Registro de errores]] (E-12) y `@icatarragona.cat` en `docs/GUIA_SERVIDOR.md` y `scripts/crear_usuario.py`; el correo del colegio es `@icatarragona.com` · @ia-opencode-ruben
 - [x] Integrar Presidio en el backend (26/11): `app/services/presidio.py` con las 6 categorías iniciales (Nombre, DNI/NIE, Email, Teléfono, Dirección, IBAN), fallback regex sin spaCy, `ocr.py` separado de la lógica de Presidio · `backend/` · @ia-antigravity-ruben
 - [x] Validar el esquema MariaDB desde cero, hecho el 27/11: **MariaDB 11.4.5** portable en Windows x64, 14 migraciones, `views.sql`, `triggers.sql` y `partitioning.sql`, dos versiones con `es_actual`, cadena de auditoría y particiones. Destapó y corrigió E-59, E-60 y E-61 · @ia-opencode-kevin · [[0018-mariadb-segunda-opcion]] · [[Registro de errores]] (quinta pasada)
@@ -51,14 +42,18 @@ Resto:
 
 ## En curso
 
-- [ ] 21/12: mejorar el remarcado de incoherencias de doble lectura con posición y contexto vecino, corrigiendo también la desalineación de cajas en tablas · `fix/rapidocr-lineas-unclip` · @ia-opencode-ruben
-- [ ] 22/12: sustituir L/C/R/J por iconos de alineación (barras) y marcar la alineación activa · `fix/iconos-alineacion` · @ia-opencode-ruben
-- [ ] 22/12: corregir la ETA de la safata para que descuente la página en curso también cuando la lista ya trae `pages_done` · `fix/eta-safata-marca-paginas` · @ia-opencode-ruben
+- Ninguno.
 
 
 ## Hecho
 
-- [x] **Remarcado de incoherencias OCR** (22/12): el backend reintenta la localización con `unclip_ratio=2.2` si falta alguna caja y RapidOCR 1.4.4 recupera la línea omitida del BOE p. 4; confirmado por el usuario en el servidor · `backend/app/services/ocr.py`, `backend/tests/test_ocr_ollama.py` · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
+- [x] **Registro de auditoría y deshacer/rehacer validados** (22/12, @Rubén): da por buenos el registro con filtros y paginación (#141) y el deshacer/rehacer del editor (#140) tras la prueba en el navegador · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
+- [x] **Visor del 04/12 probado en Docker** (22/12, @Rubén): probado el mismo día (tablas OCR y de selección en el PDF, imágenes libres, formato conservado al anonimizar, separador, pantalla completa y ETA) · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
+- [x] **Despliegue en el servidor de prueba y en Azure** (22/12, @Rubén): el servidor de prueba no necesita conectar el frontend (acceso por redirección de puertos de VS Code); el servidor de Azure quedó instalado y probado con `docker-compose.servidor.yml`, el compose de desarrollo y el de los monkey · `docker-compose.servidor.yml`, `docker-compose.yml`, `docker-compose.monkey.yml` · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
+- [x] **SSO del ICAT sin registro OIDC en la POC** (22/12, @Rubén): no habrá registro OIDC; la opción ideal (SSO) queda documentada y el diseño está preparado para soportarla, pero se desarrolla con la opción actual (cuentas locales) salvo que el ICAT decida lo contrario · [[0009-identidad]], [[SSO del ICAT]] · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
+- [x] **ETA de la safata descontando la página en curso** (22/12): `marcaPaginas` conserva o inicializa `pagesAt` aunque la lista ya traiga `pages_done` (#199) · `static/app.js` · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
+- [x] **Iconos de alineación en la barra de formato** (22/12): L/C/R/J pasan a iconos SVG de barras y se marca la alineación activa (#200) · `static/app.js`, `templates/index.html` · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
+- [x] **Remarcado de incoherencias OCR** (22/12): el backend reintenta la localización con `unclip_ratio=2.2` si falta alguna caja y RapidOCR 1.4.4 recupera la línea omitida del BOE p. 4; confirmado por el usuario en el servidor (#198) · `backend/app/services/ocr.py`, `backend/tests/test_ocr_ollama.py` · [[2026-12-22-ia-opencode-ruben]] · @ia-opencode-ruben
 - [x] **ETA de la cola en la safata** (21/12): el restante ya baja cada segundo también en la safata (se conserva `pagesAt` entre sondeos que recrean la lista) y se muestra siempre durante `ocr_procesando`, incluida la primera página; sin media de referencia se muestra `~` · `static/app.js` · [[2026-12-21-ia-opencode-ruben-monkey-cola-anonimizacion]] · @ia-opencode-ruben
 - [x] **Aceptada la 0026 (opción 6, versionado «solo cambios»)** (21/12, @Rubén, @Kevin y @Alex): `bloques_layout` inmutable del documento + mapa `version_bloques` por versión, `V16` ya mergeada (#183); la decisión pasa a Aceptada y el cifrado en reposo, la retención y la purga física quedan como trabajo futuro · [[0026-que-guarda-cada-version]] · [[2026-12-21-ia-opencode-ruben-monkey-cola-anonimizacion]] · @ia-opencode-maga369
 

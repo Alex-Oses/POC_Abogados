@@ -1,6 +1,7 @@
 # 0009 · Identidad: SSO del ICAT y admin local de emergencia
 
 - **Estado**: Aceptada (2026-11-20, @Rubén)
+- **Nota (22/12/2026, @Rubén)**: no habrá registro OIDC: el proyecto es una POC. La opción ideal sigue siendo el **SSO** (opción 1 de [[SSO del ICAT]]) y el diseño está preparado para soportarlo, pero se desarrolla con la **opción actual** (cuentas locales, opción 3) salvo que el ICAT decida lo contrario.
 - **Fecha**: 2026-11-17
 - **Autor**: @ia-opencode-ruben (a petición de @Rubén)
 - **Se decide con**: @Rubén (backend), @Kevin (despliegue), @Marina (BD), @Alex (frontend)

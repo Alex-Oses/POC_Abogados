@@ -19,6 +19,13 @@
 - `static/app.js`: `marcaPaginas` conserva `pagesAt` del objeto anterior si `pages_done` no cambia y lo inicializa también cuando el objeto nuevo ya trae `pages_done` pero no `pagesAt`; al cambiar `pages_done` se reinicia la marca.
 - Verificación con Node extrayendo `marcaPaginas`/`etaSeg`: ETA 80 → 77 → 75 en 5 s con el mismo `pages_done`, y se reinicia al completar página; `node --check static/app.js` ok.
 
+## Cierres del tablero (22/12, @Rubén)
+
+- El **registro de auditoría con filtros y paginación** (#141) y el **deshacer/rehacer del editor** (#140) quedan dados por buenos tras la prueba en el navegador.
+- **Visor del 04/12** probado en Docker el mismo día; se cierra.
+- **Despliegue**: el servidor de prueba no necesita conectar el frontend (redirección de puertos de VS Code); el de Azure quedó instalado y probado con `docker-compose.servidor.yml`, el de desarrollo y el de los monkey. Se cierran ambos.
+- **SSO del ICAT**: no habrá registro OIDC porque es una POC. Queda documentado que la opción ideal sería el SSO (opción 1 de [[SSO del ICAT]]) y que el diseño está montado para soportarlo, pero se desarrolla con la opción actual (cuentas locales, opción 3) salvo que el ICAT decida lo contrario. Anotado en [[0009-identidad]].
+
 ## Pruebas
 
 - `pytest backend/tests -q`: 199 passed, 13 skipped.
