@@ -7,15 +7,22 @@
 - `backend/app/services/ocr.py`: `_lineas` acepta `ratio` (clave de caché por imagen y ratio) y `localizar_varios` reintenta una pasada con `unclip_ratio=2.2` solo si queda algún texto sin caja; con 1.4.4 recupera la línea «Alega que es una asociación… asociaciones.» y con 1.2.3 local también encuentra el plural.
 - Tests: `test_lineas_pasa_unclip_ratio_a_rapidocr` y `test_localizar_varios_reintenta_con_otra_expansion_si_falta_la_linea`.
 
+## ETA de la safata
+
+- Rama `fix/eta-safata-marca-paginas` (desde `origin/main` `f48a2ab`).
+- Causa: `/documents` ya devuelve `pages_done` en cada elemento, así que al recrear `S.docs` en `loadList` el objeto nuevo ya tenía `d.pages_done === done`; `marcaPaginas` no entraba en el `if` y dejaba `d.pagesAt` sin definir. Con `done > 0`, `etaSeg` tomaba `enCurso = 0` y la ETA no descontaba la página en curso (el tiempo transcurrido sí avanzaba porque `elapsedAt` se fija siempre).
+- `static/app.js`: `marcaPaginas` conserva `pagesAt` del objeto anterior si `pages_done` no cambia y lo inicializa también cuando el objeto nuevo ya trae `pages_done` pero no `pagesAt`; al cambiar `pages_done` se reinicia la marca.
+- Verificación con Node extrayendo `marcaPaginas`/`etaSeg`: ETA 80 → 77 → 75 en 5 s con el mismo `pages_done`, y se reinicia al completar página; `node --check static/app.js` ok.
+
 ## Pruebas
 
 - `pytest backend/tests -q`: 199 passed, 13 skipped.
 - `ruff check backend/app/services/ocr.py backend/tests/test_ocr_ollama.py` y `node --check static/app.js`: ok.
-- Reproducida la imagen real de la página 4 con 1.4.4 y 1.2.3: las tres cajas salen correctas (`asociaciones.` ≈ `x=910,y=1242`; `asociaciones` ≈ `x=507,y=1418`; `procedimiento»;` ≈ `x=205,y=1442`).
+- Reproducida la imagen real de la página 4 con 1.4.4 y 1.2.3: las tres cajas salen correctas (`asociaciones.` ≈ `x=910,y=1242`; `asociaciones` ≈ `x=507,y=1418`; `procedimiento»;` ≈ `x=205,y=1442`). Integrado en `main` (`f48a2ab`) y confirmado por el usuario en el servidor.
 
 ## Siguiente
 
-- Desplegar y comprobar visualmente en `localhost:8010` que la primera marca está sobre «asociaciones.» y las otras dos siguen bien.
+- Desplegar `fix/eta-safata-marca-paginas` y comprobar en `localhost:8010` que la ETA de la safata baja cada segundo.
 
 ## Bloqueos / preguntas
 
